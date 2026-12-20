@@ -249,6 +249,22 @@ class SyscKernelModuleTest {
     // --- loader guards ---
 
     @Test
+    void syscallHandlerUsesDpl3() throws Exception {
+        Loader loader = boot("int main() { return 0; }");
+        String module = "__interrupt(128) void onSyscall() { }";
+        Program program = assembleModule(module);
+        loader.loadKernelModule(program);
+        SyscUnit unit = new SyscParser(module).parseUnit();
+        SyscAnalyzer.analyze(unit);
+
+        SyscKernelModules.installInterruptHandlers(loader, unit, program);
+
+        int entry = loader.getIdtFrame() + 128 * 8;
+        assertEquals(7, loader.getMemory().readWord(entry + 4),
+                "present plus DPL 3 allows ring-3 int 0x80");
+    }
+
+    @Test
     void kernelModuleGuards() throws Exception {
         Loader loader = boot("int main() { return 0; }");
         assertThrows(IllegalArgumentException.class,

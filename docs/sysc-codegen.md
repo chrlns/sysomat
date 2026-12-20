@@ -141,10 +141,21 @@ handler never removes it by hand.
 2. `SyscKernelModules.installInterruptHandlers(loader, unit, program)`
    resolves every `__interrupt(n)` function to its label address and
    marks the IDT entry (8 bytes: handler address; flags with bit 0
-   present and bits 1 to 2 DPL, here 0) through
-   `Loader.setIdtHandler(vector, address, dpl)`.
+   present and bits 1 to 2 DPL) through
+   `Loader.setIdtHandler(vector, address, dpl)`. Vector `0x80` uses
+   DPL 3 so ring-3 `int 0x80` can reach the handler; all other vectors
+   use DPL 0.
 3. The machine dispatches: a present IDT entry wins over a Java
    handler, a Java handler wins over #GP (AGENTS.md section 3.3).
+
+GUI-6b also accepts Assembler kernel modules. An Assembler label named
+`interrupt_<vector>:` in `.text` marks the handler entry for that vector,
+for example `interrupt_32:` for the timer. Decimal and `0x` hexadecimal
+vectors are accepted, and the prefix is case-insensitive; `.data` labels
+and `equ` constants are not handlers. The module uses the same kernel
+module layout and DPL rule as above. The GUI installer tracks the
+vectors it installed so reset can clear only those entries and restore
+the Java handlers.
 
 A SysC timer handler that replaces the Java handler also takes over
 the duties the Java handler had: sleep wakeups and preemption. Until

@@ -32,9 +32,9 @@ public final class SyscKernelModules {
 
     /**
      * Marks the IDT entry of every {@code __interrupt(n)} function of
-     * the unit present, with the function's address from the program
-     * and DPL 0 (device interrupts and exceptions ignore the DPL; only
-     * {@code int} from ring 3 checks it).
+     * the unit present, with the function's address from the program.
+     * Vector {@code 0x80} uses DPL 3 so ring-3 {@code int 0x80} can
+     * reach it; all other vectors use DPL 0.
      *
      * @param loader  the loaded machine, not {@code null}
      * @param unit    the analyzed kernel module unit, not {@code null}
@@ -54,7 +54,7 @@ public final class SyscKernelModules {
                 throw new SyscException("handler label is missing from the"
                         + " program", function.getLine(), function.getColumn());
             }
-            loader.setIdtHandler(vector, address, 0);
+            loader.setIdtHandler(vector, address, vector == 0x80 ? 3 : 0);
         }
     }
 }

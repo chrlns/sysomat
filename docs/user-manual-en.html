@@ -177,6 +177,7 @@ message:
 <h3>Functions and kernel attributes</h3>
 <p>A user application needs <code>int main()</code> without parameters. The generator creates <code>_start</code>, calls <code>main</code>, and then performs <code>exit</code> with the return value. Arguments are passed from right to left, the caller removes them, the result returns in <code>eax</code>, and <code>ebx</code> and <code>ebp</code> remain preserved.</p>
 <p>Kernel modules provide <code>__kernel</code> for ring-0 functions and <code>__interrupt(n)</code> for IDT handlers. Handlers must return <code>void</code>, have no parameters, and use a vector from 0 to 255; each vector may be used only once. Kernel modules are generated without <code>_start</code>. Details are in <a href="sysc-codegen.md"><code>sysc-codegen.md</code></a> and <a href="upcalls.md"><code>upcalls.md</code></a>.</p>
+<p>In the Swing editor, select an editable trap-handler document and use <strong>Install module</strong>. SysC handlers use <code>__interrupt(n)</code>. Assembler handlers use a <code>.text</code> label <code>interrupt_&lt;vector&gt;:</code> (for example <code>interrupt_32:</code>; decimal and <code>0x</code> hexadecimal vectors are accepted); the new-document stub contains <code>interrupt_14:</code>. Vector <code>0x80</code> is installed with DPL 3 so ring-3 <code>int 0x80</code> works; all other vectors use DPL 0. <strong>Reset</strong> clears the installed guest gates and restores the Java handlers.</p>
 <h3><code>asm</code> blocks</h3>
 <pre><code class="language-c">int table[3072];
 int main() {

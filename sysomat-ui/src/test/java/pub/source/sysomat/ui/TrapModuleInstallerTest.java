@@ -1,0 +1,306 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+import pub.source.sysomat.kernel.Process;
+import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.lang.Assembler;
+import pub.source.sysomat.lang.Loader;
+import pub.source.sysomat.lang.Program;
+import pub.source.sysomat.lang.sysc.SyscAnalyzer;
+import pub.source.sysomat.lang.sysc.SyscCodeGenerator;
+import pub.source.sysomat.lang.sysc.SyscParser;
+import pub.source.sysomat.lang.sysc.SyscUnit;
+import pub.source.sysomat.machine.cpu.CpuState;
+
+/** Tests for GUI-6b trap-handler module installation and reset. */
+class TrapModuleInstallerTest {
+
+    private static final int RAM = 4 * 1024 * 1024;
+    private static final int RELOAD = 500;
+
+    private final Assembler assembler = new Assembler();
+
+    private static SyscUnit analyze(String source) throws Exception {
+        SyscUnit unit = new SyscParser(source).parseUnit();
+        SyscAnalyzer.analyze(unit);
+        return unit;
+    }
+
+    private static String generateUser(String source) throws Exception {
+        return SyscCodeGenerator.generate(analyze(source));
+    }
+
+    private Loader boot(String userSource) throws Exception {
+        Loader loader = new Loader(RAM);
+        loader.load(assembler.assemble(generateUser(userSource)));
+        loader.getTimer().setReload(RELOAD);
+        loader.getTimer().setEnabled(true);
+        return loader;
+    }
+
+    private static int runToEnd(Loader loader, Process first) {
+        for (int i = 0; i < 100000; i++) {
+            CpuState state = loader.getCpu().getState();
+            if (state == CpuState.STOPPED || state == CpuState.CRASHED) {
+                break;
+            }
+            if (loader.getCpu().run(1) == 0) {
+                loader.getCpu().idle();
+            }
+        }
+        assertEquals(ProcessState.TERMINATED, first.getState(),
+                "faultVector " + first.getFaultVector());
+        assertEquals(0, first.getFaultVector());
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState());
+        return first.getExitCode();
+    }
+
+    private static int idtAddress(Loader loader, int vector) {
+        return loader.getMemory().readWord(loader.getIdtFrame() + vector * 8);
+    }
+
+    private static int idtFlags(Loader loader, int vector) {
+        return loader.getMemory().readWord(
+                loader.getIdtFrame() + vector * 8 + 4);
+    }
+
+    private static int readModuleWord(Loader loader, Program program,
+            String symbol) throws Exception {
+        int virtual = program.getSymbols().get(symbol);
+        int physical = loader.getMmu().translateAddress(virtual, 0,
+                loader.getRegisters().getCr3(), false);
+        return loader.getMemory().readWord(physical);
+    }
+
+    private void assertSyscallHandler(ProgramEditorModel.Language language,
+            String moduleSource) throws Exception {
+        Loader loader = new Loader(RAM);
+        loader.load(assembler.assemble(String.join("\n",
+                "section .text", "start:", "    mov eax, 3",
+                "    int 0x80", "loop:", "    jmp loop")));
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
+                language, moduleSource);
+        installer.install(loader, module);
+
+        for (int i = 0; i < 2000; i++) {
+            loader.getCpu().step();
+        }
+
+        assertTrue(loader.getConsole().getOutputText().contains("T"),
+                language + " guest syscall handler did not run");
+    }
+
+    @Test
+    void syscallGateReachesGuestHandlersFromRing3() throws Exception {
+        assertSyscallHandler(ProgramEditorModel.Language.SYSC, String.join("\n",
+                "__interrupt(128) void onSyscall() {",
+                "  asm {",
+                "    mov eax, 84",
+                "    out 0x60, eax",
+                "  }",
+                "}"));
+        assertSyscallHandler(ProgramEditorModel.Language.ASSEMBLER,
+                String.join("\n",
+                        "section .text", "org 0xE0000000",
+                        "interrupt_0x80:", "    push eax",
+                        "    mov eax, 84", "    out 0x60, eax",
+                        "    pop eax", "    iret"));
+    }
+
+    @Test
+    void syscModuleInstallsMultipleHandlersAndResetClearsThem()
+            throws Exception {
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, String.join("\n",
+                        "int ticks;",
+                        "__interrupt(32) void onTimer() { ticks = ticks + 1; }",
+                        "__interrupt(128) void onSyscall() { }"));
+        Loader loader = boot("int main() { return 0; }");
+
+        installer.install(loader, module);
+
+        assertEquals(module.getProgram().getSymbols().get("onTimer"),
+                idtAddress(loader, 32));
+        assertEquals(1, idtFlags(loader, 32));
+        assertEquals(7, idtFlags(loader, 128),
+                "the syscall gate must allow ring 3");
+
+        installer.reset(loader);
+        assertEquals(0, idtAddress(loader, 32));
+        assertEquals(0, idtFlags(loader, 32));
+        assertEquals(0, idtAddress(loader, 128));
+        assertEquals(0, idtFlags(loader, 128));
+        installer.reset(loader);
+    }
+
+    @Test
+    void assemblerModuleInstallsHandlersAndResetClearsThem()
+            throws Exception {
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                        "section .text",
+                        "org 0xE0000000",
+                        "interrupt_32:",
+                        "    iret",
+                        "INTERRUPT_0X80:",
+                        "    iret"));
+        Loader loader = boot("int main() { return 0; }");
+
+        installer.install(loader, module);
+
+        assertEquals(module.getProgram().getSymbols().get("interrupt_32"),
+                idtAddress(loader, 32));
+        assertEquals(module.getProgram().getSymbols().get("INTERRUPT_0X80"),
+                idtAddress(loader, 128));
+        assertEquals(1, idtFlags(loader, 32));
+        assertEquals(7, idtFlags(loader, 128));
+
+        installer.reset(loader);
+        assertEquals(0, idtFlags(loader, 32));
+        assertEquals(0, idtFlags(loader, 128));
+    }
+
+    @Test
+    void syscTimerHandlerReplacesJavaHandlerAndReturnsCorrectly()
+            throws Exception {
+        String user = String.join("\n",
+                "int main() {",
+                "  int i = 0;",
+                "  int sum = 0;",
+                "  while (i < 1000) {",
+                "    sum = sum + i * 3;",
+                "    i = i + 1;",
+                "  }",
+                "  return sum / 7;",
+                "}");
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, String.join("\n",
+                        "int ticks;",
+                        "__interrupt(32) void onTimer() {",
+                        "  ticks = ticks + 1;",
+                        "}"));
+        Loader loader = boot(user);
+        installer.install(loader, module);
+
+        Process first = loader.getKernel().getRunning();
+        assertEquals(214071, runToEnd(loader, first));
+        assertTrue(readModuleWord(loader, module.getProgram(), "ticks") >= 5,
+                "the guest timer handler must run");
+    }
+
+    @Test
+    void assemblerTimerHandlerReplacesJavaHandlerAndReturnsCorrectly()
+            throws Exception {
+        String user = String.join("\n",
+                "int main() {",
+                "  int i = 0;",
+                "  while (i < 2000) { i = i + 1; }",
+                "  return 0;",
+                "}");
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                        "section .text",
+                        "org 0xE0000000",
+                        "interrupt_32:",
+                        "    push eax",
+                        "    mov eax, 84",
+                        "    out 0x60, eax",
+                        "    pop eax",
+                        "    iret"));
+        Loader loader = boot(user);
+        installer.install(loader, module);
+
+        Process first = loader.getKernel().getRunning();
+        assertEquals(0, runToEnd(loader, first));
+        assertTrue(loader.getConsole().getOutputText().contains("T"),
+                "the Assembler guest handler must write to the console");
+    }
+
+    @Test
+    void reinstallReplacesOldVectorsAndResetIsSelective() throws Exception {
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        TrapModuleInstaller.BuiltModule first = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, String.join("\n",
+                        "__interrupt(32) void onTimer() { }",
+                        "__interrupt(128) void onSyscall() { }"));
+        TrapModuleInstaller.BuiltModule second = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                        "section .text",
+                        "org 0xE0000000",
+                        "interrupt_32:",
+                        "    iret"));
+        Loader loader = boot("int main() { return 0; }");
+
+        installer.install(loader, first);
+        installer.install(loader, second);
+
+        assertEquals(0, idtFlags(loader, 128),
+                "a vector absent from the new module is cleared");
+        assertEquals(second.getProgram().getSymbols().get("interrupt_32"),
+                idtAddress(loader, 32));
+        installer.reset(loader);
+        assertEquals(0, idtFlags(loader, 32));
+    }
+
+    @Test
+    void assemblerIgnoresDataAndEquSymbols() throws Exception {
+        String source = String.join("\n",
+                "section .text",
+                "org 0xE0000000",
+                "start:",
+                "    mov eax, interrupt_128",
+                "interrupt_128 equ 5",
+                "section .data",
+                "interrupt_14:",
+                "    dd 0");
+        Program program = assembler.assemble(source);
+        assertTrue(program.getSymbols().containsKey("interrupt_14"));
+        assertTrue(program.getSymbols().containsKey("interrupt_128"));
+        assertThrows(ProgramBuildException.class,
+                () -> TrapModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.ASSEMBLER, source));
+    }
+
+    @Test
+    void buildRejectsMissingOrInvalidHandlers() {
+        assertThrows(ProgramBuildException.class,
+                () -> TrapModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.SYSC,
+                        "__kernel int helper() { return 1; }"));
+        assertThrows(ProgramBuildException.class,
+                () -> TrapModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                                "section .text", "org 0xE0000000",
+                                "start:", "    ret")));
+        assertThrows(ProgramBuildException.class,
+                () -> TrapModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                                "section .text", "org 0xE0000000",
+                                "interrupt_256:", "    iret")));
+        assertThrows(IllegalArgumentException.class,
+                () -> TrapModuleInstaller.buildModule(null, "source"));
+        assertThrows(IllegalArgumentException.class,
+                () -> TrapModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.SYSC, null));
+    }
+}

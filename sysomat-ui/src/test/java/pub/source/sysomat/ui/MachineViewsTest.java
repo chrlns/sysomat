@@ -251,6 +251,10 @@ class MachineViewsTest {
         ProjectModel.Document replacement = project.addDocument("Seitenersatz",
                 ProjectModel.Kind.PAGE_REPLACEMENT,
                 ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
+        ProjectModel.Document trap = project.addDocument("Trap-Handler",
+                ProjectModel.Kind.TRAP_HANDLER,
+                ProgramEditorModel.Language.SYSC,
+                "__interrupt(14) void onFault() { }");
         ProgramEditorPanel panel = views.getEditorPanel();
         ProjectTreePanel treePanel = SwingTestSupport.find(views,
                 ProjectTreePanel.class).get(0);
@@ -262,10 +266,39 @@ class MachineViewsTest {
         select(treePanel, replacement);
         assertTrue(moduleButton(panel, "Modul installieren").isVisible(),
                 "the page-replacement document gets the module buttons");
+        select(treePanel, trap);
+        assertTrue(moduleButton(panel, "Modul installieren").isVisible(),
+                "the trap-handler document gets the module buttons");
         // Back to the program document: the buttons hide again.
         select(treePanel, project.getDocuments().get(0));
         assertFalse(moduleButton(panel, "Modul installieren").isVisible(),
                 "a program document gets no module buttons");
+    }
+
+    @Test
+    void trapHandlerAllowsAssemblerButOtherModulesRemainSyscOnly() {
+        MachineViews views = germanViews();
+        ProjectModel project = views.getProjectModel();
+        ProjectModel.Document trap = project.addDocument("Trap-Handler",
+                ProjectModel.Kind.TRAP_HANDLER,
+                ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                        "section .text", "org 0xE0000000",
+                        "interrupt_14:", "    iret"));
+        ProjectModel.Document scheduler = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                        "section .text", "start:", "    ret"));
+        ProgramEditorPanel panel = views.getEditorPanel();
+        ProjectTreePanel treePanel = SwingTestSupport.find(views,
+                ProjectTreePanel.class).get(0);
+        treePanel.rebuild();
+
+        select(treePanel, trap);
+        assertTrue(moduleButton(panel, "Modul installieren").isEnabled(),
+                "Assembler is valid for trap-handler documents");
+        select(treePanel, scheduler);
+        assertFalse(moduleButton(panel, "Modul installieren").isEnabled(),
+                "scheduler modules remain SysC-only");
     }
 
     @Test
@@ -282,7 +315,9 @@ class MachineViewsTest {
             if (!document.isEditable()
                     && (document.getKind() == ProjectModel.Kind.SCHEDULER
                             || document.getKind()
-                                    == ProjectModel.Kind.PAGE_REPLACEMENT)) {
+                                    == ProjectModel.Kind.PAGE_REPLACEMENT
+                            || document.getKind()
+                                    == ProjectModel.Kind.TRAP_HANDLER)) {
                 select(treePanel, document);
                 assertFalse(moduleButton(panel, "Modul installieren")
                         .isVisible(), "a read-only system document gets"
@@ -292,8 +327,7 @@ class MachineViewsTest {
                 checked++;
             }
         }
-        assertTrue(checked >= 2, "expected the scheduler and page"
-                + " replacement system documents");
+        assertTrue(checked >= 3, "expected all module system documents");
     }
 
     private static void select(ProjectTreePanel treePanel,

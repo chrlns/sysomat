@@ -323,6 +323,11 @@ final class ProjectTreePanel extends JPanel {
                     throw new IllegalArgumentException("unknown kind: " + kind);
             }
         }
+        if (kind == ProjectModel.Kind.TRAP_HANDLER) {
+            return "section .text\norg 0xE0000000\n"
+                    + TrapModuleInstaller.ASSEMBLER_PREFIX
+                    + "14:\n    iret\n";
+        }
         ProgramEditorModel template = new ProgramEditorModel();
         template.newProgram(language);
         return template.getSource();

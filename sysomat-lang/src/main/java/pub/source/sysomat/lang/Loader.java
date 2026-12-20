@@ -468,6 +468,30 @@ public class Loader {
     }
 
     /**
+     * Clears an IDT entry installed through {@link #setIdtHandler}. The
+     * handler address and the present bit are reset to zero, so subsequent
+     * delivery falls back to a Java handler registered for the vector (or
+     * follows the normal no-handler fault path).
+     *
+     * @param vector the interrupt vector, 0 to 255
+     * @throws IllegalArgumentException if the vector is out of range
+     * @throws IllegalStateException if the machine is not loaded
+     */
+    public void clearIdtHandler(int vector) {
+        if (vector < 0 || vector > 255) {
+            throw new IllegalArgumentException(
+                    "interrupt vector out of range: " + vector);
+        }
+        if (idtFrame < 0) {
+            throw new IllegalStateException(
+                    "the machine is not loaded; call load() first");
+        }
+        int entry = idtFrame + vector * 8;
+        memory.writeWord(entry, 0);
+        memory.writeWord(entry + 4, 0);
+    }
+
+    /**
      * Checks whether loaded programs are retained for a pool rebuild.
      *
      * @return whether retained programs are available for a pool rebuild

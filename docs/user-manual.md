@@ -552,6 +552,16 @@ darf nur einmal belegt werden. Kernelmodule werden ohne `_start` erzeugt. Die
 Details stehen in [`sysc-codegen.md`](sysc-codegen.md) und
 [`upcalls.md`](upcalls.md).
 
+Im Swing-Editor wählst du ein editierbares Trap-Handler-Dokument und
+klickst auf **Modul installieren**. SysC-Handler verwenden
+`__interrupt(n)`. Assembler-Handler deklarieren ein Label
+`.text`-Label `interrupt_<Vektor>:` (zum Beispiel `interrupt_32:`;
+dezimale und `0x`-hexadezimale Vektoren sind erlaubt); der Stub für ein
+neues Dokument enthält `interrupt_14:`. Vektor `0x80` wird mit DPL 3
+installiert, damit `int 0x80` aus Ring 3 funktioniert; alle anderen
+Vektoren verwenden DPL 0. **Zurücksetzen** löscht die installierten
+Gast-Gates und stellt die Java-Handler wieder her.
+
 ### `asm`-Blöcke
 
 ```c

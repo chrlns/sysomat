@@ -249,6 +249,15 @@ Two sequentially acceptable steps on the validated GUI-5 path: GUI-6a page repla
 - Fix (review report): The project tree was initially too narrow for long system-document names such as "Trap handler (System)". Initial width was increased to 280 pixels; the layout test now also checks complete visibility of all tree rows.
 - Review improvement after acceptance: The redundant "New…"/"Open…" buttons were removed from the editor toolbar; creating and importing documents remains available in the project tree. Editor and project-tree tests were adapted accordingly.
 
+### GUI-6b: Install trap-handler modules
+
+- [ ] Status: open; scope confirmed with the requester.
+- Scope: Install SysC modules with `__interrupt(n)` functions and Assembler modules with `interrupt_<vector>:` labels in `.text` into the running machine. Decimal and `0x` hexadecimal vectors are accepted; the prefix is case-insensitive. All vectors are supported; vector `0x80` uses DPL 3 so ring-3 `int 0x80` works, all other vectors use DPL 0. Installing a new trap module replaces the previous guest handlers. Reset clears only the vectors installed by the trap-module installer and restores the Java handlers.
+- Acceptance: Valid SysC and Assembler modules install into the running machine and their guest handlers replace the Java handlers; multiple vectors and reset are covered by tests. Build errors remain inline and leave the machine unchanged. Read-only system documents have no module buttons; scheduler and page-replacement behavior remains unchanged. DE/EN texts and the full build are green.
+- Delimitation: A faulting guest trap handler follows the existing #DF/crashed machine semantics; GUI-6b does not add an automatic Java fallback for a crashing guest handler. Session persistence and the existing reset/pool-rebuild limitations remain unchanged.
+- Agent implementation: `TrapModuleInstaller` builds SysC and Assembler modules, installs multiple IDT handlers, and tracks reset vectors per loader; `Loader.clearIdtHandler` restores the no-guest-gate state. `MainWindow`, `MachineViews`, and the editor support trap documents; Assembler stubs and DE/EN texts are included.
+- Test note: Eight `TrapModuleInstallerTest` tests cover both languages, real timer and ring-3 syscall execution, multiple vectors, replacement/reset, DPL, and invalid labels; loader and UI tests are green. `mvn -q verify`, Javadoc with warnings as errors, and an Xvfb Swing smoke (`GUI6B_SMOKE_OK`) are green.
+
 Every phase ends with `mvn -q verify`, targeted tests, and a Swing smoke test. A phase is completed only after its respective acceptance.
 
 ## Open questions of the agent

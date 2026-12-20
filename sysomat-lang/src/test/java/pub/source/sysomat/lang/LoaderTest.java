@@ -12,6 +12,7 @@ package pub.source.sysomat.lang;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.kernel.Kernel;
@@ -238,6 +239,26 @@ class LoaderTest {
                 Loader.STACK_TOP_VA - 4, 3, first.getContext().getCr3(), false);
         assertEquals(0x11111111, loader.getMemory().readWord(physical),
                 "the user stack works from ring 3");
+    }
+
+    @Test
+    void clearIdtHandlerRemovesTheGuestGate() throws Exception {
+        Loader loader = loaderWith(assembler.assemble(String.join("\n",
+                "section .text", "start:", "    nop")));
+        loader.setIdtHandler(32, 0xE0000000, 0);
+        int entry = loader.getIdtFrame() + 32 * 8;
+        assertEquals(0xE0000000, loader.getMemory().readWord(entry));
+        assertEquals(1, loader.getMemory().readWord(entry + 4));
+
+        loader.clearIdtHandler(32);
+
+        assertEquals(0, loader.getMemory().readWord(entry));
+        assertEquals(0, loader.getMemory().readWord(entry + 4));
+        assertThrows(IllegalArgumentException.class,
+                () -> loader.clearIdtHandler(256));
+        Loader fresh = new Loader(RAM);
+        assertThrows(IllegalStateException.class,
+                () -> fresh.clearIdtHandler(0));
     }
 
     @Test

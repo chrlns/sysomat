@@ -191,6 +191,10 @@ class ProjectTreePanelTest {
                 assertTrue(document.getModel().getSource().contains("page_victim"));
             } else if (kind == ProjectModel.Kind.TRAP_HANDLER) {
                 assertTrue(document.getModel().getSource().contains("__interrupt(14)"));
+                ProjectModel.Document assembler = panel.newDocument(
+                        ProgramEditorModel.Language.ASSEMBLER);
+                assertTrue(assembler.getModel().getSource()
+                        .contains("interrupt_14:"));
             }
         }
     }

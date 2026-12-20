@@ -117,6 +117,9 @@ public class MainWindow extends JFrame {
     private MachineViews machineViews;
     /** Coordinates editor builds with controller-owned machine changes. */
     private EditorBuildManager editorBuildManager;
+    /** Installs and resets guest trap-handler modules per machine. */
+    private final TrapModuleInstaller trapModuleInstaller =
+            new TrapModuleInstaller();
     /** Control bar with the execution buttons and tempo slider. */
     private MachineControls controls;
     /** Filterable list of the machine events. */
@@ -353,14 +356,17 @@ public class MainWindow extends JFrame {
     }
 
     /**
-     * GUI-5/GUI-6a: dispatches the module install button to the
-     * installer of the selected component (scheduler or page
-     * replacement).
+     * GUI-5/GUI-6a/GUI-6b: dispatches the module install button to the
+     * installer of the selected component (scheduler, page replacement,
+     * or trap handler).
      */
     private void installSelectedModule() {
         if (machineViews.getSelectedDocumentKind()
                 == ProjectModel.Kind.PAGE_REPLACEMENT) {
             installVictimModule();
+        } else if (machineViews.getSelectedDocumentKind()
+                == ProjectModel.Kind.TRAP_HANDLER) {
+            installTrapHandlerModule();
         } else {
             installSchedulerModule();
         }
@@ -400,6 +406,37 @@ public class MainWindow extends JFrame {
         }
     }
 
+    /** GUI-6b: compiles the selected trap-handler document and installs
+     * its IDT handlers into the running machine.
+     */
+    private void installTrapHandlerModule() {
+        ProgramEditorModel editor = machineViews.getEditorModel();
+        try {
+            TrapModuleInstaller.BuiltModule module = TrapModuleInstaller
+                    .buildModule(editor.getLanguage(), editor.getSource());
+            controller.mutateSync("install trap handler module",
+                    loader -> trapModuleInstaller.install(loader, module));
+            machineViews.getEditorPanel().showModuleInstalled();
+            setStatus(model.getMessages().get("status.trapHandler.installed"));
+        } catch (ProgramBuildException e) {
+            showBuildError(e);
+        } catch (RuntimeException e) {
+            installFailed(e);
+        }
+    }
+
+    /** GUI-6b: restores the Java handlers for the installed trap module. */
+    private void resetTrapHandlerModule() {
+        try {
+            controller.mutateSync("reset trap handler module",
+                    trapModuleInstaller::reset);
+            machineViews.getEditorPanel().clearBuildError();
+            setStatus(model.getMessages().get("status.trapHandler.reset"));
+        } catch (RuntimeException e) {
+            installFailed(e);
+        }
+    }
+
     /**
      * GUI-5: compiles the selected scheduler document and installs the
      * module into the running machine. The build runs without the
@@ -423,13 +460,17 @@ public class MainWindow extends JFrame {
     }
 
     /**
-     * GUI-5/GUI-6a: dispatches the module reset button to the reset
-     * method of the selected component (scheduler or page replacement).
+     * GUI-5/GUI-6a/GUI-6b: dispatches the module reset button to the reset
+     * method of the selected component (scheduler, page replacement,
+     * or trap handler).
      */
     private void resetSelectedModule() {
         if (machineViews.getSelectedDocumentKind()
                 == ProjectModel.Kind.PAGE_REPLACEMENT) {
             resetVictimModule();
+        } else if (machineViews.getSelectedDocumentKind()
+                == ProjectModel.Kind.TRAP_HANDLER) {
+            resetTrapHandlerModule();
         } else {
             resetSchedulerModule();
         }

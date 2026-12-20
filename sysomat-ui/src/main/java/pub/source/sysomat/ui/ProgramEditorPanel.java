@@ -51,9 +51,9 @@ public final class ProgramEditorPanel extends JPanel {
     private final JTextPane editor = new JTextPane();
     /** Button for checking source correctness without loading a machine. */
     private final JButton checkButton = new JButton();
-    /** Button installing the selected scheduler module (GUI-5). */
+    /** Button installing the selected module (GUI-5/GUI-6a/GUI-6b). */
     private final JButton installButton = new JButton();
-    /** Button removing the installed scheduler module (GUI-5). */
+    /** Button removing the installed module (GUI-5/GUI-6a/GUI-6b). */
     private final JButton resetButton = new JButton();
     /** Small status line below the document. */
     private final JLabel statusLabel = new JLabel();
@@ -67,12 +67,14 @@ public final class ProgramEditorPanel extends JPanel {
     private String errorDetail;
     /** Callback for the explicit check action. */
     private Runnable checkHandler = () -> { };
-    /** Callback installing the scheduler module of this document. */
+    /** Callback installing the module of this document. */
     private Runnable installHandler = () -> { };
-    /** Callback removing the installed scheduler module. */
+    /** Callback removing the installed module. */
     private Runnable resetHandler = () -> { };
-    /** Whether the scheduler-module buttons are shown (GUI-5). */
+    /** Whether the module buttons are shown (GUI-5/GUI-6a/GUI-6b). */
     private boolean moduleActionsVisible;
+    /** Whether Assembler trap-handler modules may be installed. */
+    private boolean assemblerModuleAllowed;
     /** Guards document/combo events while the panel applies a new state. */
     private boolean adjusting;
     /** Coalesces highlight requests emitted during document notifications. */
@@ -110,10 +112,9 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     /**
-     * Sets the callbacks of the GUI-5 scheduler-module buttons. The
-     * install action compiles the document and loads the module into
-     * the running machine; the reset action restores the Java
-     * standard scheduler.
+     * Sets the callbacks of the module buttons. The install action
+     * builds the document and loads the module into the running machine;
+     * the reset action restores the Java default component.
      *
      * @param installHandler install action, not {@code null}
      * @param resetHandler   reset action, not {@code null}
@@ -127,28 +128,39 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     /**
-     * Shows or hides the scheduler-module buttons. The main window
-     * calls this with the kind of the selected project document; only
-     * scheduler documents get the buttons (GUI-5).
+     * Shows or hides the module buttons for the selected project
+     * document. The one-argument form keeps SysC-only module kinds.
      *
      * @param visible whether the buttons are shown
      */
     void setModuleActionsVisible(boolean visible) {
+        setModuleActionsVisible(visible, false);
+    }
+
+    /**
+     * Shows or hides the module buttons and optionally allows Assembler
+     * trap-handler modules in addition to SysC modules.
+     *
+     * @param visible whether the buttons are shown
+     * @param assemblerAllowed whether Assembler modules are accepted
+     */
+    void setModuleActionsVisible(boolean visible, boolean assemblerAllowed) {
         moduleActionsVisible = visible;
+        assemblerModuleAllowed = assemblerAllowed;
         installButton.setVisible(visible);
         resetButton.setVisible(visible);
         updateModuleButtons();
     }
 
     /**
-     * Enables the install button only for an editable SysC scheduler
-     * document; the reset button follows the visibility alone because
-     * it acts on the machine, not on the document text.
+     * Enables the install button only for an editable module document
+     * in a supported language; the reset button follows visibility alone
+     * because it acts on the machine, not on the document text.
      */
     private void updateModuleButtons() {
         installButton.setEnabled(moduleActionsVisible && !readOnly
-                && editorModel.getLanguage()
-                        == ProgramEditorModel.Language.SYSC);
+                && (assemblerModuleAllowed || editorModel.getLanguage()
+                        == ProgramEditorModel.Language.SYSC));
         resetButton.setEnabled(moduleActionsVisible);
         installButton.setToolTipText(messages().get(
                 installButton.isEnabled()

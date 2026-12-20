@@ -536,6 +536,14 @@ vector from 0 to 255; each vector may be used only once. Kernel modules are
 generated without `_start`. Details are in
 [`sysc-codegen.md`](sysc-codegen.md) and [`upcalls.md`](upcalls.md).
 
+In the Swing editor, select an editable trap-handler document and use
+**Install module**. SysC handlers use `__interrupt(n)`. Assembler handlers
+use a `.text` label `interrupt_<vector>:` (for example `interrupt_32:`;
+decimal and `0x` hexadecimal vectors are accepted); the new-document stub
+contains `interrupt_14:`. Vector `0x80` is installed
+with DPL 3 so ring-3 `int 0x80` works; all other vectors use DPL 0.
+**Reset** clears the installed guest gates and restores the Java handlers.
+
 ### `asm` blocks
 
 ```c
