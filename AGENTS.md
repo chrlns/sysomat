@@ -1,207 +1,209 @@
 # AGENTS.md: Sys-O-Mat
 
-Diese Datei richtet sich an Coding-Agents (primär Mistral Vibe), die an diesem Repository arbeiten. Sie ist verbindlich. Aufgaben und Abnahmekriterien stehen in `TASKS.md`; lies diese Datei zu Beginn jeder Sitzung.
+This file is addressed to coding agents (primarily Mistral Vibe) working in this repository. It is binding. Tasks and acceptance criteria are defined in `TASKS.md`; read that file at the beginning of every session.
 
-## 1. Projektüberblick
+## 1. Project overview
 
-Sys-O-Mat (Paketwurzel `pub.source.sysomat`) ist ein interaktiver Simulator für Betriebssystem-Interna für die Lehre an der HAW Hamburg (Bachelor und Master). Die Software ist eine didaktische Spielwiese: Geführte Aufgaben entstehen außerhalb der Software durch Aufgabenblätter der Lehrenden. Die Software selbst bietet keine Aufgaben- oder Bewertungsfunktionen.
+Sys-O-Mat (package root `pub.source.sysomat`) is an interactive simulator for operating-system internals for teaching at HAW Hamburg (bachelor and master). The software is a didactic playground: guided exercises are created outside the software through worksheets by the instructors. The software itself provides no exercise or grading functions.
 
-Ein simulierter Rechner (Prozessor mit MMU, Speicher, Geräte) ist das gemeinsame Fundament für Lernmodule (Speicherverwaltung, Scheduling, später Synchronisation). Studierende schreiben Programme in der Lernsprache SysC, betrachten den erzeugten Assembler und beobachten und manipulieren Maschine und Betriebssystem schrittweise.
+A simulated computer (processor with MMU, memory, and devices) is the common foundation for learning modules (memory management, scheduling, and later synchronisation). Students write programs in the learning language SysC, inspect the generated assembler, and observe and manipulate the machine and operating system step by step.
 
-## 2. Feste Randbedingungen
+## 2. Fixed constraints
 
-1. Lizenz: European Union Public Licence (EUPL) v1.2. Jede Java-Quelldatei beginnt mit dem Lizenzkopf.
-2. Oberfläche: Swing. Sichtbare Texte ausschließlich zweisprachig Deutsch/Englisch über ResourceBundles (`src/main/resources/i18n`).
-3. Keine Nutzeraccounts, keine Serverkomponente, keine Telemetrie. Rein clientseitig.
-4. Keine proprietären Abhängigkeiten und keine Laufzeit, die das Projekt an einen Hersteller bindet (CheerpJ ist ausdrücklich nicht vorgesehen).
-5. Der Produktname ist durchgängig „Sys-O-Mat“.
+1. License: European Union Public Licence (EUPL) v1.2. Every Java source file starts with the license header.
+2. User interface: Swing. Visible texts are exclusively bilingual German/English through resource bundles (`src/main/resources/i18n`).
+3. No user accounts, no server component, no telemetry. Entirely client-side.
+4. No proprietary dependencies and no runtime that ties the project to a vendor (CheerpJ is explicitly not intended).
+5. The product name is consistently **Sys-O-Mat**.
 
-## 3. Architektur
+## 3. Architecture
 
-### 3.1 Module
+### 3.1 Modules
 
 ```
-sysomat-core : Maschine und Standard-Betriebssystem, headless, pures Java
-sysomat-lang : Assembler, Loader, SysC-Compiler (hängt nur von core ab)
-sysomat-ui   : Swing-Oberfläche, dünne Schicht über core und lang
-sysomat-dist : FAT-JAR und Startskripte
+sysomat-core : machine and default operating system, headless, pure Java
+sysomat-lang : assembler, loader, SysC compiler (depends only on core)
+sysomat-ui   : Swing user interface, thin layer over core and lang
+sysomat-dist : fat JAR and start scripts
 ```
 
-Kern-Pakete: `machine`, `machine.cpu`, `machine.mmu`, `machine.devices`, `machine.interrupts`, `kernel`, `scheduler`, `stats`; in `sysomat-lang`: `lang`, `lang.sysc`.
+Core packages: `machine`, `machine.cpu`, `machine.mmu`, `machine.devices`, `machine.interrupts`, `kernel`, `scheduler`, `stats`; in `sysomat-lang`: `lang`, `lang.sysc`.
 
-### 3.2 Strikte Schichten
+### 3.2 Strict layers
 
-`sysomat-core` und `sysomat-lang` sollen später ohne Anpassungen mit TeaVM (Apache 2.0) übersetzt werden können. Dort verboten:
+`sysomat-core` and `sysomat-lang` should later be translatable with TeaVM (Apache 2.0) without modifications. The following are forbidden there:
 
 - `java.awt`, `javax.swing`, `javafx.*`
 - `java.io.File`, `java.nio.file`, `java.net`
 - `Thread`, `java.util.concurrent`
-- Reflection-basierte Laufzeitmagie und Logging-Frameworks mit nativen Bindungen
-- `sealed`; Records in öffentlichen APIs
+- reflection-based runtime magic and logging frameworks with native bindings
+- `sealed`; records in public APIs
 
-Beide Module werden mit `maven.compiler.release=17` gebaut, Laufzeit ist Java 21 LTS. Dateizugriffe und Taktung liegen im UI-Modul; der Kern liefert und liest Zustände als `byte[]` und führt Instruktionen auf Aufruf aus. Pakete mit dem Bestandteil `internal` sind für das UI-Modul tabu.
+Both modules are built with `maven.compiler.release=17`; the runtime is Java 21 LTS. File access and timing belong to the UI module; the core supplies and reads states as `byte[]` and executes instructions on call. Packages whose name contains the component `internal` are off-limits to the UI module.
 
-### 3.3 Betriebssystem: Java als Standard, durch SysC ersetzbar
+### 3.3 Operating system: Java by default, replaceable through SysC
 
-Das Standard-Betriebssystem ist Java-Code im Paket `kernel`. Es läuft außerhalb der simulierten CPU, verändert die Maschine aber nur über dieselben Strukturen wie Gastcode (Seitentabellen, Trap-Frame, Geräteregister). Gastcode läuft simuliert in Ring 0 und kann Teile ersetzen:
+The default operating system is Java code in the `kernel` package. It runs outside the simulated CPU but changes the machine only through the same structures as guest code (page tables, trap frame, device registers). Guest code runs simulated in ring 0 and can replace parts:
 
-| Teil | Ersatz in SysC | Mechanismus |
+| Part | Replacement in SysC | Mechanism |
 |---|---|---|
-| Scheduler | `int sched_pick(int current, int* ready, int n)` liefert eine PID | Upcall |
-| Seitenersatz | `int page_victim(int n, int* page, int* loaded_at, int* last_access, int* accessed)` liefert einen Rahmenindex | Upcall |
-| Trap-Handler (auch Page Fault, Timer, Syscall) | `__interrupt(vektor)`-Funktion | IDT-Eintrag |
+| Scheduler | `int sched_pick(int current, int* ready, int n)` returns a PID | Upcall |
+| Page replacement | `int page_victim(int n, int* page, int* loaded_at, int* last_access, int* accessed)` returns a frame index | Upcall |
+| Trap handlers (including page fault, timer, syscall) | `__interrupt(vector)` function | IDT entry |
 
-Regeln:
+Rules:
 
-- **Dispatch:** Ist der IDT-Eintrag eines Vektors präsent, läuft der Gast-Handler. Sonst läuft der Java-Handler, falls registriert. Sonst entsteht #GP. Ringwechsel und Trap-Frame sind in beiden Fällen identisch.
-- **Upcall:** Der Java-Kern ruft die Gastfunktion in Ring 0 mit IF=0 auf dem Kernel-Stack auf, mit begrenztem Instruktionsbudget (Default 100.000). Er prüft das Ergebnis (PID ist ready, Rahmen ist verdrängbar). Bei ungültigem Ergebnis, Exception oder Budgetüberschreitung entscheidet die Java-Standardstrategie, und ein Ereignis meldet den Grund.
-- **Schutzumfang:** Geprüft werden nur Entscheidungen. Ring-0-Gastcode kann Speicher beschädigen; die Maschine geht dann definiert in den Zustand „crashed“ oder liefert sichtbar falsches Verhalten. Die Java-Anwendung selbst darf dabei nie abstürzen.
-- **Page-Fault-Handler im Gast:** Er verwaltet den Rahmenpool selbst. Er nutzt die Boot-Info-Seite und das Swap-Gerät und kann optional `void on_process_exit(int pid)` bereitstellen.
+- **Dispatch:** If the IDT entry of a vector is present, the guest handler runs. Otherwise, the Java handler runs if registered. Otherwise, #GP occurs. Ring transitions and the trap frame are identical in both cases.
+- **Upcall:** The Java core calls the guest function in ring 0 with IF=0 on the kernel stack, with a limited instruction budget (default 100,000). It checks the result (PID is ready, frame is evictable). For an invalid result, exception, or budget overrun, the Java default strategy decides, and an event reports the reason.
+- **Protection scope:** Only decisions are checked. Ring-0 guest code can corrupt memory; the machine then enters the defined state "crashed" or exhibits visibly incorrect behavior. The Java application itself must never crash.
+- **Guest page-fault handler:** It manages the frame pool itself. It uses the boot-info page and swap device and can optionally provide `void on_process_exit(int pid)`.
 
-`last_access` und `loaded_at` sind Wissen des Simulators, das echte Hardware nicht liefert (nötig für exaktes LRU). Die Dokumentation muss das benennen.
+`last_access` and `loaded_at` are knowledge of the simulator that real hardware does not provide (needed for exact LRU). The documentation must state this.
 
-## 4. Maschinenmodell (Profil EDU32, verbindlich)
+## 4. Machine model (EDU32 profile, binding)
 
-EDU32 ist ein vereinfachtes, am 80386 orientiertes Profil. Ein korrekt simulierter 80386 ist eine spätere Ausbaustufe und wird jetzt **nicht** implementiert. Vorbereitung darauf: Die CPU liegt hinter der Schnittstelle `machine.cpu.Cpu`; wo möglich gelten die Namen, Bitpositionen und Vektornummern des 80386; jede Abweichung steht in `docs/ISA.md`.
+EDU32 is a simplified profile oriented towards the 80386. A correctly simulated 80386 is a later expansion stage and is **not** implemented now. Preparation for it: the CPU lies behind the `machine.cpu.Cpu` interface; where possible, the names, bit positions, and vector numbers of the 80386 apply; every deviation is documented in `docs/ISA.md`.
 
-### 4.1 Register
+### 4.1 Registers
 
-- `eax`, `ebx`, `ecx`, `edx` (mit Low-Byte-Aliasen `al`, `bl`, `cl`, `dl`), `ebp`, `esp`, `eip`
-- `eflags`: CF (Bit 0), ZF (6), SF (7), IF (9), OF (11)
-- `cr0` (PG = Bit 31), `cr2` (Fehleradresse), `cr3` (Seitenverzeichnis), `idtr`
-- `ksp`: Kernel-Stackpointer für den Wechsel von Ring 3 nach Ring 0 (Abweichung: ersetzt das TSS)
-- CPL: 0 oder 3
+- `eax`, `ebx`, `ecx`, `edx` (with low-byte aliases `al`, `bl`, `cl`, `dl`), `ebp`, `esp`, `eip`
+- `eflags`: CF (bit 0), ZF (6), SF (7), IF (9), OF (11)
+- `cr0` (PG = bit 31), `cr2` (fault address), `cr3` (page directory), `idtr`
+- `ksp`: kernel stack pointer for the transition from ring 3 to ring 0 (deviation: replaces the TSS)
+- CPL: 0 or 3
 
-Keine Segmentierung, kein GDT. `esi` und `edi` sind nicht Teil von EDU32.
+There is no segmentation and no GDT. `esi` and `edi` are not part of EDU32.
 
-### 4.2 Instruktionen
+### 4.2 Instructions
 
-| Gruppe | Instruktionen |
+| Group | Instructions |
 |---|---|
 | Transfer | `mov`, `movzx`, `movsx`, `lea`, `xchg`, `push`, `pop` |
-| Arithmetik | `add`, `sub`, `inc`, `dec`, `neg`, `imul` (zwei Operanden), `div`, `idiv`, `cdq`, `cmp` |
-| Logik | `and`, `or`, `xor`, `not`, `test`, `shl`, `shr`, `sar` |
-| Sprünge | `jmp`, `je`, `jne`, `jl`, `jg`, `jle`, `jge`, `ja`, `jae`, `jb`, `jbe`, `call`, `ret` |
+| Arithmetic | `add`, `sub`, `inc`, `dec`, `neg`, `imul` (two operands), `div`, `idiv`, `cdq`, `cmp` |
+| Logic | `and`, `or`, `xor`, `not`, `test`, `shl`, `shr`, `sar` |
+| Jumps | `jmp`, `je`, `jne`, `jl`, `jg`, `jle`, `jge`, `ja`, `jae`, `jb`, `jbe`, `call`, `ret` |
 | System | `int`, `iret`, `hlt`, `cli`, `sti`, `lidt`, `in`, `out`, `nop` |
 
-- Operandenbreite ist 32 Bit. 8-Bit-Zugriffe nur über `movzx`/`movsx` (Laden) und `mov [mem], al|bl|cl|dl` (Speichern).
-- Speicheroperanden: `[disp]`, `[base]`, `[base+disp]`, `[base+index*1|2|4+disp]`. Sofortwerte 32 Bit.
-- `div`, `idiv`, `cdq` arbeiten wie beim 80386 auf `edx:eax`. Division durch null und Quotientenüberlauf lösen #DE aus.
-- Instruktionen haben eine feste Länge von 16 Byte und sind 16-Byte-ausgerichtet (Abweichung), kreuzen also keine Seitengrenze.
-- Kein BCD, keine String-Befehle, keine FPU.
+- Operand width is 32 bits. 8-bit accesses only through `movzx`/`movsx` (loads) and `mov [mem], al|bl|cl|dl` (stores).
+- Memory operands: `[disp]`, `[base]`, `[base+disp]`, `[base+index*1|2|4+disp]`. Immediate values are 32 bits.
+- `div`, `idiv`, and `cdq` operate on `edx:eax` like the 80386. Division by zero and quotient overflow cause #DE.
+- Instructions have a fixed length of 16 bytes and are 16-byte aligned (deviation), so they never cross a page boundary.
+- No BCD, no string instructions, no FPU.
 
-**Privilegiert (in Ring 3 → #GP):** `hlt`, `cli`, `sti`, `iret` (Abweichung), `lidt`, `in`, `out`, `mov` von und zu `cr0`, `cr2`, `cr3`, `ksp`.
+**Privileged (in ring 3 → #GP):** `hlt`, `cli`, `sti`, `iret` (deviation), `lidt`, `in`, `out`, `mov` from and to `cr0`, `cr2`, `cr3`, `ksp`.
 
-`int n` ist aus Ring 3 erlaubt, wenn das Gate (IDT-Eintrag oder Java-Registrierung) DPL 3 hat, sonst #GP.
+`int n` is allowed from ring 3 if the gate (IDT entry or Java registration) has DPL 3; otherwise #GP.
 
-`hlt` mit IF=1 wartet auf den nächsten Interrupt. `hlt` mit IF=0 stoppt die Maschine. Benutzerprogramme enden mit dem Syscall `exit`.
+`hlt` with IF=1 waits for the next interrupt. `hlt` with IF=0 stops the machine. User programs end with the `exit` syscall.
 
-### 4.3 Exceptions und Interrupts
+### 4.3 Exceptions and interrupts
 
-- IDT mit 256 Einträgen zu je 8 Byte: Handleradresse (4), Flags (4: Bit 0 present, Bits 1–2 DPL). Abweichung vom Gate-Format des 80386.
-- Vektoren: 0–31 Exceptions (0 #DE, 6 #UD, 8 #DF, 13 #GP, 14 #PF), 32–47 Geräte (32 Timer), 0x80 Syscall (DPL 3).
-- Trap-Frame wie beim 80386. Bei Ringwechsel: `ss`, `esp`, `eflags`, `cs`, `eip`; ohne Ringwechsel: `eflags`, `cs`, `eip`. `cs`/`ss` sind Pseudo-Selektoren (Kernel 0x08/0x10, User 0x1B/0x23).
-- Fehlercode nur bei 8, 13, 14. #PF: Bit 0 Schutzverletzung (sonst nicht präsent), Bit 1 Schreibzugriff, Bit 2 aus Ring 3. #GP: 0, bei IDT-bezogenen Fehlern `vektor*8+2`.
-- Jeder Eintritt löscht IF; `iret` stellt `eflags` wieder her.
-- Exceptions sind präzise: Die auslösende Instruktion hinterlässt keine Teiländerungen, `eip` zeigt auf sie, nach `iret` wird sie wiederholt. Bei `int` zeigt `eip` auf die Folgeinstruktion.
-- Scheitert die Zustellung einer Exception, folgt #DF; scheitert auch diese, ist die Maschine „crashed“.
-- Interrupts werden nur zwischen Instruktionen angenommen, bei mehreren zuerst der niedrigste Vektor.
+- IDT with 256 entries of 8 bytes each: handler address (4), flags (4: bit 0 present, bits 1–2 DPL). Deviation from the 80386 gate format.
+- Vectors: 0–31 exceptions (0 #DE, 6 #UD, 8 #DF, 13 #GP, 14 #PF), 32–47 devices (32 timer), 0x80 syscall (DPL 3).
+- Trap frame like the 80386. On a ring transition: `ss`, `esp`, `eflags`, `cs`, `eip`; without a ring transition: `eflags`, `cs`, `eip`. `cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23).
+- Error code only for 8, 13, and 14. #PF: bit 0 protection violation (otherwise not present), bit 1 write access, bit 2 from ring 3. #GP: 0; for IDT-related errors `vector*8+2`.
+- Every entry clears IF; `iret` restores `eflags`.
+- Exceptions are precise: the triggering instruction leaves no partial changes, `eip` points to it, and after `iret` it is repeated. For `int`, `eip` points to the following instruction.
+- If delivery of an exception fails, #DF follows; if that also fails, the machine is "crashed".
+- Interrupts are accepted only between instructions; if several are pending, the lowest vector is accepted first.
 
-### 4.4 Speicher und MMU
+### 4.4 Memory and MMU
 
-- Physischer RAM konfigurierbar (Default 64 MiB, maximal 256 MiB), Little Endian.
-- Zweistufiges Paging wie beim 80386: 4-KiB-Seiten, 4-Byte-Einträge. Bits: P (0), R/W (1), U/S (2), A (5), D (6), Rahmenadresse (31–12).
-- Ausgelagerte Seite: P=0, Bit 9 = „swapped“, Bits 31–12 = Swap-Slot.
-- Wie beim 80386 ignoriert Ring 0 das R/W-Bit.
-- TLB: vollassoziativ, Default 16 Einträge, FIFO-Ersatz. Invalidierung ausschließlich durch Schreiben von `cr3` (kein `invlpg`, das es erst ab dem 80486 gibt). Nicht präsente Einträge werden nie gecacht. Der erste Schreibzugriff über einen Eintrag mit D=0 setzt D in der Seitentabelle. Wer A-Bits löscht, muss den TLB leeren.
+- Configurable physical RAM (default 64 MiB, maximum 256 MiB), little endian.
+- Two-level paging like the 80386: 4 KiB pages, 4-byte entries. Bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address (31–12).
+- Swapped-out page: P=0, bit 9 = "swapped", bits 31–12 = swap slot.
+- Like the 80386, ring 0 ignores the R/W bit.
+- TLB: fully associative, default 16 entries, FIFO replacement. Invalidation exclusively by writing `cr3` (no `invlpg`, which only exists from the 80486). Non-present entries are never cached. The first write access through an entry with D=0 sets D in the page table. Anyone clearing A bits must flush the TLB.
 
-Virtuelles Layout eines Prozesses:
+Virtual layout of a process:
 
-| Adresse | Inhalt | U/S |
+| Address | Content | U/S |
 |---|---|---|
-| `0x00400000` | `.text`, ab der nächsten Seitengrenze `.data` | User |
-| unterhalb `0xBFFFF000` | Stack, abwärts wachsend | User |
-| ab `0xC0000000` | Direktabbildung des physischen RAM (Kernel-Code, Kernel-Stacks, Seitentabellen) | Kernel |
-| `0xC0001000` | Boot-Info-Seite: Poolbeginn, Poolgröße, Anzahl Swap-Slots, maximale Prozesszahl, `cr3` je PID | Kernel |
-| `0xF0000000` | Timer (MMIO) | Kernel |
-| `0xF0001000` | Konsole (MMIO) | User |
-| `0xF0002000` | Swap-Gerät (MMIO) | Kernel |
+| `0x00400000` | `.text`, then `.data` at the next page boundary | User |
+| below `0xBFFFF000` | stack, growing downwards | User |
+| from `0xC0000000` | direct map of physical RAM (kernel code, kernel stacks, page tables) | Kernel |
+| `0xC0001000` | boot-info page: pool start, pool size, number of swap slots, maximum process count, `cr3` per PID | Kernel |
+| `0xF0000000` | timer (MMIO) | Kernel |
+| `0xF0001000` | console (MMIO) | User |
+| `0xF0002000` | swap device (MMIO) | Kernel |
 
-Bei PG=0 gilt virtuell = physisch, ohne Seitenschutz. Prozesse in Ring 3 laufen immer mit PG=1.
+With PG=0, virtual equals physical, without page protection. Processes in ring 3 always run with PG=1.
 
-### 4.5 Geräte
+### 4.5 Devices
 
-Jedes Register ist über Port (`in`/`out`, nur Ring 0) **und** MMIO mit identischer Wirkung erreichbar. Zugriffe sind 32 Bit. Syntax: `in eax, port`, `out port, eax`; `port` ist ein Sofortwert oder `edx`. Ring-3-Code erreicht nur die Konsole, und zwar per MMIO.
+Every register is accessible through a port (`in`/`out`, ring 0 only) **and** MMIO with identical effect. Accesses are 32 bits. Syntax: `in eax, port`, `out port, eax`; `port` is an immediate value or `edx`. Ring-3 code reaches only the console, and only through MMIO.
 
-| Gerät | Register | Port | MMIO |
+| Device | Register | Port | MMIO |
 |---|---|---|---|
-| Timer | Reload (Instruktionen) | 0x40 | `0xF0000000` |
-| Timer | Control (Bit 0 enable) | 0x41 | `0xF0000004` |
-| Timer | Restzähler (nur lesen) | 0x42 | `0xF0000008` |
-| Konsole | Daten (Zeichen ausgeben) | 0x60 | `0xF0001000` |
-| Konsole | Status | 0x61 | `0xF0001004` |
+| Timer | Reload (instructions) | 0x40 | `0xF0000000` |
+| Timer | Control (bit 0 enable) | 0x41 | `0xF0000004` |
+| Timer | Remaining counter (read-only) | 0x42 | `0xF0000008` |
+| Console | Data (output character) | 0x60 | `0xF0001000` |
+| Console | Status | 0x61 | `0xF0001004` |
 | Swap | Slot | 0x70 | `0xF0002000` |
-| Swap | physische Rahmenadresse | 0x71 | `0xF0002004` |
-| Swap | Kommando (1 einlesen, 2 auslagern) | 0x72 | `0xF0002008` |
+| Swap | physical frame address | 0x71 | `0xF0002004` |
+| Swap | Command (1 read in, 2 swap out) | 0x72 | `0xF0002008` |
 | Swap | Status | 0x73 | `0xF000200C` |
 
-Swap-Kommandos wirken synchron mit dem Schreibzugriff. Tastatureingabe ist Backlog.
+Swap commands act synchronously with the write access. Keyboard input is a backlog.
 
-### 4.6 Prozesse und Syscalls
+### 4.6 Processes and syscalls
 
-`int 0x80`, Nummer in `eax`, Argumente in `ebx`, `ecx`, Ergebnis in `eax`:
+`int 0x80`, number in `eax`, arguments in `ebx`, `ecx`, result in `eax`:
 
-| Nr. | Syscall | Wirkung |
+| No. | Syscall | Effect |
 |---|---|---|
-| 1 | `exit(code)` | Prozess → terminated |
-| 2 | `write(addr, len)` | Ausgabe auf die Konsole |
-| 3 | `yield()` | Prozessor abgeben |
-| 4 | `sleep(ticks)` | Prozess → blocked für `ticks` Timer-Interrupts |
+| 1 | `exit(code)` | process → terminated |
+| 2 | `write(addr, len)` | output on the console |
+| 3 | `yield()` | give up the processor |
+| 4 | `sleep(ticks)` | process → blocked for `ticks` timer interrupts |
 
-#DE, #UD, #GP und ungültige Seitenzugriffe aus Ring 3 beenden den Prozess mit sichtbarer Ursache. Ist kein Prozess ready, wartet die CPU mit `hlt` (IF=1). Sind alle beendet, stoppt die Maschine.
+#DE, #UD, #GP, and invalid page accesses from ring 3 terminate the process with a visible cause. If no process is ready, the CPU waits with `hlt` (IF=1). If all have ended, the machine stops.
 
-### 4.7 Determinismus
+### 4.7 Determinism
 
-Die logische Zeit zählt ausgeführte Instruktionen und Leerlauftakte, nie die Wanduhr. Gleicher Startzustand, gleiche Konfiguration (inklusive Seed) und gleiches Ablaufprotokoll (externe Eingriffe mit logischem Zeitstempel) ergeben die identische Ereignisfolge.
+Logical time counts executed instructions and idle cycles, never wall-clock time. The same initial state, the same configuration (including seed), and the same execution protocol (external interventions with logical timestamps) produce the identical event sequence.
 
-## 5. Programmiermodell
+## 5. Programming model
 
-- **Assembler:** Mnemonik aus 4.2, Labels, `section .text|.data`, `org`, `db`, `dw` (16 Bit), `dd` (32 Bit), `equ`.
-- **Binärformat:** Magic `SYSO`, Version, Einsprungadresse, Segmentliste (virtuelle Adresse, Größe, Flags, Daten).
-- **SysC, Stufe 1:** Typen `int` (32 Bit mit Vorzeichen), `char` (8 Bit), `void`, Zeiger, eindimensionale Arrays, String-Literale. Kein `struct`, kein `unsigned`, kein `float`. Globale und lokale Variablen, `if`/`while`/`for`/`return`, Funktionen, arithmetische, logische, Bit- und Vergleichsoperatoren. Zeigervergleiche sind vorzeichenlos. Attribute `__interrupt(n)` und `__kernel`, Blöcke `asm { ... }` (Zugriff auf globale Variablen per Name, nicht auf lokale).
-- **Aufrufkonvention:** Argumente von rechts nach links auf den Stack, Aufrufer räumt ab, Ergebnis in `eax`, `ebx` und `ebp` sichert die aufgerufene Funktion.
-- **Listing:** Der erzeugte Assembler ist kommentiert, jede Zeile ist auf eine Quellzeile zurückführbar.
+- **Assembler:** Mnemonics from 4.2, labels, `section .text|.data`, `org`, `db`, `dw` (16 bit), `dd` (32 bit), `equ`.
+- **Binary format:** Magic `SYSO`, version, entry address, segment list (virtual address, size, flags, data).
+- **SysC, stage 1:** Types `int` (32 bit with sign), `char` (8 bit), `void`, pointers, one-dimensional arrays, string literals. No `struct`, no `unsigned`, no `float`. Global and local variables, `if`/`while`/`for`/`return`, functions, arithmetic, logical, bit, and comparison operators. Pointer comparisons are unsigned. Attributes `__interrupt(n)` and `__kernel`, blocks `asm { ... }` (access to global variables by name, not local variables).
+- **Calling convention:** Arguments are pushed from right to left on the stack; the caller cleans up; the result is in `eax`; `ebx` and `ebp` are preserved by the called function.
+- **Listing:** The generated assembler is commented; every line can be traced back to a source line.
 
-## 6. Beobachtung und Steuerung
+## 6. Observation and control
 
-- Der Kern meldet jeden zustandsrelevanten Schritt als Ereignis mit den geänderten Werten (alt/neu), nicht mit Zustandskopien.
-- Steuerung: Instruktionsschritt, Mikroschritt (Durchgehen der Ereignisse einer Instruktion in der Anzeige; die Ausführung bleibt atomar), Run/Pause, Tempo, Reset, Haltepunkte, Speichern und Laden des vollständigen Maschinenzustands.
-- Statistik: Durchsatz, Verweil- und Wartezeit, Seitenfehlerrate, TLB-Trefferquote, Working-Set-Verlauf. Export als CSV und PNG.
+- The core reports every state-relevant step as an event with the changed values (old/new), not with state copies.
+- Control: instruction step, micro-step (going through the events of an instruction in the display; execution remains atomic), run/pause, tempo, reset, breakpoints, saving and loading the complete machine state.
+- Statistics: throughput, residence and waiting time, page-fault rate, TLB hit rate, working-set history. Export as CSV and PNG.
 
-## 7. Arbeitsweise
+## 7. Working method
 
-1. Bearbeite **eine Aufgabe pro Sitzung**, in der Reihenfolge aus `TASKS.md`. Danach ein Commit mit der Aufgaben-ID, kurzer Bericht, Stopp für das Review.
-2. Keine Erweiterungen über `TASKS.md` hinaus. Vorschläge kommen in den Abschnitt „Vorschläge“.
-3. Bestehende Tests und Golden-Dateien werden nicht geändert, gelöscht oder deaktiviert, nur damit der Build grün wird. Ist ein Test falsch, begründe die Änderung in `TASKS.md`.
-4. Kennungen, Kommentare und JavaDoc auf Englisch. README und Nutzerhandbuch zweisprachig. `TASKS.md`-Einträge auf Deutsch.
-5. JUnit 5. Jede Kernkomponente hat Unit-Tests, Maschinenabläufe zusätzlich Golden-Tests mit erwarteter Ereignisfolge. UI-Logik liegt in testbaren ViewModels.
-6. Nur notwendige Abhängigkeiten. Im Kern keine UI-Bibliotheken; FlatLaf im UI-Modul ist erlaubt.
-7. Fachliche Fehler als typisierte Exceptions, keine leeren `catch`-Blöcke.
-8. Jeder Abschlussbericht enthält eine Schritt-für-Schritt-Anleitung, mit der der Auftraggeber die Änderungen selbst verifizieren kann (Befehle, Tests, manueller GUI-Weg).
-9. Bei Mehrdeutigkeit oder Widerspruch: nicht eigenmächtig entscheiden. Frage unter „Offene Fragen“ in `TASKS.md` eintragen, kleine konservative Zwischenlösung wählen, keine Architekturexperimente.
+**Pull requests:** Every change to `main` must always be made through a pull request and merged with **squash merge**. Direct commits or pushes to `main` are not allowed. Work on a feature branch, run the required checks, and stop for review and acceptance before merging. For task-based changes, the task ID must be included in the pull request title and squash-commit message.
 
-Befehle:
+1. Work on **one task per session**, in the order from `TASKS.md`. Afterwards, a commit with the task ID, a short report, and a stop for review.
+2. No extensions beyond `TASKS.md`. Suggestions belong in the "Suggestions" section.
+3. Existing tests and golden files must not be changed, deleted, or deactivated just to make the build green. If a test is wrong, justify the change in `TASKS.md`.
+4. Identifiers, comments, JavaDoc, README, `AGENTS.md`, `TASKS.md`, and other developer documentation are in English. UI texts and the user manual remain bilingual German/English. `TASKS.md` entries are in English.
+5. JUnit 5. Every core component has unit tests; machine flows additionally have golden tests with expected event sequences. UI logic resides in testable view models.
+6. Only necessary dependencies. No UI libraries in the core; FlatLaf in the UI module is allowed.
+7. Domain errors as typed exceptions; no empty `catch` blocks.
+8. Every completion report contains step-by-step instructions with which the requester can verify the changes themselves (commands, tests, manual GUI path).
+9. On ambiguity or contradiction: do not decide on your own. Enter a question under "Open questions" in `TASKS.md`, choose a small conservative interim solution, and do not perform architecture experiments.
+
+Commands:
 
 ```
-mvn -q verify                                            # vollständiger Build
-mvn -q -pl sysomat-core -am test                         # Kern testen
-java -jar sysomat-dist/target/sysomat.jar                # Anwendung starten (ab T7.1)
+mvn -q verify                                            # full build
+mvn -q -pl sysomat-core -am test                         # test the core
+java -jar sysomat-dist/target/sysomat.jar                # start the application (from T7.1)
 ```
 
 ## 8. Definition of Done
 
-1. Alle Abnahmekriterien erfüllt, Abhängigkeiten erledigt.
-2. `mvn -q verify` grün, keine Compiler-Warnungen in `core` und `lang` (`-Xlint:all -Werror`).
-3. Tests für neue Kernklassen, JavaDoc für öffentliche APIs, zweisprachige Oberflächentexte.
-4. Architekturprüfung aus T0.2 grün.
-5. Checkbox in `TASKS.md` gesetzt, Notiz von höchstens zwei Zeilen ergänzt.
+1. All acceptance criteria are met; dependencies are completed.
+2. `mvn -q verify` is green, with no compiler warnings in `core` and `lang` (`-Xlint:all -Werror`).
+3. Tests for new core classes, JavaDoc for public APIs, bilingual UI texts.
+4. Architecture check from T0.2 is green.
+5. Checkbox in `TASKS.md` is set, with a note of at most two lines added.
