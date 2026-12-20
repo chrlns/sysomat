@@ -191,6 +191,7 @@ Logical time counts executed instructions and idle cycles, never wall-clock time
 7. Domain errors as typed exceptions; no empty `catch` blocks.
 8. Every completion report contains step-by-step instructions with which the requester can verify the changes themselves (commands, tests, manual GUI path).
 9. On ambiguity or contradiction: do not decide on your own. Enter a question under "Open questions" in `TASKS.md`, choose a small conservative interim solution, and do not perform architecture experiments.
+10. Code quality: Source code must always be readable, consistently structured, and meaningfully documented. Comments and JavaDoc explain intent, invariants, and non-obvious behavior rather than repeating the implementation; public APIs require JavaDoc.
 
 Commands:
 
