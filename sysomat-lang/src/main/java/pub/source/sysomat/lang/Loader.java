@@ -501,6 +501,26 @@ public class Loader {
     }
 
     /**
+     * Restores the program objects needed for a later explicit pool rebuild.
+     * The programs are not loaded again: the caller has already restored the
+     * complete machine image, including its mappings and process table.
+     *
+     * @param retained programs in process order, not {@code null}
+     */
+    void restoreRetainedPrograms(List<Program> retained) {
+        if (retained == null) {
+            throw new IllegalArgumentException("retained must not be null");
+        }
+        programs.clear();
+        programs.addAll(retained);
+    }
+
+    /** @return an immutable copy of the programs retained for rebuilding */
+    List<Program> getRetainedPrograms() {
+        return List.copyOf(programs);
+    }
+
+    /**
      * Rebuilds the loaded programs with a different physical frame-pool
      * size (task T8.2). This is an explicit fresh start, not an in-place
      * resize: page contents, process state and logical time start over.
@@ -717,6 +737,36 @@ public class Loader {
     public void restoreSharedPages(int restoredIdtFrame, int restoredParkFrame) {
         idtFrame = restoredIdtFrame;
         parkFrame = restoredParkFrame;
+    }
+
+    /**
+     * Restores the upcall scratch page and the kernel's matching direct-map
+     * addresses after a session snapshot restore.
+     *
+     * @param frame physical scratch frame, or -1 when none was allocated
+     */
+    void restoreUpcallScratchPage(int frame) {
+        if (frame < -1 || frame >= ramSize
+                || (frame >= 0 && (frame & 0xFFF) != 0)) {
+            throw new IllegalArgumentException("invalid upcall scratch frame");
+        }
+        upcallScratchFrame = frame;
+        if (frame >= 0) {
+            kernel.setUpcallScratchPage(KERNEL_MAP_VA + frame, frame);
+        }
+    }
+
+    /** @return the next swap slot used for pre-swapped program data */
+    int getSwapSlotCursor() {
+        return swapSlotCursor;
+    }
+
+    /** Restores the next swap-slot cursor after a session snapshot restore. */
+    void restoreSwapSlotCursor(int cursor) {
+        if (cursor < 0 || cursor > swap.getSlotCount()) {
+            throw new IllegalArgumentException("invalid swap slot cursor");
+        }
+        swapSlotCursor = cursor;
     }
 
     /**

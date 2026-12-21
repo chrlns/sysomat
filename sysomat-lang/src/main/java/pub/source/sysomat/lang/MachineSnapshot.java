@@ -10,12 +10,17 @@
  */
 package pub.source.sysomat.lang;
 
+import pub.source.sysomat.kernel.GuestScheduler;
+import pub.source.sysomat.kernel.GuestVictimSelector;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessContext;
 import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.Tlb;
 import pub.source.sysomat.scheduler.RoundRobinScheduler;
+import pub.source.sysomat.scheduler.Scheduler;
 import pub.source.sysomat.stats.ProcessTiming;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -48,8 +53,14 @@ public final class MachineSnapshot {
 
     /** Magic of the snapshot form, ASCII "SYSS". */
     public static final int MAGIC = 0x53595353;
-    /** Version of the snapshot form. */
+    /** Version of the original snapshot form. */
     public static final int VERSION = 1;
+    /** Version of the session snapshot with pool and retained programs. */
+    public static final int SESSION_VERSION = 2;
+
+    private static final int MAX_PROGRAM_COUNT = 100_000;
+    private static final int MAX_PROGRAM_BYTES = 256 * 1024 * 1024;
+    private static final int MAX_STATE_BYTES = 16 * 1024 * 1024;
 
     private MachineSnapshot() {
     }
@@ -61,6 +72,23 @@ public final class MachineSnapshot {
      * @return the portable byte sequence
      */
     public static byte[] save(Loader loader) {
+        return write(loader, VERSION);
+    }
+
+    /**
+     * Saves a machine for a GUI session. Unlike {@link #save(Loader)}, this
+     * version also carries the frame-pool configuration, Java replacement
+     * strategy and retained program images needed after a session restore.
+     * The original snapshot format remains unchanged for existing callers.
+     *
+     * @param loader the machine to save, not {@code null}
+     * @return the portable session snapshot bytes
+     */
+    public static byte[] saveForSession(Loader loader) {
+        return write(loader, SESSION_VERSION);
+    }
+
+    private static byte[] write(Loader loader, int version) {
         if (loader == null) {
             throw new IllegalArgumentException("loader must not be null");
         }
@@ -69,10 +97,21 @@ public final class MachineSnapshot {
         try {
             // configuration
             out.writeInt(MAGIC);
-            out.writeInt(VERSION);
+            out.writeInt(version);
             out.writeInt(loader.getRamSize());
             out.writeInt(loader.getKernel().getBootInfo().getSwapSlots());
             out.writeInt(loader.getKernel().getBootInfo().getMaxProcesses());
+            if (version == SESSION_VERSION) {
+                // The session form starts with the hardware configuration
+                // needed to reconstruct a pooled loader before raw RAM.
+                int framePoolSize = loader.getFramePool() == null ? 0
+                        : loader.getFramePool().getCapacity() * Mmu.PAGE_SIZE;
+                out.writeInt(framePoolSize);
+                out.writeUTF(loader.getPageFaultHandler() == null
+                        ? ReplacementStrategy.FIFO.name()
+                        : loader.getPageFaultHandler()
+                                .getReplacementStrategy().name());
+            }
             // RAM
             byte[] ram = loader.getMemory().dump();
             out.writeInt(ram.length);
@@ -170,12 +209,16 @@ public final class MachineSnapshot {
                 out.writeInt(timing.getDispatchCount());
                 out.writeInt(timing.getSinceMark());
             }
-            // scheduler rotation (round robin only)
-            out.writeInt(loader.getKernel().getScheduler()
-                    instanceof RoundRobinScheduler
-                    ? ((RoundRobinScheduler) loader.getKernel().getScheduler())
-                            .getLastPicked()
-                    : -1);
+            // scheduler rotation (round robin only). For a session with a
+            // guest scheduler, retain the fallback's rotation as well.
+            Scheduler scheduler = loader.getKernel().getScheduler();
+            RoundRobinScheduler roundRobin = scheduler
+                    instanceof RoundRobinScheduler rr ? rr : null;
+            if (version == SESSION_VERSION && scheduler instanceof GuestScheduler guest
+                    && guest.getFallback() instanceof RoundRobinScheduler fallback) {
+                roundRobin = fallback;
+            }
+            out.writeInt(roundRobin == null ? -1 : roundRobin.getLastPicked());
             // loader reconstruction state
             out.writeInt(loader.getIdtFrame());
             out.writeInt(loader.getParkFrame());
@@ -185,6 +228,43 @@ public final class MachineSnapshot {
             for (Map.Entry<Integer, Integer> entry : shared.entrySet()) {
                 out.writeInt(entry.getKey());
                 out.writeInt(entry.getValue());
+            }
+            if (version == SESSION_VERSION) {
+                // Retain program images for an explicit pool rebuild after a
+                // session restore. BinaryFormat carries segments and entry.
+                List<Program> programs = loader.getRetainedPrograms();
+                out.writeInt(programs.size());
+                for (Program program : programs) {
+                    byte[] image = BinaryFormat.write(program);
+                    out.writeInt(image.length);
+                    out.write(image);
+                }
+                byte[] poolState = loader.getFramePool() == null
+                        ? new byte[0] : loader.getFramePool().saveState();
+                out.writeInt(poolState.length);
+                out.write(poolState);
+                byte[] handlerState = loader.getPageFaultHandler() == null
+                        ? new byte[0]
+                        : loader.getPageFaultHandler().saveState();
+                out.writeInt(handlerState.length);
+                out.write(handlerState);
+                boolean guestScheduler = scheduler instanceof GuestScheduler;
+                out.writeBoolean(guestScheduler);
+                if (guestScheduler) {
+                    out.writeInt(((GuestScheduler) scheduler)
+                            .getFunctionAddress());
+                }
+                boolean guestVictim = loader.getPageFaultHandler() != null
+                        && loader.getPageFaultHandler().getVictimSelector()
+                                instanceof GuestVictimSelector;
+                out.writeBoolean(guestVictim);
+                if (guestVictim) {
+                    out.writeInt(((GuestVictimSelector) loader
+                            .getPageFaultHandler().getVictimSelector())
+                            .getFunctionAddress());
+                }
+                out.writeInt(loader.getUpcallScratchFrame());
+                out.writeInt(loader.getSwapSlotCursor());
             }
         } catch (IOException e) {
             // A ByteArrayOutputStream never fails; this cannot happen.
@@ -210,7 +290,8 @@ public final class MachineSnapshot {
         try {
             int magic = in.readInt();
             int version = in.readInt();
-            if (magic != MAGIC || version != VERSION) {
+            if (magic != MAGIC
+                    || (version != VERSION && version != SESSION_VERSION)) {
                 throw new IllegalArgumentException(
                         "unknown snapshot format: magic=0x"
                                 + Integer.toHexString(magic)
@@ -219,7 +300,18 @@ public final class MachineSnapshot {
             int ramSize = in.readInt();
             int swapSlots = in.readInt();
             int maxProcesses = in.readInt();
-            Loader loader = new Loader(ramSize, swapSlots, maxProcesses);
+            int framePoolSize = 0;
+            ReplacementStrategy replacementStrategy = ReplacementStrategy.FIFO;
+            if (version == SESSION_VERSION) {
+                framePoolSize = in.readInt();
+                replacementStrategy = ReplacementStrategy.valueOf(in.readUTF());
+            }
+            Loader loader = new Loader(ramSize, swapSlots, maxProcesses,
+                    framePoolSize);
+            if (loader.getPageFaultHandler() != null) {
+                loader.getPageFaultHandler().setReplacementStrategy(
+                        replacementStrategy);
+            }
 
             int ramLength = in.readInt();
             byte[] ram = new byte[ramLength];
@@ -354,11 +446,77 @@ public final class MachineSnapshot {
             }
             loader.restoreSharedTables(shared);
 
+            boolean restoreGuestScheduler = false;
+            int restoredSchedulerAddress = -1;
+            boolean restoreGuestVictim = false;
+            int restoredVictimAddress = -1;
+            int restoredUpcallScratchFrame = -1;
+            int restoredSwapSlotCursor = 0;
+            if (version == SESSION_VERSION) {
+                int programCount = readCount(in);
+                List<Program> retained = new ArrayList<>(programCount);
+                for (int i = 0; i < programCount; i++) {
+                    byte[] image = readByteArray(in, MAX_PROGRAM_BYTES);
+                    retained.add(BinaryFormat.read(image));
+                }
+                loader.restoreRetainedPrograms(retained);
+                byte[] poolState = readByteArray(in, MAX_STATE_BYTES);
+                if (loader.getFramePool() != null && poolState.length > 0) {
+                    loader.getFramePool().restoreState(poolState);
+                }
+                byte[] handlerState = readByteArray(in, MAX_STATE_BYTES);
+                if (loader.getPageFaultHandler() != null
+                        && handlerState.length > 0) {
+                    loader.getPageFaultHandler().restoreState(handlerState);
+                }
+                restoreGuestScheduler = in.readBoolean();
+                if (restoreGuestScheduler) {
+                    restoredSchedulerAddress = in.readInt();
+                }
+                restoreGuestVictim = in.readBoolean();
+                if (restoreGuestVictim) {
+                    restoredVictimAddress = in.readInt();
+                }
+                restoredUpcallScratchFrame = in.readInt();
+                restoredSwapSlotCursor = in.readInt();
+            }
+
+            loader.restoreUpcallScratchPage(restoredUpcallScratchFrame);
+            loader.restoreSwapSlotCursor(restoredSwapSlotCursor);
             // the fresh CPU has no handlers yet
             loader.registerKernelHandlers();
+            if (restoreGuestScheduler) {
+                loader.getKernel().setScheduler(new GuestScheduler(
+                        loader.getKernel(), loader.getKernel().getScheduler(),
+                        restoredSchedulerAddress));
+            }
+            if (restoreGuestVictim && loader.getPageFaultHandler() != null) {
+                loader.getPageFaultHandler().setVictimSelector(
+                        new GuestVictimSelector(loader.getKernel(),
+                                restoredVictimAddress));
+            }
             return loader;
         } catch (IOException e) {
             throw new IllegalArgumentException("snapshot truncated", e);
         }
+    }
+
+    private static int readCount(DataInputStream in) throws IOException {
+        int count = in.readInt();
+        if (count < 0 || count > MAX_PROGRAM_COUNT) {
+            throw new IllegalArgumentException("implausible program count");
+        }
+        return count;
+    }
+
+    private static byte[] readByteArray(DataInputStream in, int maximum)
+            throws IOException {
+        int length = in.readInt();
+        if (length < 0 || length > maximum) {
+            throw new IllegalArgumentException("implausible byte array length");
+        }
+        byte[] value = new byte[length];
+        in.readFully(value);
+        return value;
     }
 }

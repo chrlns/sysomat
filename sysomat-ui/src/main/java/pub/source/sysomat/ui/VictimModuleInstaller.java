@@ -128,6 +128,29 @@ final class VictimModuleInstaller {
     }
 
     /**
+     * Reattaches an already mapped guest victim selector after a snapshot
+     * restore. The frame pool and module mappings come from the snapshot.
+     *
+     * @param loader the restored machine, not {@code null}
+     * @param functionAddress the saved {@code page_victim} address
+     */
+    static void restore(Loader loader, int functionAddress) {
+        if (loader == null) {
+            throw new IllegalArgumentException("loader must not be null");
+        }
+        PageFaultHandler handler = loader.getPageFaultHandler();
+        if (handler == null) {
+            throw new IllegalStateException("the restored machine has no frame pool");
+        }
+        if (handler.getVictimSelector() instanceof GuestVictimSelector existing) {
+            existing.setFunctionAddress(functionAddress);
+            return;
+        }
+        handler.setVictimSelector(new GuestVictimSelector(loader.getKernel(),
+                functionAddress));
+    }
+
+    /**
      * Removes the installed guest victim selector: the page-fault
      * handler returns to its Java replacement strategy (FIFO, LRU or
      * Clock). The mapped module pages stay in memory but nothing

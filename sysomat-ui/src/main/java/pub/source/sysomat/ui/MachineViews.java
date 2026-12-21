@@ -168,8 +168,7 @@ public final class MachineViews extends JPanel {
      */
     public MachineViews(AppModel model) {
         this.model = model;
-        projectModel = new ProjectModel(
-                model.getMessages().get("project.initialProgram"));
+        projectModel = model.getProjectModel();
         createSystemDocuments(model.getLoader());
         setLayout(new BorderLayout());
         createModels(model.getLoader());
@@ -233,21 +232,31 @@ public final class MachineViews extends JPanel {
 
     private void createSystemDocuments(Loader loader) {
         Messages messages = model.getMessages();
-        systemScheduler = projectModel.addReadOnlyDocument(
-                messages.get("project.system.scheduler"),
-                ProjectModel.Kind.SCHEDULER,
-                ProgramEditorModel.Language.ASSEMBLER,
-                schedulerText(loader));
-        systemPageReplacement = projectModel.addReadOnlyDocument(
-                messages.get("project.system.pageReplacement"),
-                ProjectModel.Kind.PAGE_REPLACEMENT,
-                ProgramEditorModel.Language.ASSEMBLER,
-                pageReplacementText(loader));
-        systemTrapHandlers = projectModel.addReadOnlyDocument(
-                messages.get("project.system.trapHandlers"),
-                ProjectModel.Kind.TRAP_HANDLER,
-                ProgramEditorModel.Language.ASSEMBLER,
-                trapHandlersText(loader));
+        systemScheduler = findReadOnly(ProjectModel.Kind.SCHEDULER);
+        if (systemScheduler == null) {
+            systemScheduler = projectModel.addReadOnlyDocument(
+                    messages.get("project.system.scheduler"),
+                    ProjectModel.Kind.SCHEDULER,
+                    ProgramEditorModel.Language.ASSEMBLER,
+                    schedulerText(loader));
+        }
+        systemPageReplacement = findReadOnly(
+                ProjectModel.Kind.PAGE_REPLACEMENT);
+        if (systemPageReplacement == null) {
+            systemPageReplacement = projectModel.addReadOnlyDocument(
+                    messages.get("project.system.pageReplacement"),
+                    ProjectModel.Kind.PAGE_REPLACEMENT,
+                    ProgramEditorModel.Language.ASSEMBLER,
+                    pageReplacementText(loader));
+        }
+        systemTrapHandlers = findReadOnly(ProjectModel.Kind.TRAP_HANDLER);
+        if (systemTrapHandlers == null) {
+            systemTrapHandlers = projectModel.addReadOnlyDocument(
+                    messages.get("project.system.trapHandlers"),
+                    ProjectModel.Kind.TRAP_HANDLER,
+                    ProgramEditorModel.Language.ASSEMBLER,
+                    trapHandlersText(loader));
+        }
     }
 
     /** Refreshes the read-only system documents after a machine or locale change. */
@@ -464,8 +473,50 @@ public final class MachineViews extends JPanel {
      */
     public void setLoader(Loader loader) {
         createModels(loader);
+        rebindProject(loader);
         updateSystemDocuments(loader);
         refresh();
+    }
+
+    /** Rebinds tree, editor and system nodes after New or Load. */
+    private void rebindProject(Loader loader) {
+        systemScheduler = findReadOnly(ProjectModel.Kind.SCHEDULER);
+        systemPageReplacement = findReadOnly(
+                ProjectModel.Kind.PAGE_REPLACEMENT);
+        systemTrapHandlers = findReadOnly(ProjectModel.Kind.TRAP_HANDLER);
+        Messages messages = model.getMessages();
+        if (systemScheduler == null) {
+            systemScheduler = projectModel.addReadOnlyDocument(
+                    messages.get("project.system.scheduler"),
+                    ProjectModel.Kind.SCHEDULER,
+                    ProgramEditorModel.Language.ASSEMBLER,
+                    schedulerText(loader));
+        }
+        if (systemPageReplacement == null) {
+            systemPageReplacement = projectModel.addReadOnlyDocument(
+                    messages.get("project.system.pageReplacement"),
+                    ProjectModel.Kind.PAGE_REPLACEMENT,
+                    ProgramEditorModel.Language.ASSEMBLER,
+                    pageReplacementText(loader));
+        }
+        if (systemTrapHandlers == null) {
+            systemTrapHandlers = projectModel.addReadOnlyDocument(
+                    messages.get("project.system.trapHandlers"),
+                    ProjectModel.Kind.TRAP_HANDLER,
+                    ProgramEditorModel.Language.ASSEMBLER,
+                    trapHandlersText(loader));
+        }
+        projectTreePanel.rebuild();
+        selectDocument(projectModel.getSelected());
+    }
+
+    private ProjectModel.Document findReadOnly(ProjectModel.Kind kind) {
+        for (ProjectModel.Document document : projectModel.getDocuments()) {
+            if (!document.isEditable() && document.getKind() == kind) {
+                return document;
+            }
+        }
+        return null;
     }
 
     /** Selects a project document and shows it in the existing editor. */
@@ -484,6 +535,11 @@ public final class MachineViews extends JPanel {
     /** Returns the source model of the currently selected document. */
     ProgramEditorModel getEditorModel() {
         return projectModel.getSelected().getModel();
+    }
+
+    /** Returns the currently selected project document. */
+    ProjectModel.Document getSelectedDocument() {
+        return projectModel.getSelected();
     }
 
     /** Returns whether Step/Start may load the selected document as a program. */

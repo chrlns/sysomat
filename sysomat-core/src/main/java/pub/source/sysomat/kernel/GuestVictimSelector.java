@@ -57,6 +57,16 @@ public class GuestVictimSelector implements VictimSelector {
     }
 
     /**
+     * Returns the guest function address, or {@code -1} when no function is
+     * installed. Session snapshots use this to reattach the selector.
+     *
+     * @return the guest function address
+     */
+    public int getFunctionAddress() {
+        return functionAddress;
+    }
+
+    /**
      * {@inheritDoc}
      *
      * <p>Throws a {@link VictimSelectorException} when no guest

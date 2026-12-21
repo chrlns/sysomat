@@ -10,6 +10,11 @@
  */
 package pub.source.sysomat.kernel;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -848,6 +853,208 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
 
     private int directoryAddress(int cr3, int virtualPage) {
         return cr3 + ((virtualPage >>> 10) & 0x3FF) * 4;
+    }
+
+    /**
+     * Saves the Java handler's bookkeeping for a session snapshot. Guest
+     * victim selectors are deliberately not reconstructed here; the containing
+     * session snapshot or the UI module records reattach them because their
+     * upcall gateway belongs to the kernel.
+     *
+     * @return the serialized handler state
+     */
+    public byte[] saveState() {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeInt(0x50465331);
+            out.writeInt(1);
+            out.writeInt(pages.size());
+            for (Map.Entry<PageKey, PageInfo> entry : pages.entrySet()) {
+                writeKey(out, entry.getKey());
+                PageInfo info = entry.getValue();
+                out.writeInt(info.frame);
+                out.writeInt(info.swapSlot);
+                out.writeInt(info.permissions);
+                out.writeBoolean(info.pinned);
+            }
+            out.writeInt(loadedOrder.size());
+            for (PageKey key : loadedOrder) {
+                writeKey(out, key);
+            }
+            writeLongMap(out, loadTimes);
+            writeLongMap(out, accessTimes);
+            out.writeInt(frameOwners.size());
+            for (Map.Entry<Integer, PageKey> entry : frameOwners.entrySet()) {
+                out.writeInt(entry.getKey());
+                writeKey(out, entry.getValue());
+            }
+            writeLongIntMap(out, faultCounts);
+            writeLongIntMap(out, servedFaultCounts);
+            out.writeBoolean(lastUnserved != null);
+            if (lastUnserved != null) {
+                out.writeInt(lastUnserved.getReason().ordinal());
+                out.writeInt(lastUnserved.getFaultAddress());
+                out.writeInt(lastUnserved.getErrorCode());
+            }
+            out.writeUTF(replacementStrategy.name());
+            out.writeLong(totalFaults);
+            out.writeLong(servedFaults);
+            out.writeLong(evictions);
+            out.writeInt(clockHand);
+            out.writeBoolean(lastVictimFallback != null);
+            if (lastVictimFallback != null) {
+                out.writeUTF(lastVictimFallback);
+            }
+            return bytes.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("page-fault state serialization failed", e);
+        }
+    }
+
+    /**
+     * Restores handler bookkeeping saved by {@link #saveState()}. The pool
+     * state must be restored as well. The current guest victim selector is
+     * cleared; the containing snapshot or the UI restores it from the
+     * session's module entry.
+     *
+     * @param data serialized state, not {@code null}
+     */
+    public void restoreState(byte[] data) {
+        if (data == null) {
+            throw new IllegalArgumentException("data must not be null");
+        }
+        try {
+            DataInputStream in = new DataInputStream(
+                    new ByteArrayInputStream(data));
+            if (in.readInt() != 0x50465331 || in.readInt() != 1) {
+                throw new IllegalArgumentException("unknown page-fault state");
+            }
+            Map<PageKey, PageInfo> restoredPages = new HashMap<>();
+            int pageCount = readCount(in);
+            for (int i = 0; i < pageCount; i++) {
+                PageKey key = readKey(in);
+                PageInfo info = new PageInfo();
+                info.frame = in.readInt();
+                info.swapSlot = in.readInt();
+                info.permissions = in.readInt();
+                info.pinned = in.readBoolean();
+                restoredPages.put(key, info);
+            }
+            ArrayDeque<PageKey> restoredOrder = new ArrayDeque<>();
+            int orderCount = readCount(in);
+            for (int i = 0; i < orderCount; i++) {
+                restoredOrder.addLast(readKey(in));
+            }
+            Map<PageKey, Long> restoredLoadTimes = readLongKeyMap(in);
+            Map<PageKey, Long> restoredAccessTimes = readLongKeyMap(in);
+            Map<Integer, PageKey> restoredOwners = new HashMap<>();
+            int ownerCount = readCount(in);
+            for (int i = 0; i < ownerCount; i++) {
+                restoredOwners.put(in.readInt(), readKey(in));
+            }
+            Map<Integer, Long> restoredFaults = readLongIntMap(in);
+            Map<Integer, Long> restoredServed = readLongIntMap(in);
+            UnservedPageFaultException restoredLast = null;
+            if (in.readBoolean()) {
+                int cause = in.readInt();
+                UnservedPageFaultException.Cause[] causes =
+                        UnservedPageFaultException.Cause.values();
+                if (cause < 0 || cause >= causes.length) {
+                    throw new IllegalArgumentException("invalid fault cause");
+                }
+                restoredLast = new UnservedPageFaultException(causes[cause],
+                        in.readInt(), in.readInt());
+            }
+            ReplacementStrategy restoredStrategy =
+                    ReplacementStrategy.valueOf(in.readUTF());
+            long restoredTotal = in.readLong();
+            long restoredServedTotal = in.readLong();
+            long restoredEvictions = in.readLong();
+            int restoredClockHand = in.readInt();
+            String restoredFallback = in.readBoolean() ? in.readUTF() : null;
+
+            pages.clear();
+            pages.putAll(restoredPages);
+            loadedOrder.clear();
+            loadedOrder.addAll(restoredOrder);
+            loadTimes.clear();
+            loadTimes.putAll(restoredLoadTimes);
+            accessTimes.clear();
+            accessTimes.putAll(restoredAccessTimes);
+            frameOwners.clear();
+            frameOwners.putAll(restoredOwners);
+            faultCounts.clear();
+            faultCounts.putAll(restoredFaults);
+            servedFaultCounts.clear();
+            servedFaultCounts.putAll(restoredServed);
+            lastUnserved = restoredLast;
+            replacementStrategy = restoredStrategy;
+            totalFaults = restoredTotal;
+            servedFaults = restoredServedTotal;
+            evictions = restoredEvictions;
+            clockHand = restoredClockHand;
+            lastVictimFallback = restoredFallback;
+            victimSelector = null;
+        } catch (IOException e) {
+            throw new IllegalArgumentException("truncated page-fault state", e);
+        }
+    }
+
+    private static void writeKey(DataOutputStream out, PageKey key)
+            throws IOException {
+        out.writeInt(key.cr3);
+        out.writeInt(key.virtualPage);
+    }
+
+    private static PageKey readKey(DataInputStream in) throws IOException {
+        return new PageKey(in.readInt(), in.readInt());
+    }
+
+    private static int readCount(DataInputStream in) throws IOException {
+        int count = in.readInt();
+        if (count < 0 || count > 1_000_000) {
+            throw new IllegalArgumentException("implausible state count");
+        }
+        return count;
+    }
+
+    private static void writeLongMap(DataOutputStream out,
+            Map<PageKey, Long> values) throws IOException {
+        out.writeInt(values.size());
+        for (Map.Entry<PageKey, Long> entry : values.entrySet()) {
+            writeKey(out, entry.getKey());
+            out.writeLong(entry.getValue());
+        }
+    }
+
+    private static Map<PageKey, Long> readLongKeyMap(DataInputStream in)
+            throws IOException {
+        Map<PageKey, Long> result = new HashMap<>();
+        int count = readCount(in);
+        for (int i = 0; i < count; i++) {
+            result.put(readKey(in), in.readLong());
+        }
+        return result;
+    }
+
+    private static void writeLongIntMap(DataOutputStream out,
+            Map<Integer, Long> values) throws IOException {
+        out.writeInt(values.size());
+        for (Map.Entry<Integer, Long> entry : values.entrySet()) {
+            out.writeInt(entry.getKey());
+            out.writeLong(entry.getValue());
+        }
+    }
+
+    private static Map<Integer, Long> readLongIntMap(DataInputStream in)
+            throws IOException {
+        Map<Integer, Long> result = new HashMap<>();
+        int count = readCount(in);
+        for (int i = 0; i < count; i++) {
+            result.put(in.readInt(), in.readLong());
+        }
+        return result;
     }
 
     private static final class PageKey {

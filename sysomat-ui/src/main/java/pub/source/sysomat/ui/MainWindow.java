@@ -117,9 +117,6 @@ public class MainWindow extends JFrame {
     private MachineViews machineViews;
     /** Coordinates editor builds with controller-owned machine changes. */
     private EditorBuildManager editorBuildManager;
-    /** Installs and resets guest trap-handler modules per machine. */
-    private final TrapModuleInstaller trapModuleInstaller =
-            new TrapModuleInstaller();
     /** Control bar with the execution buttons and tempo slider. */
     private MachineControls controls;
     /** Filterable list of the machine events. */
@@ -385,6 +382,12 @@ public class MainWindow extends JFrame {
                     editor.getLanguage(), editor.getSource());
             controller.mutateSync("install page-replacement module",
                     loader -> VictimModuleInstaller.install(loader, module));
+            ProjectModel.Document document = machineViews.getSelectedDocument();
+            model.moduleInstalled(new ModuleSession.Entry(
+                    ProjectModel.Kind.PAGE_REPLACEMENT, document.getName(),
+                    editor.getLanguage(), editor.getSource(),
+                    module.getSymbols().get(VictimModuleInstaller.VICTIM_FUNCTION),
+                    java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
             setStatus(model.getMessages().get("status.pageReplacement.installed"));
         } catch (ProgramBuildException e) {
@@ -399,6 +402,7 @@ public class MainWindow extends JFrame {
         try {
             controller.mutateSync("reset page-replacement module",
                     VictimModuleInstaller::reset);
+            model.moduleReset(ProjectModel.Kind.PAGE_REPLACEMENT);
             machineViews.getEditorPanel().clearBuildError();
             setStatus(model.getMessages().get("status.pageReplacement.reset"));
         } catch (RuntimeException e) {
@@ -415,7 +419,12 @@ public class MainWindow extends JFrame {
             TrapModuleInstaller.BuiltModule module = TrapModuleInstaller
                     .buildModule(editor.getLanguage(), editor.getSource());
             controller.mutateSync("install trap handler module",
-                    loader -> trapModuleInstaller.install(loader, module));
+                    loader -> model.getTrapModuleInstaller().install(loader, module));
+            ProjectModel.Document document = machineViews.getSelectedDocument();
+            model.moduleInstalled(new ModuleSession.Entry(
+                    ProjectModel.Kind.TRAP_HANDLER, document.getName(),
+                    editor.getLanguage(), editor.getSource(), -1,
+                    module.getVectors()));
             machineViews.getEditorPanel().showModuleInstalled();
             setStatus(model.getMessages().get("status.trapHandler.installed"));
         } catch (ProgramBuildException e) {
@@ -429,7 +438,8 @@ public class MainWindow extends JFrame {
     private void resetTrapHandlerModule() {
         try {
             controller.mutateSync("reset trap handler module",
-                    trapModuleInstaller::reset);
+                    model.getTrapModuleInstaller()::reset);
+            model.moduleReset(ProjectModel.Kind.TRAP_HANDLER);
             machineViews.getEditorPanel().clearBuildError();
             setStatus(model.getMessages().get("status.trapHandler.reset"));
         } catch (RuntimeException e) {
@@ -450,6 +460,12 @@ public class MainWindow extends JFrame {
                     editor.getLanguage(), editor.getSource());
             controller.mutateSync("install scheduler module",
                     loader -> SchedulerModuleInstaller.install(loader, module));
+            ProjectModel.Document document = machineViews.getSelectedDocument();
+            model.moduleInstalled(new ModuleSession.Entry(
+                    ProjectModel.Kind.SCHEDULER, document.getName(),
+                    editor.getLanguage(), editor.getSource(),
+                    module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
+                    java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
             setStatus(model.getMessages().get("status.scheduler.installed"));
         } catch (ProgramBuildException e) {
@@ -481,6 +497,7 @@ public class MainWindow extends JFrame {
         try {
             controller.mutateSync("reset scheduler module",
                     SchedulerModuleInstaller::reset);
+            model.moduleReset(ProjectModel.Kind.SCHEDULER);
             machineViews.getEditorPanel().clearBuildError();
             setStatus(model.getMessages().get("status.scheduler.reset"));
         } catch (RuntimeException e) {

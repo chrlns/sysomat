@@ -10,6 +10,11 @@
  */
 package pub.source.sysomat.kernel;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -180,6 +185,83 @@ public class FramePool {
      */
     public List<Integer> getFreeFrames() {
         return List.copyOf(freeFrames);
+    }
+
+    /**
+     * Saves the pool's allocation and FIFO state as a small byte sequence.
+     * This is used by the session snapshot; ordinary machine execution does
+     * not need it.
+     *
+     * @return the serialized pool state
+     */
+    public byte[] saveState() {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeInt(freeFrames.size());
+            for (int frame : freeFrames) {
+                out.writeInt(frame);
+            }
+            for (boolean allocatedFrame : allocated) {
+                out.writeBoolean(allocatedFrame);
+            }
+            return bytes.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("pool serialization failed", e);
+        }
+    }
+
+    /**
+     * Restores allocation and FIFO state saved by {@link #saveState()}.
+     * The pool geometry must be identical; malformed or inconsistent data is
+     * refused without changing the current state.
+     *
+     * @param data serialized state, not {@code null}
+     */
+    public void restoreState(byte[] data) {
+        if (data == null) {
+            throw new IllegalArgumentException("data must not be null");
+        }
+        try {
+            DataInputStream in = new DataInputStream(
+                    new ByteArrayInputStream(data));
+            int freeCount = in.readInt();
+            if (freeCount < 0 || freeCount > frameCount) {
+                throw new IllegalArgumentException("invalid free frame count");
+            }
+            ArrayDeque<Integer> restoredFree = new ArrayDeque<>();
+            boolean[] restoredAllocated = new boolean[frameCount];
+            for (int i = 0; i < freeCount; i++) {
+                int frame = in.readInt();
+                int index = indexOf(frame);
+                if (index < 0 || restoredFree.contains(frame)) {
+                    throw new IllegalArgumentException("invalid free frame");
+                }
+                restoredFree.addLast(frame);
+            }
+            int allocatedCount = 0;
+            for (int i = 0; i < frameCount; i++) {
+                restoredAllocated[i] = in.readBoolean();
+                if (restoredAllocated[i]) {
+                    allocatedCount++;
+                }
+            }
+            if (allocatedCount + freeCount != frameCount) {
+                throw new IllegalArgumentException(
+                        "free and allocated frames do not match");
+            }
+            for (int frame : restoredFree) {
+                if (restoredAllocated[indexOf(frame)]) {
+                    throw new IllegalArgumentException(
+                            "a free frame is marked allocated");
+                }
+            }
+            freeFrames.clear();
+            freeFrames.addAll(restoredFree);
+            System.arraycopy(restoredAllocated, 0, allocated, 0, frameCount);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("truncated pool state", e);
+        }
     }
 
     private int indexOf(int frame) {

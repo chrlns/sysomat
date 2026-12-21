@@ -121,6 +121,28 @@ final class SchedulerModuleInstaller {
     }
 
     /**
+     * Reattaches an already mapped guest scheduler after a snapshot restore.
+     * The module code and its mappings are already present in RAM; only the
+     * Java-side guest object has to be reconstructed.
+     *
+     * @param loader the restored machine, not {@code null}
+     * @param functionAddress the saved {@code sched_pick} address
+     */
+    static void restore(Loader loader, int functionAddress) {
+        if (loader == null) {
+            throw new IllegalArgumentException("loader must not be null");
+        }
+        Kernel kernel = loader.getKernel();
+        Scheduler current = kernel.getScheduler();
+        if (current instanceof GuestScheduler guest) {
+            guest.setFunctionAddress(functionAddress);
+            return;
+        }
+        kernel.setScheduler(new GuestScheduler(kernel, current,
+                functionAddress));
+    }
+
+    /**
      * Removes the installed guest scheduler: the kernel returns to the
      * Java strategy that wrapped the guest scheduler (usually the
      * round-robin default). The mapped module pages stay in memory but

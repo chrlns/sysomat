@@ -86,20 +86,27 @@ machine with the retained programs in their original process order.
 It is deliberately not an in-place resize: logical time, process state
 and page contents start over. The UI's **Apply/reset** action pauses the
 controller, preserves breakpoints, language and theme, and then fires
-the normal session-rebind event. Reset uses the same retained-program
-path while a pool is configured. This rebuild does **not** retain guest
-kernel modules, guest IDT registrations, custom scheduler/victim
-selectors or timer settings; reinstall them after an explicit rebuild.
-The Apply/reset and Reset tooltips state this limitation in both UI
-languages.
+the normal session-rebind event. This explicit rebuild does **not** retain
+guest kernel modules, guest IDT registrations, custom scheduler/victim
+selectors or timer settings; reinstall them after the rebuild.
+
+Central **Reset** is different: it restores the last saved, loaded, or created
+session snapshot, including the frame-pool geometry, Java page-fault
+bookkeeping, timer state, and installed module configuration. Current editor
+texts and the user's breakpoints remain unchanged. **New** resets both the
+project and the machine to the default session. The Apply/reset and Reset
+tooltips describe these rules in both UI languages.
 
 The original single-argument registration API is a compatibility path
 for one address space. On its first fault, a legacy registration is
 adopted into that faulting `cr3`; a second address space must use the
 explicit-`cr3` registration overloads rather than relying on adoption.
 
-A loader restored by `MachineSnapshot.restore` has no retained
-`Program` objects and rejects this rebuild. The existing snapshot format
-does not serialize the Java page-fault handler's registrations and pool
-bookkeeping; this is recorded as an open limitation in `TASKS.md`, not
-silently treated as a successful pool restore.
+The original `MachineSnapshot.save(Loader)` format remains version 1 and
+therefore retains its historical limitation: a loader restored from that
+format has no retained `Program` objects and rejects this rebuild. GUI-6
+sessions use `MachineSnapshot.saveForSession(Loader)` (session snapshot
+version 2), which additionally stores the pool geometry, retained program
+images, Java page-fault registrations and counters, pool free-list/Clock
+state, replacement strategy, and guest scheduler/victim addresses. The
+original snapshot API and its tests remain unchanged.

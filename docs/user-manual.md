@@ -81,15 +81,17 @@ Ausbaustufe auch in Tests keinen Dateizugriff erlauben.
 
 | Aktion | Tastenkürzel | Wirkung |
 |---|---|---|
-| Neu / New | Strg+N | Eine neue Maschine mit dem Demoprogramm beginnen. |
+| Neu / New | Strg+N | Ein neues Projekt und eine neue Maschine mit dem Demoprogramm beginnen. |
 | Session laden… / Load session… | Strg+O | Eine gespeicherte `.sysomat`-Sitzung öffnen. |
-| Session speichern… / Save session… | Strg+S | Maschinenzustand, Sprache und Theme als `.sysomat` speichern. |
+| Session speichern… / Save session… | Strg+S | Maschinenzustand, Projektdokumente, installierte OS-Module, Sprache, Theme und Variante als `.sysomat` speichern. |
 | Beenden / Exit | Strg+Q | Fenster schließen und den Ausführungs-Executor beenden. |
 
 Beim Speichern wird die Endung `.sysomat` automatisch ergänzt, falls sie
-fehlt. Beim Laden werden Maschinenzustand und Ansichtseinstellungen
-wiederhergestellt. Eine ungültige oder fremde Datei wird mit einer
-Fehlermeldung abgelehnt.
+fehlt. Beim Laden werden Maschinenzustand, der vollständige Projektbaum mit
+Quelltexten, die ausgewählte Datei, installierte OS-Module und die
+Ansichtseinstellungen wiederhergestellt. Versionen 1 und 2 bleiben lesbar;
+sie enthalten keine Projekt- oder Moduldaten. Eine ungültige oder fremde
+Datei wird mit einer Fehlermeldung abgelehnt.
 
 ### Menü „Ansicht“ / View
 
@@ -119,7 +121,7 @@ Die Schaltflächen über den Ansichten steuern die simulierte Maschine:
 | Mikroschritt / Microstep | Nur die Auswahl in der Ereignisliste durch die Ereignisse des letzten manuellen Schritts bewegen; keine weitere Instruktion und keine weitere logische Zeit. |
 | Start / Run | Die Maschine mit dem eingestellten Tempo ausführen. |
 | Pause / Pause | Die Ausführung anhalten. |
-| Reset / Reset | Die Maschine auf den Ausgangsstand der Sitzung zurücksetzen. Sprache, Theme und Haltepunkte bleiben erhalten. |
+| Reset / Reset | Den letzten Session-Basisstand einschließlich Modulen wiederherstellen. Editor-Texte, Sprache, Theme, Variante und Haltepunkte bleiben erhalten. |
 | Tempo | 1 bis 10.000 Instruktionen pro Sekunde, Standard 100. Das Tempo beeinflusst nur die Wanduhr-Taktung, nicht die logische Zeit. |
 
 Der Status zeigt unter anderem **Läuft**, **Pausiert**, **Haltepunkt**,
@@ -129,10 +131,17 @@ Ein Klick auf eine Zeile der Disassembly schaltet einen Haltepunkt an dieser
 Instruktion ein oder aus. Haltepunkte werden vor der Instruktion geprüft.
 Nach dem Fortsetzen wird die Instruktion am Haltepunkt einmal ausgeführt.
 
-**Wichtig für Reset und Speicher-Konfiguration:** Bei einem Rahmenpool werden
-retenierte Programme neu aufgebaut. Gast-Kernelmodule, eigene Handler und
-Timer-Einstellungen bleiben dabei nicht erhalten. Die Rahmenzahl kann nur
-übernommen werden, wenn retenierte Programme vorhanden sind.
+**Reset-Semantik:** Reset stellt Maschine und installierte Modulkonfiguration
+des zuletzt gespeicherten, geladenen oder erzeugten Sitzungsstands wieder her,
+inklusive Rahmenpool und Timer-Zustand. Aktuelle Editor-Texte, Sprache, Theme,
+visuelle Variante und Haltepunkte bleiben unverändert. **Neu** startet dagegen
+mit einem frischen Projekt, Demoprogramm und ohne installierte Module.
+
+**Wichtig für die Speicher-Konfiguration:** Eine andere Rahmenzahl wird als
+expliziter Fresh-Rebuild aus retenierten Programmen übernommen. Dabei werden
+installierte Gast-Module und eigene Timer-Einstellungen entfernt; die Module
+sind danach erneut zu installieren. Die Rahmenzahl kann nur übernommen werden,
+wenn retenierte Programme vorhanden sind.
 
 <a id="sec-views"></a>
 
@@ -612,8 +621,10 @@ steht in [`examples/README.md`](../examples/README.md).
   sind nur über die Bit-Editoren des Speicher-Labors möglich.
 - Seitenfehlerstatistik und Rahmenpool sind nur für Maschinen mit aktivem
   Java-Page-Fault-Handler verfügbar.
-- Reset und Rahmenpool-Neukonfiguration starten den Maschinenzustand neu und
-  verlieren Gast-Kernelmodule, eigene Handler und Timer-Einstellungen.
+- Eine andere Rahmenzahl startet eine frische Maschine und entfernt
+  installierte Gast-Module sowie eigene Timer-Einstellungen. Die zentrale
+  Reset-Funktion stellt dagegen den letzten Session-Basisstand inklusive
+  Modulen wieder her.
 - Ein fehlgeschlagener Sessionspeicher verwendet derzeit denselben
   Statustext wie ein Ladefehler; die Fehlerdialog meldet die technische
   Exception.

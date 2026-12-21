@@ -17,8 +17,11 @@ import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.MachineSnapshot;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The view model of the main window (task T7.1). It holds the current
@@ -28,10 +31,11 @@ import java.util.Locale;
  * section 7: UI logic lives in testable view models).
  *
  * <p>A "session" is a machine snapshot (task T5.4) together with the
- * view settings language, theme and visual variant; {@link SessionStore}
- * serialises it to and from bytes. The model also retains the session's initial
- * machine snapshot so task T7.3 can reset the machine without resetting
- * language, theme, variant or the user's breakpoints.</p>
+ * view settings language, theme and visual variant and, since GUI-6, the
+ * project documents and installed OS-module records; {@link SessionStore}
+ * serialises them to and from bytes. The model also retains the session's
+ * initial machine and module baseline so Reset can restore them without
+ * resetting language, theme, variant, editor texts or the user's breakpoints.</p>
  */
 public class AppModel {
 
@@ -76,6 +80,17 @@ public class AppModel {
     private volatile Integer framePoolFrames;
     private volatile ReplacementStrategy replacementStrategy =
             ReplacementStrategy.FIFO;
+    /** Project documents shared with the Swing project tree and editor. */
+    private final ProjectModel projectModel;
+    /** Installer whose per-loader trap bookkeeping survives session restore. */
+    private final TrapModuleInstaller trapModuleInstaller =
+            new TrapModuleInstaller();
+    /** Currently installed modules, keyed by component kind. */
+    private final EnumMap<ProjectModel.Kind, ModuleSession.Entry> activeModules =
+            new EnumMap<>(ProjectModel.Kind.class);
+    /** Module configuration of the reset baseline. */
+    private EnumMap<ProjectModel.Kind, ModuleSession.Entry> initialModules =
+            new EnumMap<>(ProjectModel.Kind.class);
 
     /**
      * Creates a model with the JVM default language, a light theme and
@@ -111,14 +126,14 @@ public class AppModel {
         this.messages = Messages.forLocale(locale);
         this.theme = theme == null ? Theme.LIGHT : theme;
         this.loader = loader == null ? createDefaultLoader() : loader;
+        this.projectModel = new ProjectModel(
+                this.messages.get("project.initialProgram"));
         if (this.loader.getFramePool() != null) {
             framePoolFrames = this.loader.getFramePool().getCapacity();
             replacementStrategy = this.loader.getPageFaultHandler()
                     .getReplacementStrategy();
-            initialMachine = null;
-        } else {
-            initialMachine = MachineSnapshot.save(this.loader);
         }
+        initialMachine = MachineSnapshot.saveForSession(this.loader);
     }
 
     /**
@@ -238,6 +253,79 @@ public class AppModel {
         return loader;
     }
 
+    /** @return the project shared with the Swing views */
+    ProjectModel getProjectModel() {
+        return projectModel;
+    }
+
+    /** @return the trap installer shared with the main window */
+    TrapModuleInstaller getTrapModuleInstaller() {
+        return trapModuleInstaller;
+    }
+
+    /**
+     * Records a successfully installed module without changing the machine.
+     * The runtime address and vector set come from the validated build.
+     *
+     * @param entry installed module description
+     */
+    void moduleInstalled(ModuleSession.Entry entry) {
+        if (entry == null) {
+            throw new IllegalArgumentException("entry must not be null");
+        }
+        activeModules.put(entry.getKind(), entry.copy());
+    }
+
+    /** Removes the active-module record of one component kind. */
+    void moduleReset(ProjectModel.Kind kind) {
+        if (kind == null) {
+            throw new IllegalArgumentException("kind must not be null");
+        }
+        activeModules.remove(kind);
+    }
+
+    /** @return an immutable ordered snapshot of active module entries */
+    List<ModuleSession.Entry> getActiveModules() {
+        return moduleList(activeModules);
+    }
+
+    private static List<ModuleSession.Entry> moduleList(
+            Map<ProjectModel.Kind, ModuleSession.Entry> modules) {
+        List<ModuleSession.Entry> result = new ArrayList<>();
+        for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {
+            ModuleSession.Entry entry = modules.get(kind);
+            if (entry != null) {
+                result.add(entry.copy());
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static EnumMap<ProjectModel.Kind, ModuleSession.Entry> copyModules(
+            Map<ProjectModel.Kind, ModuleSession.Entry> source) {
+        EnumMap<ProjectModel.Kind, ModuleSession.Entry> copy =
+                new EnumMap<>(ProjectModel.Kind.class);
+        for (Map.Entry<ProjectModel.Kind, ModuleSession.Entry> entry
+                : source.entrySet()) {
+            copy.put(entry.getKey(), entry.getValue().copy());
+        }
+        return copy;
+    }
+
+    private Loader restoreWithModules(byte[] snapshot,
+            List<ModuleSession.Entry> modules) {
+        Loader restored = MachineSnapshot.restore(snapshot);
+        for (ModuleSession.Entry module : modules) {
+            ModuleSession.restore(restored, module, trapModuleInstaller);
+        }
+        return restored;
+    }
+
+    private void captureInitialState() {
+        initialMachine = MachineSnapshot.saveForSession(loader);
+        initialModules = copyModules(activeModules);
+    }
+
     /**
      * Whether the current machine can be rebuilt with a new frame pool
      * (task T8.2), that is, whether retained programs exist.
@@ -301,7 +389,11 @@ public class AppModel {
         loader = rebuilt;
         framePoolFrames = frameCount;
         replacementStrategy = strategy;
-        initialMachine = null;
+        // A pool rebuild creates a fresh loader and therefore drops guest
+        // modules. Keep the project documents, but start with no active or
+        // baseline modules until the user installs them again.
+        activeModules.clear();
+        captureInitialState();
         support.firePropertyChange(PROP_SESSION, previous, rebuilt);
     }
 
@@ -318,7 +410,8 @@ public class AppModel {
         }
         Loader previous = this.loader;
         this.loader = newLoader;
-        this.initialMachine = MachineSnapshot.save(newLoader);
+        activeModules.clear();
+        captureInitialState();
         this.framePoolFrames = newLoader.getFramePool() == null ? null
                 : newLoader.getFramePool().getCapacity();
         this.replacementStrategy = newLoader.getPageFaultHandler() == null
@@ -336,48 +429,60 @@ public class AppModel {
         framePoolFrames = null;
         replacementStrategy = ReplacementStrategy.FIFO;
         this.loader = createDefaultLoader();
-        this.initialMachine = MachineSnapshot.save(this.loader);
+        activeModules.clear();
+        projectModel.reset(messages.get("project.initialProgram"));
+        captureInitialState();
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
     }
 
     /**
-     * Restores the machine to the state in which the current session was
-     * created or loaded (task T7.3). Language, theme, visual variant and the
-     * user's current breakpoints are control settings and deliberately remain
-     * unchanged.
+     * Restores the machine and installed modules to the last saved, loaded,
+     * or created session baseline (tasks T7.3 and GUI-6). Language, theme,
+     * visual variant, current editor texts, and the user's breakpoints are
+     * control settings and deliberately remain unchanged.
      * Fires {@link #PROP_SESSION} so the controller and all views rebind to
      * the restored machine.
      */
     public void resetMachine() {
         Loader previous = this.loader;
         List<Integer> breakpoints = previous.getCpu().getBreakpoints();
-        this.loader = framePoolFrames == null
-                ? MachineSnapshot.restore(initialMachine)
-                : previous.rebuildWithFramePool(framePoolFrames,
-                        replacementStrategy);
-        this.loader.getCpu().restoreBreakpoints(breakpoints);
+        Loader restored = restoreWithModules(initialMachine,
+                moduleList(initialModules));
+        restored.getCpu().restoreBreakpoints(breakpoints);
+        this.loader = restored;
+        activeModules.clear();
+        activeModules.putAll(copyModules(initialModules));
+        framePoolFrames = restored.getFramePool() == null ? null
+                : restored.getFramePool().getCapacity();
+        replacementStrategy = restored.getPageFaultHandler() == null
+                ? ReplacementStrategy.FIFO
+                : restored.getPageFaultHandler().getReplacementStrategy();
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
     }
 
     /**
-     * Serialises the current session: machine snapshot plus the view
-     * settings language, theme and visual variant.
+     * Serialises the current session: machine snapshot, project documents,
+     * installed modules, and the view settings language, theme and variant.
+     * Saving also establishes the reset baseline.
      *
      * @return the session bytes
      */
     public byte[] saveSession() {
-        if (getVariant() == UiVariant.NORMAL) {
-            return SessionStore.save(getLocale(), getTheme(),
-                    MachineSnapshot.save(loader));
-        }
-        return SessionStore.saveWithVariant(getLocale(), getTheme(),
-                getVariant(), MachineSnapshot.save(loader));
+        byte[] snapshot = MachineSnapshot.saveForSession(loader);
+        // Saving also establishes the reset baseline: reset returns to the
+        // last saved (or loaded/created) machine and module configuration,
+        // while the current editor texts remain untouched.
+        initialMachine = snapshot;
+        initialModules = copyModules(activeModules);
+        return SessionStore.saveProject(getLocale(), getTheme(), getVariant(),
+                snapshot, projectModel, getActiveModules());
     }
 
     /**
-     * Restores a session: machine, language, theme and visual variant. Fires
-     * {@link #PROP_THEME}, {@link #PROP_VARIANT}, {@link #PROP_LOCALE} and
-     * {@link #PROP_SESSION} as appropriate.
+     * Restores a session: machine, project documents, installed modules,
+     * language, theme and visual variant. Fires {@link #PROP_THEME},
+     * {@link #PROP_VARIANT}, {@link #PROP_LOCALE} and {@link #PROP_SESSION}
+     * as appropriate.
      *
      * @param data the session bytes from {@link #saveSession()}
      * @throws IllegalArgumentException if the data is malformed or of
@@ -390,10 +495,25 @@ public class AppModel {
         UiVariant previousVariant = this.variant;
         Locale previousLocale = getLocale();
 
-        this.loader = MachineSnapshot.restore(restored.getSnapshot());
-        this.initialMachine = restored.getSnapshot().clone();
-        framePoolFrames = null;
-        replacementStrategy = ReplacementStrategy.FIFO;
+        Loader restoredLoader = restoreWithModules(restored.getSnapshot(),
+                restored.getModules());
+        if (!restored.getDocuments().isEmpty()) {
+            projectModel.replaceWith(restored.getDocuments(),
+                    restored.getSelectedDocumentIndex());
+        }
+        this.loader = restoredLoader;
+        this.initialMachine = restored.getSnapshot();
+        activeModules.clear();
+        for (ModuleSession.Entry module : restored.getModules()) {
+            activeModules.put(module.getKind(), module.copy());
+        }
+        initialModules = copyModules(activeModules);
+        framePoolFrames = restoredLoader.getFramePool() == null ? null
+                : restoredLoader.getFramePool().getCapacity();
+        replacementStrategy = restoredLoader.getPageFaultHandler() == null
+                ? ReplacementStrategy.FIFO
+                : restoredLoader.getPageFaultHandler()
+                        .getReplacementStrategy();
         this.theme = restored.getTheme();
         this.variant = restored.getVariant() == null
                 ? UiVariant.NORMAL : restored.getVariant();

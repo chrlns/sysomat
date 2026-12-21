@@ -66,6 +66,16 @@ public class GuestScheduler implements Scheduler {
     }
 
     /**
+     * Returns the guest function address, or {@code -1} when no function is
+     * installed. Session snapshots use this to reattach the scheduler.
+     *
+     * @return the guest function address
+     */
+    public int getFunctionAddress() {
+        return functionAddress;
+    }
+
+    /**
      * Returns the Java scheduler that decides while no guest function
      * is installed or whenever the guest answer is rejected. The UI
      * uses this to restore the plain Java strategy when the user

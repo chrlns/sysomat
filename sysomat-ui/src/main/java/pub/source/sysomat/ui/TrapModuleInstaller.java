@@ -279,6 +279,22 @@ final class TrapModuleInstaller {
     }
 
     /**
+     * Re-registers the vectors of an already restored trap module. The IDT
+     * bytes are part of the restored RAM; this method restores only the
+     * installer bookkeeping needed by a later selective reset.
+     *
+     * @param loader the restored machine, not {@code null}
+     * @param vectors vectors installed by the saved module, not {@code null}
+     */
+    void restore(Loader loader, Set<Integer> vectors) {
+        if (loader == null || vectors == null || vectors.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "loader and a non-empty vector set are required");
+        }
+        installedVectors.put(loader, new LinkedHashSet<>(vectors));
+    }
+
+    /**
      * Clears the IDT entries installed by this installer for {@code loader}
      * and restores the normal Java-handler fallback. The call is
      * idempotent and must run under the machine write lock.

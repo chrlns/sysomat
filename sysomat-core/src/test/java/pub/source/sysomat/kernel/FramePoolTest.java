@@ -98,6 +98,31 @@ class FramePoolTest {
     }
 
     @Test
+    void stateRoundTripPreservesFifoAndAllocation() {
+        FramePool original = new FramePool(0x7000, 3);
+        assertEquals(0x7000, original.acquire());
+        assertEquals(0x8000, original.acquire());
+        original.release(0x7000);
+
+        FramePool restored = new FramePool(0x7000, 3);
+        restored.restoreState(original.saveState());
+
+        assertEquals(original.getFreeFrames(), restored.getFreeFrames());
+        assertEquals(original.getFreeCount(), restored.getFreeCount());
+        assertEquals(0x9000, restored.acquire());
+        assertEquals(0x7000, restored.acquire());
+        assertEquals(-1, restored.acquire());
+    }
+
+    @Test
+    void invalidStateIsRejectedWithoutChangingThePool() {
+        FramePool pool = new FramePool(0x7000, 2);
+        assertThrows(IllegalArgumentException.class,
+                () -> pool.restoreState(new byte[] {1, 2, 3}));
+        assertEquals(List.of(0x7000, 0x8000), pool.getFreeFrames());
+    }
+
+    @Test
     void invalidConstructionIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> new FramePool(0x7001, 1));
         assertThrows(IllegalArgumentException.class, () -> new FramePool(-0x1000, 1));

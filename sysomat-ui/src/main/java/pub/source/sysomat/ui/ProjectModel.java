@@ -47,6 +47,18 @@ final class ProjectModel {
             this.editable = editable;
         }
 
+        /** Creates a document while reading a version 3 session. */
+        static Document restoredDocument(String name, Kind kind,
+                ProgramEditorModel.Language language, String source,
+                boolean editable, boolean buildRequired) {
+            validateDocumentArguments(name, kind, language, source);
+            ProgramEditorModel model = new ProgramEditorModel(language, source);
+            if (buildRequired) {
+                model.requestBuild();
+            }
+            return new Document(name, kind, model, editable);
+        }
+
         String getName() {
             return name;
         }
@@ -84,6 +96,49 @@ final class ProjectModel {
         selected = new Document(initialName, Kind.PROGRAM,
                 new ProgramEditorModel(), true);
         documents.add(selected);
+    }
+
+    /** Restores this project to one fresh, editable initial program. */
+    void reset(String initialName) {
+        if (initialName == null || initialName.isEmpty()) {
+            throw new IllegalArgumentException("initialName must not be empty");
+        }
+        documents.clear();
+        selected = new Document(initialName, Kind.PROGRAM,
+                new ProgramEditorModel(), true);
+        documents.add(selected);
+    }
+
+    /**
+     * Replaces all documents with a session snapshot while keeping this
+     * model object stable for the Swing tree and editor bindings.
+     *
+     * @param restored documents in their saved order, not {@code null}
+     * @param selectedIndex index of the selected document
+     */
+    void replaceWith(List<Document> restored, int selectedIndex) {
+        if (restored == null || restored.isEmpty()
+                || selectedIndex < 0 || selectedIndex >= restored.size()) {
+            throw new IllegalArgumentException("invalid project snapshot");
+        }
+        List<Document> copy = new ArrayList<>();
+        for (Document document : restored) {
+            if (document == null) {
+                throw new IllegalArgumentException("null document");
+            }
+            ProgramEditorModel model = document.getModel();
+            Document recreated = new Document(document.getName(),
+                    document.getKind(),
+                    new ProgramEditorModel(model.getLanguage(),
+                            model.getSource()), document.isEditable());
+            if (model.isBuildRequired()) {
+                recreated.getModel().requestBuild();
+            }
+            copy.add(recreated);
+        }
+        documents.clear();
+        documents.addAll(copy);
+        selected = copy.get(selectedIndex);
     }
 
     /**
