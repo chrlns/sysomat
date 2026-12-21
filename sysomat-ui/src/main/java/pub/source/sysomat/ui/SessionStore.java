@@ -374,22 +374,38 @@ public final class SessionStore {
             this.modules = Collections.unmodifiableList(new ArrayList<>(modules));
         }
 
-        /** @return the interface language stored in this session */
+        /**
+         * Returns the interface language stored in this session.
+         *
+         * @return the interface language stored in this session
+         */
         public Locale getLocale() {
             return locale;
         }
 
-        /** @return the colour theme stored in this session */
+        /**
+         * Returns the colour theme stored in this session.
+         *
+         * @return the colour theme stored in this session
+         */
         public Theme getTheme() {
             return theme;
         }
 
-        /** @return the stored visual variant; version 1 returns NORMAL */
+        /**
+         * Returns the stored visual variant; version 1 returns NORMAL.
+         *
+         * @return the stored visual variant; version 1 returns NORMAL
+         */
         public UiVariant getVariant() {
             return variant;
         }
 
-        /** @return the machine snapshot stored in this session */
+        /**
+         * Returns the machine snapshot stored in this session.
+         *
+         * @return the machine snapshot stored in this session
+         */
         public byte[] getSnapshot() {
             return snapshot;
         }
