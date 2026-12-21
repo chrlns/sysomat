@@ -151,9 +151,7 @@ Legend: [ ] open, [x] completed. Dependencies are in parentheses; "—" means no
 
 ## Backlog (not in this expansion stage; coordinate with the requester upon reaching M9)
 
-- I386 profile: correctly simulated 80386 as a second `Cpu` implementation (original instruction encoding, segmentation, GDT, TSS, gate format, `esi`/`edi`, complete registers and flags).
 - Synchronisation: visible interleavings, test-and-set/compare-and-swap, semaphores in SysC, producer-consumer, readers-writers, dining philosophers, deadlock view, banker's algorithm.
-- Further schedulers: FCFS, SJF, SRTF, priorities, MLFQ.
 - SysC: `struct`, `unsigned`.
 - Keyboard input, web delivery with TeaVM, touch operation, CI pipeline, disk device, and simple file system.
 
@@ -164,21 +162,21 @@ The following order is a work proposal for the M9 coordination. Point 1 is imple
 1. **CI pipeline** — implemented in `.github/workflows/build.yml`.
    - Acceptance: A GitHub Actions pipeline builds with JDK 21 and Maven, runs `mvn -q verify` and `mvn clean javadoc:javadoc`, and reports tests and Javadoc warnings as errors.
    - Completed: The workflow runs verify, reactor installation, and Javadoc with `-Dmaven.javadoc.failOnWarnings=true`; all steps are green locally, and a temporary warning probe made the Javadoc build fail as expected.
-2. **Further schedulers** — builds on the existing scheduler interface and is comparatively small.
-   - Acceptance: FCFS, SJF, SRTF, priorities, and MLFQ are selectable; deterministic unit and golden tests cover ties, the currently running process, `-1`, and invalid PIDs; round robin and its existing tests remain unchanged.
-3. **SysC: `struct`, `unsigned`** — creates the language foundations for later synchronisation examples.
+2. **SysC: `struct`, `unsigned`** — creates the language foundations for later synchronisation examples.
    - Acceptance: Parser, analysis, code generator, listing, and tests support the previously defined minimal scope of struct declarations/field accesses and unsigned 32-bit values; documentation explicitly names limits, and further struct functions are not silently included.
-4. **Synchronisation** — split into two subtasks: first primitives, then examples and observation.
+3. **Synchronisation** — split into two subtasks: first primitives, then examples and observation.
    - Acceptance (primitives): Test-and-set/compare-and-swap and SysC semaphores are deterministic and proven with visible interleavings and unit/golden tests.
    - Acceptance (examples): Producer-consumer, readers-writers, dining philosophers, and deadlock/banker views exist as executable, documented examples with expected end states.
-5. **Keyboard input and touch operation** — extends the existing UI without wall-clock dependency.
+4. **Keyboard input and touch operation** — extends the existing UI without wall-clock dependency.
    - Acceptance: Keyboard events are deterministic inputs with logical timestamps; touch has the same effect; focus, multilingual texts, and tests are covered.
-6. **Disk device and simple file system** — after the language and synchronisation foundations.
+5. **Disk device and simple file system** — after the language and synchronisation foundations.
    - Acceptance: The simulated disk device uses deterministic, byte-based device accesses; the simple file system is reproducible through snapshots and golden tests; host file accesses remain in the UI module.
-7. **TeaVM web delivery** — only after checking the core/lang boundaries and without CheerpJ.
+6. **TeaVM web delivery** — only after checking the core/lang boundaries and without CheerpJ.
    - Acceptance: `sysomat-core` and `sysomat-lang` can be translated with TeaVM (Apache 2.0); forbidden APIs remain forbidden and the boundaries are documented.
-8. **I386 profile** — deliberately last because the correct 80386 implementation is the largest ISA intervention.
-   - Acceptance: A second `Cpu` implementation simulates the original 80386 instruction encoding, segmentation, GDT, TSS, gate format, `esi`/`edi`, complete registers and flags; `docs/ISA.md` documents deviations and golden tests cover the new flows.
+
+## Later ideas (not part of the current implementation backlog)
+
+- I386 profile: correctly simulated 80386 as a second `Cpu` implementation (original instruction encoding, segmentation, GDT, TSS, gate format, `esi`/`edi`, complete registers and flags). Deliberately postponed; not part of the current expansion stage.
 
 ## GUI redesign
 
@@ -205,7 +203,7 @@ The redesigns are implemented as vertical, individually acceptable phases. Exist
 5. **Further operating-system components** — separate, sequentially acceptable steps for page replacement and trap handlers on the same validated module path.
    - Acceptance: Each component can be replaced individually and reset to the Java default strategy; errors and fallbacks are visible and proven by tests.
 6. **Sessions, manual, and overall acceptance** — make sources and OS modules persistent, define reset behavior, and supplement documentation.
-   - [ ] Status: implemented; requester acceptance is pending.
+   - [x] Status: accepted; requester acceptance confirmed and merged via PR #3.
    - Acceptance: Saved sessions reproducibly restore programs and modules; reset behavior is documented; manual and complete build/Swing tests are green.
    - Requester confirmation: the complete package was approved. Backward compatibility was explicitly waived because the project has not been in productive use; versions 1 and 2 nevertheless remain readable as a low-cost compatibility measure.
    - Agent implementation: session format 3 stores all project documents (including read-only system nodes), source languages/texts, build flags, selection, and installed module records. Session snapshot version 2 additionally preserves pool geometry, retained programs, Java page-fault/pool bookkeeping, replacement strategy, and guest scheduler/victim addresses. `AppModel` owns the shared project and active-module registry; Swing rebinding restores tree/editor state.
