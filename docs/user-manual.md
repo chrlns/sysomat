@@ -237,6 +237,26 @@ maßgebliche Darstellung.
 
 ![Seitenfehler](images/de-page-fault.png)
 
+### Konsole
+
+Der Tab **Konsole** zeigt die vollständige, schreibgeschützte Ausgabe des
+simulierten Konsolengeräts. Der Standard **Latin-1** bildet jedes Ausgabebyte
+direkt auf ein Zeichen ab. Über **Zeichencodierung** kann stattdessen **UTF-8**
+gewählt werden, damit mehrbyteige Sequenzen als ein Zeichen dargestellt
+werden. Die Statuszeile zeigt Byte- und Zeichenzahl; bei leerer Ausgabe steht
+dort **Keine Ausgabe**.
+
+Der manuelle Weg zu einer bekannten Ausgabe ist:
+
+1. Im **Editor** **Dokument öffnen…** wählen und `examples/01-hello.asm`
+   importieren.
+2. **Prüfen…** und anschließend **Start / Run** wählen. Das Programm gibt
+   `Hello World` mit einem abschließenden Zeilenumbruch aus und endet mit
+   `exit(0)`.
+3. Den Tab **Konsole** öffnen. Die erwartete Ausgabe ist dort sichtbar; Reset
+   und das Laden einer Session aktualisieren denselben View mit dem
+   jeweiligen Maschinenzustand.
+
 ### Ereignisliste
 
 Unter den Tabs steht die Ereignisliste. Der Filter **Art / Kind** unterscheidet

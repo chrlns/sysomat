@@ -47,7 +47,8 @@ import pub.source.sysomat.machine.cpu.RegisterId;
  * phases 1, 2, 3, 3a and 4: a tabbed panel with a read-only system overview,
  * the register and flags table, a virtualised hexdump, the disassembly with
  * the running instruction and breakpoints marked, the stack, the page-table/TLB
- * memory laboratory, live page-fault statistics, and the project source editor.
+ * memory laboratory, live page-fault statistics, the project source editor,
+ * and the read-only console output.
  *
  * <p>Machine reads are confined to {@link #refresh()}, which the main
  * window calls under the controller's read lock after construction and
@@ -107,6 +108,10 @@ public final class MachineViews extends JPanel {
     private PageFaultStatsModel pageFaultModel;
     /** Panel of the page-fault statistics tab. */
     private PageFaultPanel pageFaultPanel;
+    /** Headless model of the console output tab. */
+    private ConsoleModel consoleModel;
+    /** Panel of the console output tab. */
+    private ConsolePanel consolePanel;
     /** Headless model of the read-only system overview. */
     private SystemOverviewModel overviewModel;
     /** Panel of the read-only system overview start page. */
@@ -227,6 +232,11 @@ public final class MachineViews extends JPanel {
             pageFaultModel = new PageFaultStatsModel(loader);
         } else {
             pageFaultModel.setLoader(loader);
+        }
+        if (consoleModel == null) {
+            consoleModel = new ConsoleModel(loader);
+        } else {
+            consoleModel.setLoader(loader);
         }
     }
 
@@ -370,6 +380,8 @@ public final class MachineViews extends JPanel {
         JPanel editorTab = new JPanel(new BorderLayout());
         editorTab.add(editorSplit, BorderLayout.CENTER);
         tabs.addTab(null, editorTab);
+        consolePanel = new ConsolePanel(model, consoleModel);
+        tabs.addTab(null, consolePanel);
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -581,11 +593,13 @@ public final class MachineViews extends JPanel {
         tabs.setTitleAt(5, messages.get("view.tab.memory"));
         tabs.setTitleAt(6, messages.get("view.tab.pagefault"));
         tabs.setTitleAt(7, messages.get("view.tab.editor"));
+        tabs.setTitleAt(8, messages.get("view.tab.console"));
         overviewPanel.applyTexts();
         projectTreePanel.applyTexts();
         editorPanel.applyTexts();
         memoryPanel.applyTexts();
         pageFaultPanel.applyTexts();
+        consolePanel.applyTexts();
         flagsLabel.setText(messages.get("view.flags"));
         registerModel.headers[0] = messages.get("view.column.register");
         registerModel.headers[1] = messages.get("view.column.hex");
@@ -608,6 +622,7 @@ public final class MachineViews extends JPanel {
         stack.refresh();
         memoryPanel.refresh();
         pageFaultPanel.refresh();
+        consolePanel.refresh();
         hexModel.setRows(formatRows(hexdump.getRowCount(), hexdump::getRow));
         disasmModel.setRows(formatRows(disasm.getCount(), disasm::getRow));
         stackModel.setRows(formatRows(stack.getEntryCount(), stack::getRow));

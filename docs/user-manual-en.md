@@ -227,6 +227,25 @@ remain the authoritative representation.
 
 ![Page faults](images/en-page-fault.png)
 
+### Console
+
+The **Console** tab shows the complete, read-only output of the simulated
+console device. The default **Latin-1** encoding maps each output byte
+directly to one character. Use **Character encoding** to select **UTF-8**
+instead, so multibyte sequences are displayed as one character. The status
+line shows the byte and character counts; an empty buffer is reported as
+**No output**.
+
+The manual path to a known output is:
+
+1. In the **Editor**, choose **Open document…** and import
+   `examples/01-hello.asm`.
+2. Choose **Check…**, then **Run**. The program writes `Hello World` followed
+   by a newline and terminates with `exit(0)`.
+3. Open the **Console** tab. The expected output is visible there; Reset and
+   loading a session update the same view with the corresponding machine
+   state.
+
 ### Event list
 
 Below the tabs is the event list. The **Kind** filter distinguishes All,
