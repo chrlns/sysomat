@@ -182,6 +182,8 @@ Logical time counts executed instructions and idle cycles, never wall-clock time
 
 **Pull requests:** Every change to `main` must always be made through a pull request and merged with **squash merge**. Direct commits or pushes to `main` are not allowed. Work on a feature branch, run the required checks, and stop for review and acceptance before merging. For issue-based changes, the issue number must be included in the pull request title and squash-commit message.
 
+**Never use force push.** Do not use `git push --force`, `git push -f`, `--force-with-lease`, or any other forced update of a remote branch. Publish changes with ordinary, non-forced pushes; create a new branch or pull request instead of rewriting published history.
+
 1. Work on **one open GitHub issue per session**, following the requester's priorities. Afterwards, a commit with the issue number, a short report, and a stop for review.
 2. No extensions beyond the open GitHub issues and the requester's instructions. Suggestions for non-backlog ideas belong in the "Future ideas" section of `README.md`.
 3. Existing tests and golden files must not be changed, deleted, or deactivated just to make the build green. If a test is wrong, justify the change in the associated GitHub issue or pull request description.
