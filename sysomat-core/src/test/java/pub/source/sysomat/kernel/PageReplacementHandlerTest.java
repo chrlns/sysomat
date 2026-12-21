@@ -84,6 +84,52 @@ class PageReplacementHandlerTest {
     }
 
     @Test
+    void lowCr3BitsAreNormalizedEverywhere() {
+        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        int unaligned = PD | 0xFFF;
+        List<Integer> observedCr3 = new ArrayList<>();
+        harness.handler.addStatisticsListener(
+                new PageFaultHandler.StatisticsListener() {
+                    @Override
+                    public void onPageAccess(int cr3, int virtualPage,
+                            long logicalTime) {
+                        observedCr3.add(cr3);
+                    }
+
+                    @Override
+                    public void onPageFault(int cr3, int virtualPage,
+                            long logicalTime) {
+                        observedCr3.add(cr3);
+                    }
+                });
+
+        harness.handler.pinPage(unaligned, 0x42, 0x9000, PERMISSIONS);
+        assertEquals(0x9000, harness.handler.getFrameOf(PD, 0x42));
+
+        harness.registers.setCr3(unaligned);
+        harness.registers.setCr2((1 << 12) + 0x10);
+        harness.handler.handle(PageFaultHandler.PAGE_FAULT_VECTOR,
+                harness.frame, harness.registers);
+        harness.tlb.reload(unaligned);
+        harness.handler.onTlbHit(1);
+
+        assertEquals(List.of(PD, PD), observedCr3);
+        assertEquals(1L, harness.handler.getPageFaultCount(PD));
+        assertEquals(1L, harness.handler.getPageFaultCount(unaligned));
+        assertEquals(1L, harness.handler.getServedFaultCount(PD));
+        assertEquals(1L, harness.handler.getServedFaultCount(unaligned));
+        assertEquals(POOL, harness.handler.getFrameOf(unaligned, 1));
+        assertEquals(1L, harness.handler.getPageFaultCounts().get(PD));
+
+        byte[] state = harness.handler.saveState();
+        harness.handler.reset();
+        harness.handler.restoreState(state);
+        assertEquals(POOL, harness.handler.getFrameOf(unaligned, 1));
+        assertEquals(1L, harness.handler.getPageFaultCount(PD));
+        assertEquals(1L, harness.handler.getServedFaultCount(unaligned));
+    }
+
+    @Test
     void equalVirtualPagesInTwoAddressSpacesStayIndependent() {
         Harness harness = new Harness(2, ReplacementStrategy.FIFO);
         int pd2 = 0x9000;

@@ -41,7 +41,10 @@ import pub.source.sysomat.machine.mmu.Tlb;
  *
  * <p>Pages are registered per address space ({@code cr3}, virtual page
  * number), while the physical pool and its eviction order are global.
- * The original single-argument registration and inspection methods
+ * Every CR3 value is normalized with {@link Mmu#FRAME_MASK} on entry, so
+ * low flag bits never create distinct address-space keys; restored legacy
+ * state is normalized as well. The original single-argument registration
+ * and inspection methods
  * remain as compatibility helpers for one address space; new code uses
  * the overloads with an explicit {@code cr3}.</p>
  *
@@ -98,6 +101,11 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     private static final int LEGACY_CR3 = 0;
+
+    /** The MMU and this handler use the same page-directory invariant. */
+    private static int normalizeCr3(int cr3) {
+        return cr3 & Mmu.FRAME_MASK;
+    }
 
     private final MemoryBus ram;
     private final Tlb tlb;
@@ -333,14 +341,14 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
 
     private void recordAccess(int virtualPage) {
         List<StatisticsListener> listeners = statisticsListeners;
+        int cr3 = normalizeCr3(tlb.getCurrentCr3());
         if (!listeners.isEmpty()) {
-            int cr3 = tlb.getCurrentCr3();
             long logicalTime = clock.getAsLong();
             for (StatisticsListener listener : listeners) {
                 listener.onPageAccess(cr3, virtualPage, logicalTime);
             }
         }
-        PageKey key = findPage(tlb.getCurrentCr3(), virtualPage);
+        PageKey key = findPage(cr3, virtualPage);
         if (key == null) {
             // A listener must never attribute another address space's
             // page to the current one or throw into the CPU. Unknown and
@@ -372,7 +380,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
      * @return its vector-14 faults delivered to this Java handler
      */
     public long getPageFaultCount(int cr3) {
-        return faultCounts.getOrDefault(cr3, 0L);
+        return faultCounts.getOrDefault(normalizeCr3(cr3), 0L);
     }
 
     /**
@@ -381,7 +389,10 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
      * @return an immutable snapshot of total faults by cr3
      */
     public Map<Integer, Long> getPageFaultCounts() {
-        return Collections.unmodifiableMap(new HashMap<>(faultCounts));
+        Map<Integer, Long> normalized = new HashMap<>();
+        faultCounts.forEach((cr3, count) -> normalized.merge(
+                normalizeCr3(cr3), count, Long::sum));
+        return Collections.unmodifiableMap(normalized);
     }
 
     /**
@@ -400,7 +411,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
      * @return its served fault count
      */
     public long getServedFaultCount(int cr3) {
-        return servedFaultCounts.getOrDefault(cr3, 0L);
+        return servedFaultCounts.getOrDefault(normalizeCr3(cr3), 0L);
     }
 
     /**
@@ -464,7 +475,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                     "page fault handler serves vector " + PAGE_FAULT_VECTOR
                             + ", not " + vector);
         }
-        int cr3 = registers.getCr3();
+        int cr3 = normalizeCr3(registers.getCr3());
         totalFaults++;
         faultCounts.merge(cr3, 1L, Long::sum);
         int errorCode = frame.getErrorCode();
@@ -852,7 +863,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     private int directoryAddress(int cr3, int virtualPage) {
-        return cr3 + ((virtualPage >>> 10) & 0x3FF) * 4;
+        return normalizeCr3(cr3) + ((virtualPage >>> 10) & 0x3FF) * 4;
     }
 
     /**
@@ -985,9 +996,11 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             frameOwners.clear();
             frameOwners.putAll(restoredOwners);
             faultCounts.clear();
-            faultCounts.putAll(restoredFaults);
+            restoredFaults.forEach((cr3, count) -> faultCounts.merge(
+                    normalizeCr3(cr3), count, Long::sum));
             servedFaultCounts.clear();
-            servedFaultCounts.putAll(restoredServed);
+            restoredServed.forEach((cr3, count) -> servedFaultCounts.merge(
+                    normalizeCr3(cr3), count, Long::sum));
             lastUnserved = restoredLast;
             replacementStrategy = restoredStrategy;
             totalFaults = restoredTotal;
@@ -1062,7 +1075,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         private final int virtualPage;
 
         private PageKey(int cr3, int virtualPage) {
-            this.cr3 = cr3;
+            this.cr3 = normalizeCr3(cr3);
             this.virtualPage = virtualPage;
         }
 
