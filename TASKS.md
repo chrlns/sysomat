@@ -251,7 +251,8 @@ Two sequentially acceptable steps on the validated GUI-5 path: GUI-6a page repla
 
 ### GUI-6b: Install trap-handler modules
 
-- [ ] Status: open; scope confirmed with the requester.
+- [x] Status: accepted; GUI-6b is complete.
+- Acceptance (human): Confirmed by the requester; approved for squash merge.
 - Scope: Install SysC modules with `__interrupt(n)` functions and Assembler modules with `interrupt_<vector>:` labels in `.text` into the running machine. Decimal and `0x` hexadecimal vectors are accepted; the prefix is case-insensitive. All vectors are supported; vector `0x80` uses DPL 3 so ring-3 `int 0x80` works, all other vectors use DPL 0. Installing a new trap module replaces the previous guest handlers. Reset clears only the vectors installed by the trap-module installer and restores the Java handlers.
 - Acceptance: Valid SysC and Assembler modules install into the running machine and their guest handlers replace the Java handlers; multiple vectors and reset are covered by tests. Build errors remain inline and leave the machine unchanged. Read-only system documents have no module buttons; scheduler and page-replacement behavior remains unchanged. DE/EN texts and the full build are green.
 - Delimitation: A faulting guest trap handler follows the existing #DF/crashed machine semantics; GUI-6b does not add an automatic Java fallback for a crashing guest handler. Session persistence and the existing reset/pool-rebuild limitations remain unchanged.
