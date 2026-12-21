@@ -98,6 +98,44 @@ class CpuViewTest {
     }
 
     @Test
+    @DisplayName("address and bit-pattern registers print unsigned decimal")
+    void decimalIsUnsignedForAddressRegisters() {
+        Loader loader = TestMachines.sampleLoader();
+        CpuView cpu = new CpuView(loader);
+
+        assertEquals("3221221376", cpu.getDecimal(RegisterId.ESP),
+                "the initial stack pointer 0xBFFFF000 is an address, "
+                        + "not a negative number");
+
+        for (RegisterId id : new RegisterId[] {RegisterId.EBP,
+                RegisterId.ESP, RegisterId.EIP, RegisterId.EFLAGS,
+                RegisterId.CR0, RegisterId.CR2, RegisterId.CR3,
+                RegisterId.IDTR, RegisterId.KSP}) {
+            loader.getRegisters().set(id, -1);
+            assertEquals("4294967295", cpu.getDecimal(id),
+                    id + " is an address/bit pattern and prints unsigned");
+        }
+    }
+
+    @Test
+    @DisplayName("general arithmetic registers keep signed decimal")
+    void decimalStaysSignedForArithmeticRegisters() {
+        Loader loader = TestMachines.sampleLoader();
+        CpuView cpu = new CpuView(loader);
+
+        for (RegisterId id : new RegisterId[] {RegisterId.EAX,
+                RegisterId.EBX, RegisterId.ECX, RegisterId.EDX}) {
+            loader.getRegisters().set(id, -1);
+            assertEquals("-1", cpu.getDecimal(id),
+                    id + " is an arithmetic register and stays signed");
+        }
+        loader.getRegisters().set(RegisterId.EAX, -1);
+        assertEquals("-1", cpu.getDecimal(RegisterId.EAX));
+        loader.getRegisters().set(RegisterId.EAX, 42);
+        assertEquals("42", cpu.getDecimal(RegisterId.EAX));
+    }
+
+    @Test
     @DisplayName("getValue reads any register generically")
     void genericRead() {
         Loader loader = TestMachines.sampleLoader();

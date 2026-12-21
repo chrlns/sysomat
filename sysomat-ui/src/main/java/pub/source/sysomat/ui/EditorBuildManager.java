@@ -26,6 +26,14 @@ import pub.source.sysomat.lang.Loader;
  * <p>GUI-4 supplies the currently selected project document through a
  * supplier. The fixed-model constructor remains available for the original
  * GUI-3 tests and callers.</p>
+ *
+ * <p>The explicit Check action routes by the selected document kind
+ * (GUI-5/GUI-6a/GUI-6b): a program is checked as a program, while scheduler,
+ * page-replacement and trap-handler documents are checked with the same
+ * module build that Install uses, so a valid module without a {@code main}
+ * function passes and a missing module function or label fails with its
+ * positioned error. Callers that supply no kind keep the original
+ * program-only behaviour.</p>
  */
 final class EditorBuildManager {
 
@@ -34,6 +42,8 @@ final class EditorBuildManager {
     private final Supplier<ProgramEditorModel> editorSupplier;
     /** Whether the selected document is a user program that may be loaded. */
     private final BooleanSupplier programDocument;
+    /** The kind of the selected document, routing the explicit Check. */
+    private final Supplier<ProjectModel.Kind> kindSupplier;
     private final Consumer<ProgramBuildException> errorHandler;
     private final Runnable builtHandler;
 
@@ -65,15 +75,26 @@ final class EditorBuildManager {
             BooleanSupplier programDocument,
             Consumer<ProgramBuildException> errorHandler,
             Runnable builtHandler) {
+        this(model, controller, editorSupplier, programDocument,
+                () -> ProjectModel.Kind.PROGRAM, errorHandler, builtHandler);
+    }
+
+    EditorBuildManager(AppModel model, MachineController controller,
+            Supplier<ProgramEditorModel> editorSupplier,
+            BooleanSupplier programDocument,
+            Supplier<ProjectModel.Kind> kindSupplier,
+            Consumer<ProgramBuildException> errorHandler,
+            Runnable builtHandler) {
         if (model == null || controller == null || editorSupplier == null
-                || programDocument == null || errorHandler == null
-                || builtHandler == null) {
+                || programDocument == null || kindSupplier == null
+                || errorHandler == null || builtHandler == null) {
             throw new IllegalArgumentException("arguments must not be null");
         }
         this.model = model;
         this.controller = controller;
         this.editorSupplier = editorSupplier;
         this.programDocument = programDocument;
+        this.kindSupplier = kindSupplier;
         this.errorHandler = errorHandler;
         this.builtHandler = builtHandler;
     }
@@ -86,15 +107,60 @@ final class EditorBuildManager {
         return editor;
     }
 
+    private ProjectModel.Kind kind() {
+        ProjectModel.Kind kind = kindSupplier.get();
+        return kind == null ? ProjectModel.Kind.PROGRAM : kind;
+    }
+
+    /**
+     * Rejects a source language that the selected module type cannot install.
+     * Scheduler and page-replacement modules are SysC-only; programs and trap
+     * handlers accept both supported languages. The error has no source
+     * position because the language applies to the whole document.
+     *
+     * @param kind the selected document kind, not {@code null}
+     * @param language the editor source language
+     * @param messages the active interface texts, not {@code null}
+     * @throws ProgramBuildException if the module type requires SysC
+     */
+    static void requireSupportedLanguage(ProjectModel.Kind kind,
+            ProgramEditorModel.Language language, Messages messages)
+            throws ProgramBuildException {
+        if ((kind == ProjectModel.Kind.SCHEDULER
+                || kind == ProjectModel.Kind.PAGE_REPLACEMENT)
+                && language != ProgramEditorModel.Language.SYSC) {
+            throw new ProgramBuildException(0, 0,
+                    messages.get("editor.module.syscOnly"), null);
+        }
+    }
+
     /**
      * Checks the current editor source without loading or running a machine.
+     * The check matches the selected document kind: programs go through
+     * {@link ProgramBuilder#check}, module documents through the build
+     * method of their installer, so module-specific requirements (the
+     * {@code sched_pick} function, the {@code page_victim} function, the
+     * {@code interrupt_<vector>} labels) are validated as well.
      *
-     * @return {@code null} on success, otherwise the positioned build error
+     * @return {@code null} on success, otherwise the build error; a
+     *         document-wide error has line and column {@code 0}
      */
     ProgramBuildException check() {
         ProgramEditorModel editor = editor();
         try {
-            ProgramBuilder.check(editor.getLanguage(), editor.getSource());
+            ProjectModel.Kind kind = kind();
+            requireSupportedLanguage(kind, editor.getLanguage(),
+                    model.getMessages());
+            switch (kind) {
+                case SCHEDULER -> SchedulerModuleInstaller.buildModule(
+                        editor.getLanguage(), editor.getSource());
+                case PAGE_REPLACEMENT -> VictimModuleInstaller.buildModule(
+                        editor.getLanguage(), editor.getSource());
+                case TRAP_HANDLER -> TrapModuleInstaller.buildModule(
+                        editor.getLanguage(), editor.getSource());
+                case PROGRAM -> ProgramBuilder.check(
+                        editor.getLanguage(), editor.getSource());
+            }
             return null;
         } catch (ProgramBuildException e) {
             return e;

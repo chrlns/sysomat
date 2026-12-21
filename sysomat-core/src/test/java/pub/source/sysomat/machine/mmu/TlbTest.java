@@ -76,6 +76,41 @@ class TlbTest {
     }
 
     @Test
+    void snapshotReturnsIndependentCopies() {
+        Tlb tlb = new Tlb(2);
+        tlb.insert(0x100, 0x1000, 0x1023, 0x4004);
+        List<Tlb.Entry> snapshot = tlb.snapshot();
+        assertEquals(1, snapshot.size());
+        Tlb.Entry saved = snapshot.get(0);
+        assertEquals(0x100, saved.getVirtualPage());
+        assertEquals(0x1000, saved.getFrame());
+        assertEquals(0x1023, saved.getLeafEntry());
+        assertEquals(0x4004, saved.getLeafAddress());
+        assertTrue(saved.isValid());
+
+        // A D-bit write-back mutates the live entry in place.
+        Tlb.Entry live = tlb.lookup(0x100, CR3_A);
+        assertNotNull(live);
+        live.setLeafEntry(0x1063);
+        assertEquals(0x1023, saved.getLeafEntry(),
+                "a write-back must not change an old snapshot");
+
+        // Eviction reuses the live slot; a flush invalidates it.
+        tlb.insert(0x200, 0x2000, 1, 0);
+        tlb.insert(0x300, 0x3000, 1, 0); // evicts the 0x100 entry
+        tlb.flush();
+        assertEquals(0x100, saved.getVirtualPage(),
+                "the snapshot keeps its virtual page");
+        assertEquals(0x1000, saved.getFrame(),
+                "the snapshot keeps its frame");
+        assertEquals(0x4004, saved.getLeafAddress(),
+                "the snapshot keeps its leaf address");
+        assertTrue(saved.isValid(), "the snapshot entry stays valid");
+        assertTrue(tlb.snapshot().isEmpty(),
+                "the live TLB is empty after the flush");
+    }
+
+    @Test
     void cr3ChangeFlushesAllEntries() {
         Tlb tlb = new Tlb(4);
         tlb.insert(0x100, 0x1000, 1, 0);

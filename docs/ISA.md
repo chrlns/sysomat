@@ -169,7 +169,7 @@ task T1.3, "T1.4" by task T1.4, and so on.
 |---|---|---|---|
 | 0x10 | `add` | `rm, r` / `reg, rm` / `rm, imm` / `reg, imm` (DIR, IMM) | T1.3 |
 | 0x11 | `sub` | as `add` | T1.3 |
-| 0x12 | `cmp` | as `add`, no write-back, DIR ignored | T1.3 |
+| 0x12 | `cmp` | as `add`, no write-back; DIR selects the operand order | T1.3 |
 | 0x13 | `and` | as `add` | T1.3 |
 | 0x14 | `or` | as `add` | T1.3 |
 | 0x15 | `xor` | as `add` | T1.3 |
@@ -342,8 +342,8 @@ visible in the device state.
 | Control | 0x41 | 0xF0000004 | bit 0 enables the timer |
 | Remaining | 0x42 | 0xF0000008 | read-only remaining counter |
 
-The timer ticks once per instruction step, never on interrupt delivery
-or idle cycles. When the counter reaches zero the device fires vector
+The timer ticks once per executed instruction step and once per idle
+cycle; interrupt delivery itself adds no extra tick. When the counter reaches zero the device fires vector
 32 and reloads the counter, so interrupts arrive every `reload` ticks;
 a reload of zero fires on every tick. The queryable next due time is
 the remaining counter (or -1 while disabled). A negative reload value

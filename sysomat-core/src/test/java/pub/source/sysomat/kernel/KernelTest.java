@@ -167,6 +167,43 @@ class KernelTest {
                 "the same directory does not flush again");
     }
 
+    /**
+     * Maps virtual address {@code 0x00400000} (directory index 1,
+     * table index 0) to {@code frame} in the address space whose page
+     * directory is at {@code directory}, with the page table at
+     * {@code table}.
+     */
+    private static void mapFirstPage(PhysicalMemory memory, int directory,
+            int table, int frame) {
+        memory.writeWord(directory + 4, table | Mmu.ENTRY_PRESENT);
+        memory.writeWord(table, frame | Mmu.ENTRY_PRESENT);
+    }
+
+    @Test
+    void switchToReloadsTheTlbSoTheNextTranslationDoesNotFlushAgain() {
+        // Two address spaces that both map 0x00400000, so a translation
+        // can prime the TLB under each cr3.
+        mapFirstPage(memory, 0x3000, 0x7000, 0x9000);
+        mapFirstPage(memory, 0x5000, 0x8000, 0xA000);
+        Process a = kernel.addProcess(context(0x3000, 0x4000, 0x1000, 0x8000));
+        Process b = kernel.addProcess(context(0x5000, 0x6000, 0x2000, 0x9000));
+
+        kernel.switchTo(a);
+        assertEquals(0x9000, mmu.translateAddress(0x00400000, 0,
+                registers.getCr3(), false), "priming translation under a");
+        long flushesAfterPriming = tlb.getFlushCount();
+
+        kernel.switchTo(b);
+        assertEquals(flushesAfterPriming + 1, tlb.getFlushCount(),
+                "the switch reloads cr3 with exactly one flush");
+
+        assertEquals(0xA000, mmu.translateAddress(0x00400000, 0,
+                registers.getCr3(), false), "translation under b");
+        assertEquals(flushesAfterPriming + 1, tlb.getFlushCount(),
+                "the reloaded cr3 is adopted; the next lookup must not"
+                        + " count a second, lazy flush");
+    }
+
     @Test
     void switchThroughTrapFrameTakesUserStateFromTheFrame() {
         // A ring-switch trap frame of process a at a kernel-stack base:

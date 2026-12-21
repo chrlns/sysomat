@@ -12,8 +12,11 @@ package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -143,7 +146,8 @@ class EditorBuildManagerTest {
 
             assertSame(old, model.getLoader());
             assertEquals(1, errors.size());
-            assertTrue(errors.get(0).getDetail().contains("später"));
+            assertTrue(errors.get(0).getDetail().contains("Modul installieren"),
+                    "the hint names the Install-module action, not a later phase");
         }
     }
 
@@ -175,6 +179,204 @@ class EditorBuildManagerTest {
             assertNotSame(old, model.getLoader());
             assertFalse(second.isBuildRequired());
             assertEquals(1, built.get());
+        }
+    }
+
+    @Test
+    @DisplayName("check accepts a valid scheduler module that has no main function")
+    void checkAcceptsSchedulerModuleWithoutMain() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.SYSC, String.join("\n",
+                        "__kernel int sched_pick(int current, int* ready, int n) {",
+                        "    return current;",
+                        "}"));
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false,
+                    () -> ProjectModel.Kind.SCHEDULER, error -> { }, () -> { });
+
+            // The generic program check rejects the module because it has
+            // no main function; the routed module check must accept it.
+            assertThrows(ProgramBuildException.class, () -> ProgramBuilder
+                    .check(editor.getLanguage(), editor.getSource()));
+            assertNull(manager.check());
+            assertSame(old, model.getLoader());
+        }
+    }
+
+    @Test
+    @DisplayName("check accepts a valid page-replacement module without main")
+    void checkAcceptsVictimModuleWithoutMain() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.SYSC, String.join("\n",
+                        "__kernel int page_victim(int n, int* page, int* loaded_at,",
+                        "        int* last_access, int* accessed) {",
+                        "    return 0;",
+                        "}"));
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false,
+                    () -> ProjectModel.Kind.PAGE_REPLACEMENT,
+                    error -> { }, () -> { });
+
+            assertNull(manager.check());
+            assertSame(old, model.getLoader());
+        }
+    }
+
+    @Test
+    @DisplayName("check accepts a valid assembler trap-handler module")
+    void checkAcceptsTrapModule() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                        "section .text", "org 0xE0000000",
+                        "interrupt_14:", "    iret"));
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false,
+                    () -> ProjectModel.Kind.TRAP_HANDLER,
+                    error -> { }, () -> { });
+
+            assertNull(manager.check());
+            assertSame(old, model.getLoader());
+        }
+    }
+
+    @Test
+    @DisplayName("check reports a missing sched_pick function as a positioned error")
+    void checkReportsMissingSchedulerFunction() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.SYSC,
+                "int other(int x) { return x; }");
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false,
+                    () -> ProjectModel.Kind.SCHEDULER, error -> { }, () -> { });
+
+            ProgramBuildException error = manager.check();
+
+            assertNotNull(error);
+            assertTrue(error.getDetail().contains("sched_pick"));
+            assertTrue(error.getLine() >= 1);
+            assertTrue(error.getColumn() >= 1);
+            assertSame(old, model.getLoader());
+        }
+    }
+
+    @Test
+    @DisplayName("check reports a missing page_victim function as a positioned error")
+    void checkReportsMissingVictimFunction() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.SYSC,
+                "int other(int x) { return x; }");
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false,
+                    () -> ProjectModel.Kind.PAGE_REPLACEMENT,
+                    error -> { }, () -> { });
+
+            ProgramBuildException error = manager.check();
+
+            assertNotNull(error);
+            assertTrue(error.getDetail().contains("page_victim"));
+            assertTrue(error.getLine() >= 1);
+        }
+    }
+
+    @Test
+    @DisplayName("check reports missing interrupt labels as a positioned error")
+    void checkReportsMissingTrapLabels() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER,
+                "section .text\nstart:\n    nop\n");
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false,
+                    () -> ProjectModel.Kind.TRAP_HANDLER,
+                    error -> { }, () -> { });
+
+            ProgramBuildException error = manager.check();
+
+            assertNotNull(error);
+            assertTrue(error.getDetail().contains("interrupt_"));
+            assertTrue(error.getLine() >= 1);
+        }
+    }
+
+    @Test
+    @DisplayName("check keeps the generic program build for program documents")
+    void checkRoutesProgramDocumentsToProgramBuilder() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER,
+                "section .text\nstart:\n    mov eax, missing\n");
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> true,
+                    () -> ProjectModel.Kind.PROGRAM, error -> { }, () -> { });
+
+            ProgramBuildException error = manager.check();
+
+            assertNotNull(error);
+            assertEquals(3, error.getLine());
+            assertEquals(1, error.getColumn());
+        }
+    }
+
+    @Test
+    @DisplayName("check rejects unsupported module languages with a localized document-wide error")
+    void checkRejectsUnsupportedModuleLanguages() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER,
+                "section .text\nstart: nop\n");
+        AtomicReference<ProjectModel.Kind> kind = new AtomicReference<>(
+                ProjectModel.Kind.SCHEDULER);
+        try (MachineController controller = new MachineController(old)) {
+            bindController(model, controller);
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false, kind::get,
+                    error -> { }, () -> { });
+
+            for (Locale locale : List.of(Locale.GERMAN, Locale.ENGLISH)) {
+                model.setLocale(locale);
+                for (ProjectModel.Kind moduleKind : List.of(
+                        ProjectModel.Kind.SCHEDULER,
+                        ProjectModel.Kind.PAGE_REPLACEMENT)) {
+                    kind.set(moduleKind);
+                    ProgramBuildException error = manager.check();
+
+                    assertNotNull(error);
+                    assertEquals(0, error.getLine());
+                    assertEquals(0, error.getColumn());
+                    assertEquals(model.getMessages().get("editor.module.syscOnly"),
+                            error.getDetail());
+                    assertFalse(error.getDetail().contains("GUI-"),
+                            "internal task IDs must not leak into the UI");
+                }
+            }
+            assertSame(old, model.getLoader());
         }
     }
 

@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Container;
 import java.awt.Graphics2D;
+import java.awt.GridBagLayout;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -117,6 +118,36 @@ class SystemOverviewPanelTest {
         for (HardwarePanel diagram : diagrams) {
             assertPaints(diagram);
         }
+    }
+
+    @Test
+    @DisplayName("the process card takes no extra vertical weight so OS and devices stay visible")
+    void processCardHasNoExtraVerticalWeight() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+
+        assertEquals(0.0, weighty(button(panel, "Prozess-Details")),
+                "the process row gets no extra vertical weight");
+        assertTrue(weighty(button(panel, "Seitenfehler-Details")) > 0.0,
+                "the OS card keeps vertical weight");
+        assertTrue(weighty(button(panel, "Geräte-Hexdump")) > 0.0,
+                "the devices card keeps vertical weight");
+        assertTrue(weighty(button(panel, "CPU-Details")) > 0.0,
+                "the CPU card keeps vertical weight");
+
+        JTextArea processText = SwingTestSupport.find(
+                button(panel, "Prozess-Details").getParent(),
+                JTextArea.class).get(0);
+        assertTrue(processText.getRows() <= 4,
+                "the process card shows few rows and scrolls instead");
+    }
+
+    private static double weighty(JButton cardButton) {
+        Container card = cardButton.getParent();
+        Container grid = card.getParent();
+        GridBagLayout layout = (GridBagLayout) grid.getLayout();
+        return layout.getConstraints(card).weighty;
     }
 
     private static void assertPaints(HardwarePanel diagram) {

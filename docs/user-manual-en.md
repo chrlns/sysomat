@@ -95,6 +95,8 @@ data. An invalid or foreign file is rejected with an error message.
 - **Language:** German or English; switching takes effect at runtime without
   a restart. Other system locales fall back to English.
 - **Theme:** light or dark color scheme; also without a restart.
+- **Interface style:** Normal, Retro, or CRT; switching also takes effect
+  at runtime without a restart.
 
 Register, flag, assembler, strategy, and fault names are technical terms and
 remain unchanged in both languages.
@@ -141,6 +143,22 @@ count can only be applied when retained programs exist.
 <a id="sec-views"></a>
 
 ## 4. Views
+
+### System overview
+
+The **System overview** tab summarizes the CPU, memory, processes,
+operating-system components, and devices. Its detail buttons open the
+corresponding views; the execution controls remain centrally available above
+the tabs.
+
+### Editor
+
+The **Editor** tab combines the project tree with the source editor. **Open
+document…** imports UTF-8 `.asm` and `.sysc` files, while **New document…**
+creates a program or operating-system module document. **Check…** validates the
+selected document without changing the machine. Step/Run builds a changed
+program automatically; module documents use **Install module** and **Reset**
+instead.
 
 ### Registers and flags
 
@@ -594,18 +612,13 @@ configuration, and expected end states is in
 
 ## 9. Limitations of this development stage
 
-- The Swing UI does not directly import `.asm` or `.sysc` files in this stage.
-  The supplied examples are run through the test command above; custom
-  programs can be loaded through the Java APIs of `sysomat-lang`.
-- Hexdump, disassembly, and stack are fixed read-only views. Memory changes
-  are possible only through the bit editors in the memory lab.
-- Page-fault statistics and the frame pool are available only for machines
-  with an active Java page-fault handler.
+- Hexdump, disassembly, and stack are fixed read-only views without address
+  navigation. Manual page-table bit edits are available in the memory lab.
+- Page-fault statistics describe the Java handler; a guest `__interrupt(14)`
+  handler bypasses these counters.
 - Applying a different frame count starts a fresh machine and removes
   installed guest modules and custom timer settings. Central Reset instead
   restores the last session baseline, including its modules.
-- A failed session save currently uses the same status text as a load error;
-  the error dialog reports the technical exception.
 - The page-fault tab chart is not yet optimal for very dense series; T8.3
   remains explicitly open for this reason.
 

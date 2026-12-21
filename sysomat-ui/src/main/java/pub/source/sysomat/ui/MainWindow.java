@@ -274,7 +274,8 @@ public class MainWindow extends JFrame {
                 new MemoryLabActions(controller, model));
         editorBuildManager = new EditorBuildManager(model, controller,
                 machineViews::getEditorModel,
-                machineViews::isProgramDocumentSelected, this::showBuildError,
+                machineViews::isProgramDocumentSelected,
+                machineViews::getSelectedDocumentKind, this::showBuildError,
                 () -> {
                     machineViews.getEditorPanel().clearBuildError();
                     setStatus(model.getMessages().get("status.built"));
@@ -323,7 +324,7 @@ public class MainWindow extends JFrame {
         } catch (RuntimeException e) {
             setStatus(model.getMessages().get("build.failed.generic"));
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
-            machineViews.getEditorPanel().showBuildError(1, 1, detail);
+            machineViews.getEditorPanel().showUnpositionedError(detail);
             return false;
         }
     }
@@ -335,20 +336,22 @@ public class MainWindow extends JFrame {
                 machineViews.getEditorPanel().showBuildSuccess();
                 setStatus(model.getMessages().get("status.checked"));
             } else {
-                machineViews.getEditorPanel().showBuildError(error);
-                setStatus(model.getMessages().get("build.failed", error.getLine(),
-                        error.getColumn()));
+                showBuildError(error);
             }
         } catch (RuntimeException e) {
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
-            machineViews.getEditorPanel().showBuildError(1, 1, detail);
+            machineViews.getEditorPanel().showUnpositionedError(detail);
             setStatus(model.getMessages().get("build.failed.generic"));
         }
     }
 
     private void showBuildError(ProgramBuildException error) {
-        setStatus(model.getMessages().get("build.failed", error.getLine(),
-                error.getColumn()));
+        if (error.getLine() > 0 && error.getColumn() > 0) {
+            setStatus(model.getMessages().get("build.failed", error.getLine(),
+                    error.getColumn()));
+        } else {
+            setStatus(model.getMessages().get("build.failed.generic"));
+        }
         machineViews.getEditorPanel().showBuildError(error);
     }
 
@@ -358,11 +361,18 @@ public class MainWindow extends JFrame {
      * or trap handler).
      */
     private void installSelectedModule() {
-        if (machineViews.getSelectedDocumentKind()
-                == ProjectModel.Kind.PAGE_REPLACEMENT) {
+        ProjectModel.Kind kind = machineViews.getSelectedDocumentKind();
+        try {
+            EditorBuildManager.requireSupportedLanguage(kind,
+                    machineViews.getEditorModel().getLanguage(),
+                    model.getMessages());
+        } catch (ProgramBuildException e) {
+            showBuildError(e);
+            return;
+        }
+        if (kind == ProjectModel.Kind.PAGE_REPLACEMENT) {
             installVictimModule();
-        } else if (machineViews.getSelectedDocumentKind()
-                == ProjectModel.Kind.TRAP_HANDLER) {
+        } else if (kind == ProjectModel.Kind.TRAP_HANDLER) {
             installTrapHandlerModule();
         } else {
             installSchedulerModule();
@@ -403,7 +413,7 @@ public class MainWindow extends JFrame {
             controller.mutateSync("reset page-replacement module",
                     VictimModuleInstaller::reset);
             model.moduleReset(ProjectModel.Kind.PAGE_REPLACEMENT);
-            machineViews.getEditorPanel().clearBuildError();
+            machineViews.getEditorPanel().showModuleReset();
             setStatus(model.getMessages().get("status.pageReplacement.reset"));
         } catch (RuntimeException e) {
             installFailed(e);
@@ -440,7 +450,7 @@ public class MainWindow extends JFrame {
             controller.mutateSync("reset trap handler module",
                     model.getTrapModuleInstaller()::reset);
             model.moduleReset(ProjectModel.Kind.TRAP_HANDLER);
-            machineViews.getEditorPanel().clearBuildError();
+            machineViews.getEditorPanel().showModuleReset();
             setStatus(model.getMessages().get("status.trapHandler.reset"));
         } catch (RuntimeException e) {
             installFailed(e);
@@ -498,7 +508,7 @@ public class MainWindow extends JFrame {
             controller.mutateSync("reset scheduler module",
                     SchedulerModuleInstaller::reset);
             model.moduleReset(ProjectModel.Kind.SCHEDULER);
-            machineViews.getEditorPanel().clearBuildError();
+            machineViews.getEditorPanel().showModuleReset();
             setStatus(model.getMessages().get("status.scheduler.reset"));
         } catch (RuntimeException e) {
             installFailed(e);
@@ -506,10 +516,10 @@ public class MainWindow extends JFrame {
     }
 
     private void installFailed(RuntimeException failure) {
-        setStatus(model.getMessages().get("build.failed.generic"));
+        setStatus(model.getMessages().get("status.moduleActionFailed"));
         String detail = failure.getMessage() == null
                 ? failure.toString() : failure.getMessage();
-        machineViews.getEditorPanel().showBuildError(1, 1, detail);
+        machineViews.getEditorPanel().showUnpositionedError(detail);
     }
 
     /** Re-reads every visible string from the current messages. */
@@ -630,7 +640,7 @@ public class MainWindow extends JFrame {
                 setStatus(model.getMessages().get("status.saved",
                         file.getName()));
             } catch (IOException | RuntimeException e) {
-                setStatus(model.getMessages().get("status.failed",
+                setStatus(model.getMessages().get("status.saveFailed",
                         file.getName()));
                 showError(model.getMessages().get("dialog.save.title"), e);
             }

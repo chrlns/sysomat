@@ -127,6 +127,85 @@ class ProgramEditorPanelTest {
     }
 
     @Test
+    @DisplayName("unpositioned failures show neither line/column nor a line highlight")
+    void unpositionedErrorHasNoPosition() {
+        String source = "section .text\nstart:\n    nop\n";
+        ProgramEditorModel model = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, source);
+        ProgramEditorPanel panel = new ProgramEditorPanel(germanModel(), model);
+        JTextPane editor = editor(panel);
+
+        panel.showUnpositionedError("machine has no frame pool");
+
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                label.isVisible() && label.getText()
+                        .equals("Fehler: machine has no frame pool")),
+                "the inline message names no line or column");
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.isVisible() && label.getText().contains("Zeile")),
+                "no positioned error text may appear");
+        assertEquals(
+                StyleConstants.getBackground(attributes(editor,
+                        source.indexOf("section"))),
+                StyleConstants.getBackground(attributes(editor,
+                        source.indexOf("nop"))),
+                "no source line may be highlighted");
+
+        // Retexting (language change) keeps the unpositioned form.
+        panel.applyTexts();
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                label.isVisible() && label.getText()
+                        .equals("Fehler: machine has no frame pool")));
+
+        // A positioned error still shows its line and highlights it.
+        panel.showBuildError(new ProgramBuildException(3, 1,
+                "missing label", null));
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                label.isVisible() && label.getText().contains("Zeile 3")));
+        assertNotEquals(
+                StyleConstants.getBackground(attributes(editor,
+                        source.indexOf("section"))),
+                StyleConstants.getBackground(attributes(editor,
+                        source.indexOf("nop"))));
+
+        // The exception form routes document-wide errors to the same display.
+        panel.showBuildError(new ProgramBuildException(0, 0,
+                "SysC only", null));
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                label.isVisible() && label.getText().equals("Fehler: SysC only")));
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.isVisible() && label.getText().contains("Zeile")));
+    }
+
+    @Test
+    @DisplayName("module reset clears the installed note and any old error")
+    void moduleResetClearsEditorFeedback() {
+        ProgramEditorModel model = new ProgramEditorModel();
+        ProgramEditorPanel panel = new ProgramEditorPanel(germanModel(), model);
+
+        panel.showModuleInstalled();
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                "Modul installiert".equals(label.getText())));
+
+        panel.showModuleReset();
+
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                "Modul installiert".equals(label.getText())),
+                "reset must not leave the installed note in the editor");
+        assertTrue(labels(panel).stream().anyMatch(label ->
+                "Modul deaktiviert; Java-Standard wiederhergestellt"
+                        .equals(label.getText())),
+                "reset shows its own localized feedback");
+
+        panel.showBuildError(new ProgramBuildException(2, 1,
+                "old error", null));
+        panel.showModuleReset();
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.isVisible() && label.getText().contains("old error")),
+                "reset must not leave an old error in the editor");
+    }
+
+    @Test
     @DisplayName("editor toolbar leaves document creation and opening to the project tree")
     void editorToolbarHasNoNewOrOpenButtons() {
         ProgramEditorModel model = new ProgramEditorModel();

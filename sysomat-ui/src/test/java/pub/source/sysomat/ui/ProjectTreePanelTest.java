@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
 
@@ -197,6 +198,36 @@ class ProjectTreePanelTest {
                         .contains("interrupt_14:"));
             }
         }
+    }
+
+    @Test
+    @DisplayName("the component hint wraps onto two localized lines instead of truncating")
+    void hintWrapsOntoTwoLines() {
+        AppModel appModel = germanModel();
+        ProjectModel project = new ProjectModel("Program 1");
+        ProjectTreePanel panel = new ProjectTreePanel(appModel, project);
+
+        JLabel hint = hintLabel(panel);
+        assertTrue(hint.getText().startsWith("<html>"),
+                "the hint uses wrapping markup");
+        assertTrue(hint.getText().contains("<br>"),
+                "the hint breaks into two lines");
+        int lineHeight = hint.getFontMetrics(hint.getFont()).getHeight();
+        assertTrue(hint.getPreferredSize().getHeight() > lineHeight * 1.5,
+                "the hint needs room for two lines, not one truncated line");
+
+        appModel.setLocale(Locale.ENGLISH);
+        panel.applyTexts();
+        assertTrue(hintLabel(panel).getText().contains("<br>"),
+                "the English hint also wraps onto two lines");
+    }
+
+    private static JLabel hintLabel(ProjectTreePanel panel) {
+        return SwingTestSupport.find(panel, JLabel.class).stream()
+                .filter(label -> label.getText() != null
+                        && label.getText().startsWith("<html>"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("missing hint label"));
     }
 
     private static AppModel germanModel() {

@@ -5,7 +5,7 @@ ist ein interaktiver Simulator für Betriebssystem-Interna für die Lehre an der
 HAW Hamburg. Die Oberfläche ist eine Swing-Desktopanwendung; sie benötigt
 weder ein Konto noch eine Serverkomponente.
 
-Die englischen Fassung ist unter [user-manual-en.md](user-manual-en.md)
+Die englische Fassung ist unter [user-manual-en.md](user-manual-en.md)
 verfügbar. Die technischen Bezeichnungen von Registern, Instruktionen,
 Fehlern und Seitentabellen bleiben in beiden Sprachen unverändert.
 
@@ -98,6 +98,8 @@ Datei wird mit einer Fehlermeldung abgelehnt.
 - **Sprache / Language:** Deutsch oder Englisch; der Wechsel erfolgt zur
   Laufzeit ohne Neustart. Andere Systemsprachen fallen auf Englisch zurück.
 - **Theme / Theme:** helles oder dunkles Farbschema; ebenfalls ohne Neustart.
+- **Oberflächenstil / Interface style:** Normal, Retro oder CRT; auch dieser
+  Wechsel erfolgt zur Laufzeit ohne Neustart.
 
 Register-, Flag-, Assembler-, Strategie- und Fehlernamen sind technische
 Bezeichnungen und bleiben in beiden Sprachen unverändert.
@@ -147,6 +149,22 @@ wenn retenierte Programme vorhanden sind.
 
 ## 4. Ansichten
 
+### Systemübersicht
+
+Die Registerkarte **Systemübersicht** fasst CPU, Speicher, Prozesse,
+Betriebssystemkomponenten und Geräte zusammen. Die Detail-Schaltflächen öffnen
+die zugehörigen Ansichten; die Ausführungssteuerung bleibt zentral über den
+Registerkarten erreichbar.
+
+### Editor
+
+Die Registerkarte **Editor** verbindet den Projektbaum mit dem Quelltexteditor.
+**Dokument öffnen…** importiert UTF-8-Dateien mit den Endungen `.asm` und
+`.sysc`; **Neues Dokument…** erzeugt ein Programm- oder OS-Moduldokument.
+**Prüfen…** validiert das ausgewählte Dokument, ohne die Maschine zu verändern.
+Schritt/Start übersetzt ein geändertes Programm automatisch; Moduldokumente
+verwenden stattdessen **Modul installieren** und **Zurücksetzen**.
+
 ### Register und Flags
 
 Der Tab **Register** zeigt `eax`, `ebx`, `ecx`, `edx`, `ebp`, `esp`, `eip`,
@@ -194,7 +212,7 @@ Der Tab **Speicher-Labor** enthält:
   Flushes und Verdrängungen.
 
 Das Ändern von Bits ist eine manuelle Maschineneingriffsmöglichkeit. Ein
-automatischer TLB-Flush erfolgt durch das Bit-Editor nicht; bei Bedarf muss
+automatischer TLB-Flush erfolgt durch den Bit-Editor nicht; bei Bedarf muss
 **TLB leeren** verwendet werden.
 
 ![Speicher-Labor](images/de-memory-lab.png)
@@ -564,7 +582,7 @@ Details stehen in [`sysc-codegen.md`](sysc-codegen.md) und
 Im Swing-Editor wählst du ein editierbares Trap-Handler-Dokument und
 klickst auf **Modul installieren**. SysC-Handler verwenden
 `__interrupt(n)`. Assembler-Handler deklarieren ein Label
-`.text`-Label `interrupt_<Vektor>:` (zum Beispiel `interrupt_32:`;
+`interrupt_<Vektor>:` in `.text` (zum Beispiel `interrupt_32:`;
 dezimale und `0x`-hexadezimale Vektoren sind erlaubt); der Stub für ein
 neues Dokument enthält `interrupt_14:`. Vektor `0x80` wird mit DPL 3
 installiert, damit `int 0x80` aus Ring 3 funktioniert; alle anderen
@@ -613,21 +631,15 @@ steht in [`examples/README.md`](../examples/README.md).
 
 ## 9. Grenzen dieser Ausbaustufe
 
-- Die Swing-Oberfläche importiert in dieser Stufe keine `.asm`- oder
-  `.sysc`-Dateien direkt. Die mitgelieferten Beispiele werden über den oben
-  genannten Testbefehl ausgeführt; eigene Programme können über die Java-APIs
-  von `sysomat-lang` geladen werden.
-- Hexdump, Disassembly und Stack sind feste Leseansichten. Speicheränderungen
-  sind nur über die Bit-Editoren des Speicher-Labors möglich.
-- Seitenfehlerstatistik und Rahmenpool sind nur für Maschinen mit aktivem
-  Java-Page-Fault-Handler verfügbar.
+- Hexdump, Disassembly und Stack sind feste Leseansichten ohne
+  Adressnavigation. Manuelle Änderungen an Seitentabellenbits sind im
+  Speicher-Labor möglich.
+- Die Seitenfehlerstatistik beschreibt den Java-Handler; ein Gast-Handler
+  `__interrupt(14)` umgeht diese Zähler.
 - Eine andere Rahmenzahl startet eine frische Maschine und entfernt
   installierte Gast-Module sowie eigene Timer-Einstellungen. Die zentrale
   Reset-Funktion stellt dagegen den letzten Session-Basisstand inklusive
   Modulen wieder her.
-- Ein fehlgeschlagener Sessionspeicher verwendet derzeit denselben
-  Statustext wie ein Ladefehler; die Fehlerdialog meldet die technische
-  Exception.
 - Die Diagrammdarstellung des Seitenfehler-Tabs ist bei sehr dichten
   Datenreihen noch nicht optimal; T8.3 bleibt dafür ausdrücklich offen.
 

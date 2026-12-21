@@ -59,7 +59,8 @@ public final class ProgramEditorPanel extends JPanel {
     private final JLabel statusLabel = new JLabel();
     /** Inline build/check error message below the status line. */
     private final JLabel messageLabel = new JLabel();
-    /** One-based error line, zero when no error is displayed. */
+    /** One-based error line; zero when no error is displayed or the
+     *  displayed error has no source position. */
     private int errorLine;
     /** One-based error column shown in the inline message. */
     private int errorColumn;
@@ -215,8 +216,11 @@ public final class ProgramEditorPanel extends JPanel {
         checkButton.setEnabled(!readOnly);
         updateModuleButtons();
         if (errorDetail != null) {
-            messageLabel.setText(messages().get("editor.error", errorLine,
-                    errorColumn, errorDetail));
+            messageLabel.setText(errorLine > 0
+                    ? messages().get("editor.error", errorLine, errorColumn,
+                            errorDetail)
+                    : messages().get("editor.error.unpositioned",
+                            errorDetail));
             messageLabel.setForeground(errorColor());
         }
         highlight();
@@ -246,9 +250,27 @@ public final class ProgramEditorPanel extends JPanel {
         statusLabel.setText(messages().get("editor.module.installed"));
     }
 
-    /** Shows a positioned build error directly in the editor. */
+    /**
+     * Shows the editor feedback after a module reset (GUI-5/GUI-6a/GUI-6b):
+     * a previous "Module installed" note or an old error must not survive
+     * the reset, so the error is cleared and the status line reports the
+     * restored Java default component.
+     */
+    void showModuleReset() {
+        clearBuildError();
+        statusLabel.setText(messages().get("editor.module.reset.done"));
+    }
+
+    /**
+     * Shows a build error directly in the editor. Non-positive coordinates
+     * denote a document-wide failure and must not invent a source position.
+     */
     void showBuildError(ProgramBuildException error) {
-        showBuildError(error.getLine(), error.getColumn(), error.getDetail());
+        if (error.getLine() <= 0 || error.getColumn() <= 0) {
+            showUnpositionedError(error.getDetail());
+        } else {
+            showBuildError(error.getLine(), error.getColumn(), error.getDetail());
+        }
     }
 
     /** Shows an arbitrary build error directly in the editor. */
@@ -258,6 +280,27 @@ public final class ProgramEditorPanel extends JPanel {
         errorDetail = detail == null ? "" : detail;
         messageLabel.setText(messages().get("editor.error", errorLine,
                 errorColumn, errorDetail));
+        messageLabel.setForeground(errorColor());
+        messageLabel.setVisible(true);
+        statusLabel.setText(messages().get("editor.check.failed"));
+        highlight();
+    }
+
+    /**
+     * Shows a failure that has no source position (for example a machine
+     * or install failure) directly in the editor. Unlike {@link
+     * #showBuildError(int, int, String)} this form claims no line or
+     * column and highlights no source line, so a non-positioned failure
+     * is never displayed as "line 1, column 1".
+     *
+     * @param detail the failure detail, may be {@code null}
+     */
+    void showUnpositionedError(String detail) {
+        errorLine = 0;
+        errorColumn = 0;
+        errorDetail = detail == null ? "" : detail;
+        messageLabel.setText(messages().get("editor.error.unpositioned",
+                errorDetail));
         messageLabel.setForeground(errorColor());
         messageLabel.setVisible(true);
         statusLabel.setText(messages().get("editor.check.failed"));

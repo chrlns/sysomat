@@ -126,6 +126,13 @@ public class Kernel implements UpcallGateway {
      */
     private static final int UPCALL_SENTINEL = 0;
 
+    /**
+     * The present bit of an IDT entry's flags word (AGENTS.md section
+     * 4.3: handler address at entry+0, flags at entry+4 with bit 0
+     * present and bits 1-2 DPL).
+     */
+    private static final int IDT_PRESENT = 1;
+
     /** The optional Java page-fault strategy for vector 14 (T6.6). */
     private PageFaultHandler pageFaultHandler;
     /** The optional run-protocol sink for kernel events (T6.6). */
@@ -243,8 +250,9 @@ public class Kernel implements UpcallGateway {
         if (registers.getCr3() != oldCr3) {
             // Like a cr3 reload on real hardware: stale translations
             // of the previous address space must not serve (AGENTS.md
-            // section 4.4).
-            tlb.flush();
+            // section 4.4). reload() also adopts the new cr3, so the
+            // next lookup does not count a second, lazy flush.
+            tlb.reload(registers.getCr3());
         }
         // User processes run with interrupts enabled; the kernel does
         // the sti that ring-3 code cannot execute (section 4.2), so the
@@ -870,9 +878,12 @@ public class Kernel implements UpcallGateway {
 
     /**
      * Masks the exception vectors {0, 6, 13, 14} for the duration of an
-     * upcall: the IDT entries lose their present bit and the Java
+     * upcall: the present bit of each IDT entry's flags word (the word
+     * at entry+4, AGENTS.md section 4.3) is cleared and the Java
      * handlers become recorders, so an exception inside the guest is
-     * observed by the runner instead of being delivered somewhere.
+     * observed by the runner instead of being delivered somewhere. Only
+     * bit 0 of the flags word is cleared; the handler address at
+     * entry+0 and the remaining flag bits (the DPL) stay untouched.
      *
      * @return what was masked, for {@link #unmaskFaultVectors(UpcallMask)}
      * @throws UpcallFailedException with {@code MASKING_FAILED} when an
@@ -883,13 +894,14 @@ public class Kernel implements UpcallGateway {
         try {
             for (int i = 0; i < FAULT_VECTORS.length; i++) {
                 int vector = FAULT_VECTORS[i];
-                int entryPhys = mmu.translateAddress(
-                        registers.getIdtr() + vector * 8, 0,
+                int flagsPhys = mmu.translateAddress(
+                        registers.getIdtr() + vector * 8 + 4, 0,
                         registers.getCr3(), true);
-                mask.savedIdtWords[i] = memory.readWord(entryPhys);
-                if ((mask.savedIdtWords[i] & 1) != 0) {
+                mask.savedFlagsWords[i] = memory.readWord(flagsPhys);
+                if ((mask.savedFlagsWords[i] & IDT_PRESENT) != 0) {
                     mask.idtMasked[i] = true;
-                    memory.writeWord(entryPhys, 0);
+                    memory.writeWord(flagsPhys,
+                            mask.savedFlagsWords[i] & ~IDT_PRESENT);
                 }
                 try {
                     cpu.unregisterInterruptHandler(vector);
@@ -921,10 +933,13 @@ public class Kernel implements UpcallGateway {
             }
             if (mask.idtMasked[i]) {
                 try {
-                    int entryPhys = mmu.translateAddress(
-                            registers.getIdtr() + vector * 8, 0,
+                    int flagsPhys = mmu.translateAddress(
+                            registers.getIdtr() + vector * 8 + 4, 0,
                             registers.getCr3(), true);
-                    memory.writeWord(entryPhys, mask.savedIdtWords[i]);
+                    // Write back the saved flags word: the present bit
+                    // returns and the other flag bits keep the values
+                    // they had when the vector was masked.
+                    memory.writeWord(flagsPhys, mask.savedFlagsWords[i]);
                 } catch (PageFaultException | MemoryRangeException e) {
                     // The IDT vanished; the machine is already broken.
                 }
@@ -934,7 +949,7 @@ public class Kernel implements UpcallGateway {
 
     /** What an upcall masked, per exception vector. */
     private static final class UpcallMask {
-        private final int[] savedIdtWords = new int[FAULT_VECTORS.length];
+        private final int[] savedFlagsWords = new int[FAULT_VECTORS.length];
         private final boolean[] idtMasked = new boolean[FAULT_VECTORS.length];
         private final boolean[] hadJavaHandler =
                 new boolean[FAULT_VECTORS.length];

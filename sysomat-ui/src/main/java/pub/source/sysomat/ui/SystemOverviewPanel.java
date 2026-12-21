@@ -149,8 +149,11 @@ public final class SystemOverviewPanel extends JPanel {
         memoryDiagram = new MemoryHardwarePanel();
         memoryCard = new Card("overview.card.memory",
                 "overview.detail.memory", Detail.MEMORY, memoryDiagram);
+        // Few process rows and no extra vertical weight for that row:
+        // a long process list scrolls inside its card instead of
+        // pushing the OS and device cards below the fold.
         processesCard = new Card("overview.card.processes",
-                "overview.detail.processes", Detail.PROCESSES, 8);
+                "overview.detail.processes", Detail.PROCESSES, 4);
         operatingSystemCard = new Card("overview.card.os",
                 "overview.detail.os", Detail.OPERATING_SYSTEM, 5);
         devicesCard = new Card("overview.card.devices",
@@ -158,24 +161,24 @@ public final class SystemOverviewPanel extends JPanel {
 
         JPanel grid = new JPanel(new GridBagLayout());
         grid.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-        addCard(grid, cpuCard, 0, 0, 1);
-        addCard(grid, memoryCard, 1, 0, 1);
-        addCard(grid, processesCard, 0, 1, 2);
-        addCard(grid, operatingSystemCard, 0, 2, 1);
-        addCard(grid, devicesCard, 1, 2, 1);
+        addCard(grid, cpuCard, 0, 0, 1, 1.0);
+        addCard(grid, memoryCard, 1, 0, 1, 1.0);
+        addCard(grid, processesCard, 0, 1, 2, 0.0);
+        addCard(grid, operatingSystemCard, 0, 2, 1, 1.0);
+        addCard(grid, devicesCard, 1, 2, 1, 1.0);
         JScrollPane scroll = new JScrollPane(grid);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         add(scroll, BorderLayout.CENTER);
     }
 
     private static void addCard(JPanel grid, Card card, int x, int y,
-            int width) {
+            int width, double weighty) {
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridx = x;
         constraints.gridy = y;
         constraints.gridwidth = width;
         constraints.weightx = 1.0;
-        constraints.weighty = 1.0;
+        constraints.weighty = weighty;
         constraints.fill = GridBagConstraints.BOTH;
         constraints.insets = new Insets(5, 5, 5, 5);
         grid.add(card.panel, constraints);

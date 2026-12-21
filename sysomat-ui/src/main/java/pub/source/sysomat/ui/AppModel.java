@@ -480,9 +480,10 @@ public class AppModel {
 
     /**
      * Restores a session: machine, project documents, installed modules,
-     * language, theme and visual variant. Fires {@link #PROP_THEME},
-     * {@link #PROP_VARIANT}, {@link #PROP_LOCALE} and {@link #PROP_SESSION}
-     * as appropriate.
+     * language, theme and visual variant. Fires {@link #PROP_SESSION}
+     * before {@link #PROP_THEME}, {@link #PROP_VARIANT} and
+     * {@link #PROP_LOCALE} as appropriate, so views rebind replaced project
+     * documents before locale-driven retexting.
      *
      * @param data the session bytes from {@link #saveSession()}
      * @throws IllegalArgumentException if the data is malformed or of
@@ -519,6 +520,11 @@ public class AppModel {
                 ? UiVariant.NORMAL : restored.getVariant();
         this.messages = Messages.forLocale(restored.getLocale());
 
+        // Project replacement invalidates the views' read-only document
+        // references. Rebind first; otherwise a locale event can retexture
+        // those stale references before PROP_SESSION refreshes them.
+        support.firePropertyChange(PROP_SESSION, previousLoader,
+                this.loader);
         if (previousTheme != this.theme) {
             support.firePropertyChange(PROP_THEME, previousTheme,
                     this.theme);
@@ -531,8 +537,6 @@ public class AppModel {
             support.firePropertyChange(PROP_LOCALE, previousLocale,
                     getLocale());
         }
-        support.firePropertyChange(PROP_SESSION, previousLoader,
-                this.loader);
     }
 
     /**

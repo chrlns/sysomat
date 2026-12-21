@@ -158,6 +158,6 @@ vectors it installed so reset can clear only those entries and restore
 the Java handlers.
 
 A SysC timer handler that replaces the Java handler also takes over
-the duties the Java handler had: sleep wakeups and preemption. Until
-the upcalls of task T6.6 restore them, such a module must not run
-programs that rely on `sleep` or on round-robin preemption.
+the duties the Java handler had: sleep wakeups and preemption. Unless
+the module implements those duties itself, it must not run programs
+that rely on `sleep` or on round-robin preemption.

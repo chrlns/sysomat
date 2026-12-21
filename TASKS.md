@@ -35,7 +35,7 @@ Legend: [ ] open, [x] completed. Dependencies are in parentheses; "—" means no
 
 - [x] T2.1 (T1.5) IDT, exceptions, `int`, `iret`, `lidt`, `ksp`, ring transitions, trap frame, and guest-before-Java dispatch according to §3.3 and §4.3.
   - Acceptance: Golden test of an `int`/`iret` cycle with ring transition; DPL check; error codes; empty vector; #DF and "crashed"; identical frame for Java and guest handlers.
-  - Note: Faults are now delivered through the IDT instead of being thrown from `step()`; `FaultGoldenTest` therefore checks CRASHED instead of an exception (the test was designed for the old state, see AGENTS.md R3). 190 tests green.
+  - Note: Faults are now delivered through the IDT instead of being thrown from `step()`; `FaultGoldenTest` therefore checks CRASHED instead of an exception (the test was designed for the old state, see AGENTS.md §7 item 3). 190 tests green.
 - [x] T2.2 (T2.1) Timer with reload, enable/disable, vector 32, next due date queryable; port and MMIO access, `in`/`out`.
   - Acceptance: Tests for configuration and triggering through both access paths, pending interrupt with IF=0, `hlt` with IF=1 is awakened.
   - Note: Devices are in `machine.devices` (Device, TimerDevice, DeviceSpace, DeviceBus); one tick per instruction step, ISA.md section 6. 223 tests green.
@@ -117,11 +117,12 @@ Legend: [ ] open, [x] completed. Dependencies are in parentheses; "—" means no
   - Acceptance: Reference sequence 1,2,3,4,1,2,5,1,2,3,4,5 gives 9 faults with FIFO (3 frames) and 10 (4 frames), with LRU 10 and 8; Clock golden test.
   - FIFO/LRU/Clock with ascending clock free list, cr3-sharp handler bookkeeping, and Java-handler statistics, pool rebuild only with retained programs; reset/snapshot limits documented.
   - Real CPU/MMU/TLB tested: FIFO 9/10, LRU 10/8, Clock 9/10, additionally Clock golden and multi-cr3 eviction; 367/203/114 tests and UI smoke green. `MachineViewsTest` extended by the sixth tab, VictimTest TLB set to PD for the listener context.
+  - Review cleanup: per-`(cr3, virtual page)` keys resolved the earlier single-address-space limitation; low-bit CR3 normalization remains tracked in GitHub issue #12.
 - [ ] T8.3 (T8.2) "Page faults" tab exclusively with live statistics: working-set size per process and Java-handler page-fault rate over a configurable window in logical time, live strategy switching, export as CSV and PNG.
   - Acceptance: Live diagram matches core statistics, CSV contains all displayed individual points, PNG generation is in the UI module.
   - Completed: Pure live tab with working set, window 1..1,000,000 ticks, strategy switching, and CSV/PNG; the earlier offline experiment including simulator, tests, and bundle keys was completely removed.
   - Verified: 355/204/125 tests, i18n parity, independent review, and FAT-JAR/view smokes green. Review improvement: scale maximum/middle labeled, X-axis in chart, lines instead of dense markers, PNG at least 640×480.
-  - Deferred for later (review): Diagram rendering is still not optimal; numbers are sometimes written on top of each other. Layout and labeling are to be fundamentally revised later; acceptance is not granted until then.
+  - Deferred for later (review): Diagram rendering is still not optimal; numbers are sometimes written on top of each other. Layout and labeling are to be fundamentally revised later; acceptance is not granted until then. GitHub issue #17 tracks the rework.
 
 ## M9: Documentation and examples
 
@@ -148,6 +149,11 @@ Legend: [ ] open, [x] completed. Dependencies are in parentheses; "—" means no
   - Acceptance: `mvn javadoc:javadoc` without warnings or errors for all modules; `mvn -q verify` green.
   - Agent implementation: Added missing main descriptions, field and constructor JavaDoc in Swing classes; fixed the unresolved `MachineSnapshot` link through the necessary import without changing behavior.
   - Verified: `mvn clean javadoc:javadoc` with 0 warnings and 0 errors in all modules and `mvn -q verify` green.
+
+- [ ] T9.6 (T9.5) Reorganize and correct the bilingual documentation into focused page pairs; tracked in GitHub issue #18.
+  - Scope: index, getting started, UI/sessions/variants, all eight views, editor and OS modules, machine model, assembler, SysC, examples, and limitations/troubleshooting; update the HTML exporter, Swing help, README, screenshots, and stale developer references.
+  - Acceptance: every menu, tab, button, and central workflow is documented in German and English; automated tests enforce heading parity, valid links/anchors, and canonical code blocks; HTML export is reproducible and cross-page links work in browsers and Swing help; `mvn -q verify` and Javadoc warnings-as-errors are green.
+  - Human acceptance: a third person uses only the new pages to open `01-hello.asm`, check and run it, observe its output, install a safe module, and save/load a session in the other UI language. This final walkthrough depends on the console view (#13) and safe module workflow (#15).
 
 ## Backlog (not in this expansion stage; coordinate with the requester upon reaching M9)
 
@@ -180,7 +186,7 @@ The following order is a work proposal for the M9 coordination. Point 1 is imple
 
 ## GUI redesign
 
-The redesigns are implemented as vertical, individually acceptable phases. Existing controls, bilingual texts, and the NORMAL/RETRO/CRT variants must be preserved in every phase. Phase 1 (GUI-1), phase 2 (GUI-2), phase 3 (GUI-3), GUI-3a, GUI-4, GUI-5, and GUI-6a are accepted. The scope and acceptance criteria of later phases must be confirmed with the requester before implementation.
+The redesigns are implemented as vertical, individually acceptable phases. Existing controls, bilingual texts, and the NORMAL/RETRO/CRT variants must be preserved in every phase. GUI-1, GUI-2, GUI-3, GUI-3a, GUI-4, GUI-5, GUI-6a, GUI-6b, and GUI-6 (sessions) are accepted. The scope and acceptance criteria of later phases must be confirmed with the requester before implementation.
 
 1. **GUI-1: Central system overview (read-only)** — new start page with CPU, memory, processes, and operating-system components; detail links lead to the existing views.
    - [x] Status: accepted; GUI-1 is complete.
@@ -264,9 +270,15 @@ Two sequentially acceptable steps on the validated GUI-5 path: GUI-6a page repla
 
 Every phase ends with `mvn -q verify`, targeted tests, and a Swing smoke test. A phase is completed only after its respective acceptance.
 
+## Review notes
+
+- Larger findings from the 2ad9971 review are tracked in GitHub issues #5–#17; the documentation overhaul is T9.6/issue #18.
+- Test justification: `EditorBuildManagerTest` previously required the stale message that OS modules would be installed “in a later phase”. The updated assertion checks the actual Install-module workflow instead; no test was weakened to hide a regression.
+
 ## Open questions of the agent
 
 - (Task, question, chosen conservative interim solution)
+- (GUI-3/GUI-6, should Step/Start re-attach installed OS modules after a program rebuild or explicitly warn that they are deactivated?, interim solution: current behavior remains unchanged and the decision is tracked in GitHub issue #10.)
 - (T3.2, semantics of injectable TLB faults: force a miss or fake a malfunction?, interim solution: lookup returns forced miss, but page walk still answers — machine remains correct, miss path only observable.)
 - (T3.3, swap status encoding not specified, interim solution: 0=ok, 1=invalid slot, 2=invalid frame, 3=command status; status register readable.)
 - (T3.3, how does the kernel report unserved page faults to the application?, interim solution: `UnservedPageFaultException` (RuntimeException) from `step()`, typical cause + cr2 + error code; machine restores previous context.)
@@ -278,7 +290,7 @@ Every phase ends with `mvn -q verify`, targeted tests, and a Swing smoke test. A
 - (T5.1, kernel register write on context switch does not appear in the CPU event stream (direct setters, §6 requires events), interim solution: golden test documents visible trap push/restore; own kernel events possibly with the observation layer (M7).)
 - (T5.1, loader API for multiple processes: getPageDirectory()/getKernelStackTop() omitted (single-process concepts), `load()` returns the first process, frame pool from 0x2000 (boot info at 0x1000), maxProcesses default 64.)
 - (T5.2, dispatch enforces IF in the resumed flags (ring 3 cannot `sti`, otherwise the timer could not wake sleep); the T5.1 golden test remains unchanged (12 events) because kernel register writes do not see the CPU event stream (see above).)
-- (T5.2, unknown syscall number terminates the process with exit 0xFF and faultVector 0x80; write with invalid address ends like a page fault (faultVector 14). Conservative interim solution, please clarify accuracy in T5.3/review.)
+- (T5.2, unknown syscall number terminates the process with exit 0xFF and faultVector 0x80. The former write invalid-address interim is superseded by the virtual-page requirements; reproduced cross-page and swapped-page bugs are tracked in GitHub issue #5.)
 - (T5.2, Java error handler for 0/6/13/14 vs. T3.3 PageFaultHandler: the kernel handler applies only to ring-3 faults, ring-0 faults throw IllegalStateException (kernel bug). IDT guest handlers would have priority (AGENTS.md 3.3).)
 - (T5.2, `idle()` continues ticking devices (a waiting CPU must not block the timer); `run()` aborts at WAITING without a pending interrupt, the test script calls `idle()`.)
 - (T5.3, quantum = timer period: the loader sets no default reload, tests configure `timer.setReload(quantum)` plus enable; every timer interrupt now preempts (round robin).)
@@ -291,15 +303,13 @@ Every phase ends with `mvn -q verify`, targeted tests, and a Swing smoke test. A
 - (T6.3, local variables are not zeroed (C semantics); anyone reading uninitialized locals gets stack remnants. Golden tests read only initialized variables.)
 - (T6.4, code-generation fix: local arrays now occupy element-wise slots (previously one slot, which overwrote ebp and the return address). Calling convention and asm access to globals are in `docs/sysc-codegen.md`.)
 - (T6.5, fix: `iret` read the user stack after the CPL change (ring-3 return faulted on the kernel stack); now before it. Addresses are treated as unsigned 32-bit: `org`, layout counter, and segment guards accept kernel addresses (module region 0xE0000000, see `docs/sysc-codegen.md` §10).)
-- (T6.5, kernel modules are installed after `load()`; interaction with snapshot restoration (T5.4) and repeated `load()` is unresolved — a restored snapshot may not relink module tables for new processes. Please clarify in M7/review.)
 - (T6.6a, does every `cr3` write flush the TLB or only a write with a changed value?, interim solution: every write flushes (like the 80386, which always reloads `cr3`); switch to "only on change" if needed.)
 - (T6.6, `page_victim` returns a candidate index (0..n-1), not a frame or page address; the four arrays are parallel and in load order. Conservative interpretation of §3.3; contract in `docs/upcalls.md` §6.)
 - (T6.6, `sched_pick` validity: §3.3 mentions only "PID is ready"; additionally `current` (keep running process) and `-1` (nobody ready) are allowed because timer/yield paths read `-1` as "keep CPU". Confirmed by the requester. See `docs/upcalls.md` §3.)
-- (T6.6, the Java `PageFaultHandler` keys pages by virtual page number (one address space). Two processes with the same page number collided; swap tests therefore run single-process. Confirmed with the requester: deliberately postponed to M8 (then multi-address-space handler).)
 - (T6.6, during an upcall vectors {0,6,13,14} are masked (IDT entry non-present, Java handler replaces), so an error in the guest never recursively hits a guest handler. Vector selection conservative; contract in `docs/upcalls.md` §5.)
 - (T6.6, golden-test change after §7.3: `PagingSwapGoldenTest.moreVirtualPagesThanFramesRunWithoutDataLoss` expected `getFrameOf(DATA0_P)==0x7000`; the old value encoded a double-allocation bug (two pages on one frame, which `evict()` returned twice). After the fix page 2 legitimately occupies 0x7000 and the next eviction frees 0x8000 — expectation now 0x8000; regression test `PageFaultHandlerVictimTest.aFaultAfterAnEvictionGetsItsOwnFrame` added.)
 - (T6.6, fix: the assembler added an empty segment at VA 0 for a module without `.data` content (guard `data.base >= 0` is always true because `base` defaults to 0); the kernel module loader rejected it ("leaves kernel space"). Now `.data` is appended only with `data.baseSet` (actually written bytes). Dummy globals in tests removed; regression test `AssemblerTest.omitsEmptyDataSegment`.)
-- (T7.1, FlatLaf 3.4.1 (AGENTS 2.6 allows, no transitive dependencies) carries light/dark; logic is headless in the view model and unit-tested, Swing remains a thin layer; locale is normalized to de/en; session = magic "SES1" + version + language + theme + snapshot, file access in UI module (AGENTS 3.2).)
+- (T7.1/GUI-6, FlatLaf 3.4.1 (AGENTS.md §7 item 6 allows, no transitive dependencies) carries light/dark; logic is headless in the view model and unit-tested, Swing remains a thin layer; locale is normalized to de/en; session = magic "SES1" + version + language + theme + snapshot, with project documents and module records added in version 3; versions 1 and 2 remain readable; file access in UI module (AGENTS.md §3.2).)
 - (T7.2, own side-effect-free page walk (`MemoryReader`) instead of `Mmu.translateAddress`, which changes A/D bits and the TLB and throws for non-present pages. The loader provides no symbols after `load()`, so disassembly shows target addresses instead of names (`setSymbols` prepared). Observation reads of views (hexdump/disassembly/stack) run through `PhysicalMemory.readByte/readWord` and fire `MemoryAccessEvent` — harmless in T7.2 (no listeners), the event list in T7.3 must hide own UI reads. The default machine loads a small example program so views have content.)
 - (T7.3, executor with 10-ms batches, tempo 1..10000 (default 100, including idle cycles); views format snapshots under read lock, UI reads remain event-free. Micro-step only after manual step, resume executes the current breakpoint instruction once, reset preserves language/theme/current breakpoints; event list ring 100000 with kind/text filter. The example loops over the whole program so run produces visible register/event changes; the symbol test accordingly expects `jmp start`.)
 - (T8.1, tree scope and invalidation while editing not defined, conservative interim solution: all 1024 PDEs and under every non-empty PDE all 1024 PTEs; P/RW/US/A/D/SW editable, no automatic flush. The view follows context switches; a manual process selection remains stable until the next switch, while a visible fault cause remains pinned until the user explicitly selects a process not terminated by a fault.)
@@ -307,7 +317,6 @@ Every phase ends with `mvn -q verify`, targeted tests, and a Swing smoke test. A
 
 - (T9.2, assembler accepts `movzx`/`movsx` with `word` also for register sources, but the CPU then causes #UD; are 16-bit memory sources valid?, interim solution: the manual distinguishes register and memory sources and points to runtime #UD; align assembler/ISA later.)
 - (GUI-6a, install button for page-replacement modules on machines without a frame pool: disable or show an error on click?, interim solution: error message on click (understandable, machine unchanged); deactivation including tooltip hint possibly with GUI-6b.)
-- (T9.2, `docs/ISA.md` calls DIR "ignored" for `cmp`, but the CPU evaluates DIR for subtraction order?, interim solution: the manual describes only operands and flags; ISA documentation should be aligned before a more precise DIR description.)
 - (T9.2, EBNF allows only one expression in the `for` initializer, parser and code generator also accept declarations?, interim solution: the manual describes implemented declaration behavior; align EBNF later.)
 - (T9.2, entry address is the base of the first segment, not automatically `start`/`_start`?, interim solution: the manual documents actual loader behavior and places entry code first.)
 - (T9.2, assembler syntax for base registers and kernel `org` is not described in ISA.md?, interim solution: the manual names base registers first and kernel addresses as a single `org` literal; add to ISA.md later.)

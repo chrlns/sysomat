@@ -229,6 +229,81 @@ class SyscUpcallTest {
                 "upcall fallback: sched_pick upcall failed: GUEST_EXCEPTION (vector 14)");
     }
 
+    /**
+     * Regression test for the upcall masking of the fault vectors: a
+     * guest {@code __interrupt(14)} handler is installed — its IDT gate
+     * is present — while the guest {@code sched_pick} faults. The
+     * masking must clear the present bit of the gate's flags word (the
+     * word at entry+4); reading the handler address word (entry+0)
+     * instead would leave the gate present, because an aligned handler
+     * address has bit 0 clear, and the fault would recurse into the
+     * guest handler instead of reaching the upcall recorder. The fault
+     * must surface as a GUEST_EXCEPTION fallback, the machine must not
+     * crash, and the guest gate must be restored afterwards.
+     */
+    @Test
+    void aFaultingUpcallMasksAnInstalledGuestFaultGate() throws Exception {
+        String module = String.join("\n",
+                "__kernel int sched_pick(int current, int* ready, int n) {",
+                "  asm {",
+                "    mov eax, 0",
+                "    mov [eax], edx",
+                "  }",
+                "  return 7;",
+                "}",
+                "__interrupt(14) void onFault() {",
+                "}");
+        pub.source.sysomat.lang.Loader loader =
+                new pub.source.sysomat.lang.Loader(RAM);
+        loader.load(assemble(generateUser(charProgram('1'))));
+        loader.createProcess(assemble(generateUser(charProgram('2'))));
+        pub.source.sysomat.lang.Program moduleProgram =
+                assemble(assembleModule(module));
+        loader.loadKernelModule(moduleProgram);
+        SyscUnit moduleUnit = new SyscParser(module).parseUnit();
+        SyscAnalyzer.analyze(moduleUnit);
+        SyscKernelModules.installInterruptHandlers(loader, moduleUnit,
+                moduleProgram);
+        int handlerAddress = moduleProgram.getSymbols().get("onFault");
+        // The handler lives in the module region at a mapped, 16-byte
+        // aligned address that collides with nothing; bit 0 of its
+        // address word is clear, which is exactly what the masking must
+        // not mistake for the present bit.
+        assertEquals(0xE0000000, handlerAddress & 0xF0000000,
+                "the handler lives in the module region");
+        assertEquals(0, handlerAddress & 0xF,
+                "the handler address is 16-byte aligned");
+        int entry = loader.getIdtFrame() + 14 * 8;
+        assertEquals(handlerAddress, loader.getMemory().readWord(entry));
+        assertEquals(1, loader.getMemory().readWord(entry + 4),
+                "the guest gate is present (DPL 0) before the run");
+
+        EventLog log = new EventLog();
+        log.attach(loader.getCpu());
+        loader.getKernel().setEventLog(log);
+        loader.getKernel().setScheduler(new GuestScheduler(
+                loader.getKernel(), new RoundRobinScheduler(),
+                moduleProgram.getSymbols().get("sched_pick")));
+
+        Process first = loader.getKernel().getRunning();
+        runToEnd(loader, first, 600000);
+        assertEquals("12", loader.getConsole().getOutputText(),
+                "the Java round-robin kept the processes running");
+        List<String> reports = fallbacks(log);
+        assertEquals(4, reports.size(), "one report per pick: " + reports);
+        for (String report : reports) {
+            assertEquals("upcall fallback: sched_pick upcall failed:"
+                    + " GUEST_EXCEPTION (vector 14)", report);
+        }
+
+        // The guest gate is restored: the handler address and the DPL
+        // are untouched and the present bit is set again.
+        assertEquals(handlerAddress, loader.getMemory().readWord(entry),
+                "the handler address survives the upcalls");
+        assertEquals(1, loader.getMemory().readWord(entry + 4),
+                "the present bit is restored after every upcall");
+    }
+
     @Test
     void aBudgetOverrunFallsBackWithAReport() throws Exception {
         String module = String.join("\n",

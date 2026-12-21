@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -97,6 +98,27 @@ class ProgramBuilderTest {
 
         assertEquals(2, error.getLine());
         assertTrue(error.getColumn() > 0);
+    }
+
+    @Test
+    @DisplayName("the editor hello template prints exactly Hello plus newline, no NULs")
+    void helloTemplatePrintsExactConsoleOutput() throws Exception {
+        ProgramEditorModel editor = new ProgramEditorModel();
+        ProgramBuilder.Configuration configuration =
+                ProgramBuilder.configurationOf(TestMachines.sampleLoader());
+
+        Loader built = ProgramBuilder.build(editor.getLanguage(),
+                editor.getSource(), configuration);
+        Process process = built.getKernel().getRunning();
+        built.getCpu().run(100);
+
+        String output = built.getConsole().getOutputText();
+        assertEquals(0, process.getExitCode());
+        assertEquals("Hello\n", output,
+                "the write length must match the 6 message bytes");
+        assertEquals(6, output.length());
+        assertFalse(output.contains("\0"),
+                "no NUL padding may follow the message");
     }
 
     @Test

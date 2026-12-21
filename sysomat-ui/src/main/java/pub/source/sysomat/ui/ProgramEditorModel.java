@@ -26,12 +26,13 @@ public final class ProgramEditorModel {
         SYSC
     }
 
+    /** Assembler hello-world template; the message is exactly 6 bytes. */
     private static final String ASSEMBLER_TEMPLATE =
             "section .text\n"
             + "start:\n"
             + "    mov eax, 2\n"
             + "    mov ebx, message\n"
-            + "    mov ecx, 12\n"
+            + "    mov ecx, 6\n"
             + "    int 0x80\n"
             + "    mov eax, 1\n"
             + "    xor ebx, ebx\n"

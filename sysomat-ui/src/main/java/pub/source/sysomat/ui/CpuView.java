@@ -10,6 +10,9 @@
  */
 package pub.source.sysomat.ui;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.RegisterId;
@@ -23,6 +26,17 @@ import pub.source.sysomat.machine.cpu.Registers;
  * view like the caching memory views. The class is headless.
  */
 public final class CpuView {
+
+    /**
+     * Registers displayed as unsigned decimal: they hold addresses or
+     * bit patterns (stack and frame pointers, instruction pointer,
+     * flags and control registers), not signed numbers. The general
+     * arithmetic registers stay signed.
+     */
+    private static final Set<RegisterId> UNSIGNED_DECIMAL =
+            EnumSet.of(RegisterId.EBP, RegisterId.ESP, RegisterId.EIP,
+                    RegisterId.EFLAGS, RegisterId.CR0, RegisterId.CR2,
+                    RegisterId.CR3, RegisterId.IDTR, RegisterId.KSP);
 
     private final Loader loader;
 
@@ -64,12 +78,19 @@ public final class CpuView {
 
     /**
      * Returns the value of the given register as a decimal string.
+     * Address and bit-pattern registers (EBP, ESP, EIP, EFLAGS, CR0,
+     * CR2, CR3, IDTR, KSP) are formatted unsigned, so a stack pointer
+     * like {@code 0xBFFFF000} reads {@code 3221221376} instead of a
+     * negative number; the general arithmetic registers remain signed.
      *
      * @param id the register
      * @return its value in decimal
      */
     public String getDecimal(RegisterId id) {
-        return Integer.toString(getValue(id));
+        int value = getValue(id);
+        return UNSIGNED_DECIMAL.contains(id)
+                ? Integer.toUnsignedString(value)
+                : Integer.toString(value);
     }
 
     /**

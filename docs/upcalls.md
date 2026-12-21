@@ -11,7 +11,7 @@ This document fixes the upcall contract: how the kernel calls a guest
 function, what a guest function may read and return, and what happens
 when the guest fails. It is the reference for `GuestScheduler`,
 `GuestVictimSelector`, `Kernel.runUpcall` and the SysC integration tests
-of task T6.6e.
+of task T6.6.
 
 ## 1. The three replaceable points
 
@@ -19,7 +19,7 @@ of task T6.6e.
 |---|---|---|
 | Scheduler | `int sched_pick(int current, int* ready, int n)` | upcall |
 | Page victim | `int page_victim(int n, int* page, int* loaded_at, int* last_access, int* accessed)` | upcall |
-| Trap handlers (page fault, timer, syscall) | `__interrupt(vektor)` function | IDT entry |
+| Trap handlers (page fault, timer, syscall) | `__interrupt(vector)` function | IDT entry |
 
 The first two are *upcalls*: the kernel runs the guest function in ring 0
 and reads its result. The third is a *replacement*: the guest installs an

@@ -105,6 +105,21 @@ public class Tlb {
         }
 
         /**
+         * Copies another entry. Snapshots must hold independent copies,
+         * never aliases of the live entries, so that later TLB mutations
+         * do not change what a snapshot shows.
+         *
+         * @param source the entry to copy
+         */
+        private Entry(Entry source) {
+            this.vpn = source.vpn;
+            this.frame = source.frame;
+            this.leafEntry = source.leafEntry;
+            this.leafAddress = source.leafAddress;
+            this.valid = source.valid;
+        }
+
+        /**
          * The virtual page number of this entry.
          *
          * @return the virtual page number (virtual address &gt;&gt;&gt; 12)
@@ -312,11 +327,13 @@ public class Tlb {
     }
 
     /**
-     * Forces misses at the given 0-based lookup ordinals; a lookup at
-     * one of those ordinals reports a miss even when a matching entry
-     * exists. Replaces any probability injection.
+     * Forces misses at the given 1-based lookup ordinals; the first
+     * lookup of the TLB is ordinal 1. A lookup at one of those ordinals
+     * reports a miss even when a matching entry exists. Replaces any
+     * probability injection.
      *
-     * @param ordinals the lookup ordinals at which the next lookup fails
+     * @param ordinals the 1-based lookup ordinals at which a lookup
+     *        fails
      */
     public void injectMissAtLookup(long... ordinals) {
         failureOrdinals = ordinals.clone();
@@ -510,15 +527,19 @@ public class Tlb {
     }
 
     /**
-     * A copy of the valid entries.
+     * A snapshot of the valid entries. Every returned entry is an
+     * independent copy: later TLB mutations (inserts, evictions, D-bit
+     * write-backs, flushes) do not change what the snapshot shows, so
+     * debugging and UI views can hold it across steps.
      *
-     * @return a copy of the entries, for debugging and the UI
+     * @return independent copies of the valid entries, for debugging
+     *         and the UI
      */
     public List<Entry> snapshot() {
         List<Entry> result = new ArrayList<>();
         for (Entry entry : entries) {
             if (entry.valid) {
-                result.add(entry);
+                result.add(new Entry(entry));
             }
         }
         return result;
