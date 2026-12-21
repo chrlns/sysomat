@@ -1,17 +1,16 @@
 # Guest Upcalls and Replaceable Kernel Parts (EDU32)
 
-Status: binding for task T6.6 and following (AGENTS.md section 3.3). The
+Status: binding for the SysC upcall contract (AGENTS.md section 3.3). The
 kernel of `sysomat-core` is Java code that runs outside the simulated CPU
 but only touches the machine through the same structures guest code uses.
-A SysC kernel module (T6.5) can replace three decision points — the
-scheduler, the page-victim choice and the trap handlers — and the kernel
-calls back into the guest through an *upcall*.
+A SysC kernel module can replace three decision points — the scheduler,
+the page-victim choice and the trap handlers — and the kernel calls back
+into the guest through an *upcall*.
 
 This document fixes the upcall contract: how the kernel calls a guest
 function, what a guest function may read and return, and what happens
 when the guest fails. It is the reference for `GuestScheduler`,
-`GuestVictimSelector`, `Kernel.runUpcall` and the SysC integration tests
-of task T6.6.
+`GuestVictimSelector`, `Kernel.runUpcall` and the SysC integration tests.
 
 ## 1. The three replaceable points
 
@@ -75,8 +74,9 @@ Anything else is an invalid result and falls back. Keeping the running
 process and `-1` are **conservative additions** beyond the bare
 "the PID is ready" of AGENTS.md section 3.3: the timer and yield paths
 read `-1` as "keep the CPU", and a guest that legitimately answers
-"continue what is running" must not be punished with a fallback. See the
-open question in `TASKS.md`.
+"continue what is running" must not be punished with a fallback. This
+conservative interpretation is confirmed by the requester and documented
+here.
 
 **`page_victim`** returns a candidate index in `0 .. n-1`. An index
 outside that range is invalid and falls back to the handler's FIFO order.
@@ -148,8 +148,8 @@ or FIFO policies for teaching; on real hardware only the `accessed` array
 guest page-fault handler of section 7 must therefore not assume the times
 are meaningful outside this simulator.
 
-Since T8.2 the Java handler keeps candidates per `(cr3, virtual page)`
-while sharing the physical pool. Each candidate's A bit and times come
+The Java handler keeps candidates per `(cr3, virtual page)` while sharing
+the physical pool. Each candidate's A bit and times come
 from its own address space. The upcall array format itself is unchanged
 and has no `cr3` array; a guest that needs address-space identity must
 keep that knowledge in its own module state.
@@ -157,7 +157,7 @@ keep that knowledge in its own module state.
 ## 7. Replacing the page-fault handler with `__interrupt(14)`
 
 A SysC module can replace the Java page-fault strategy completely by
-installing an IDT entry for vector 14 (`__interrupt(14)` function, T6.5;
+installing an IDT entry for vector 14 (`__interrupt(14)` function;
 `SyscKernelModules.installInterruptHandlers`). When the IDT entry is
 present, the machine delivers #PF to the guest handler instead of the
 Java `PageFaultHandler` (AGENTS.md section 3.3, "Dispatch"); the Java
@@ -175,7 +175,7 @@ A guest handler that manages the frame pool itself must:
   section 4.5), which act synchronously with the register write;
 - **flush the TLB** after changing a mapping by writing `cr3` (there is
   no `invlpg` on EDU32; AGENTS.md section 4.4). Any write to `cr3`
-  flushes the TLB (task T6.6a).
+  flushes the TLB under the EDU32 TLB contract.
 
 A guest handler is guest code: it trusts its own bookkeeping. The machine
 does not repair a handler that evicts the wrong page or forgets a TLB

@@ -1,6 +1,6 @@
 # AGENTS.md: Sys-O-Mat
 
-This file is addressed to coding agents (primarily Mistral Vibe) working in this repository. It is binding. Tasks and acceptance criteria are defined in `TASKS.md`; read that file at the beginning of every session.
+This file is addressed to coding agents (primarily Mistral Vibe) working in this repository. It is binding. Current tasks and acceptance criteria are tracked in GitHub Issues; read the open issues at the beginning of every session. Future ideas that are not in the current implementation backlog are listed in `README.md`.
 
 ## 1. Project overview
 
@@ -180,17 +180,17 @@ Logical time counts executed instructions and idle cycles, never wall-clock time
 
 ## 7. Working method
 
-**Pull requests:** Every change to `main` must always be made through a pull request and merged with **squash merge**. Direct commits or pushes to `main` are not allowed. Work on a feature branch, run the required checks, and stop for review and acceptance before merging. For task-based changes, the task ID must be included in the pull request title and squash-commit message.
+**Pull requests:** Every change to `main` must always be made through a pull request and merged with **squash merge**. Direct commits or pushes to `main` are not allowed. Work on a feature branch, run the required checks, and stop for review and acceptance before merging. For issue-based changes, the issue number must be included in the pull request title and squash-commit message.
 
-1. Work on **one task per session**, in the order from `TASKS.md`. Afterwards, a commit with the task ID, a short report, and a stop for review.
-2. No extensions beyond `TASKS.md`. Suggestions belong in the "Suggestions" section.
-3. Existing tests and golden files must not be changed, deleted, or deactivated just to make the build green. If a test is wrong, justify the change in `TASKS.md`.
-4. Identifiers, comments, JavaDoc, README, `AGENTS.md`, `TASKS.md`, and other developer documentation are in English. UI texts and the user manual remain bilingual German/English. `TASKS.md` entries are in English.
+1. Work on **one open GitHub issue per session**, following the requester's priorities. Afterwards, a commit with the issue number, a short report, and a stop for review.
+2. No extensions beyond the open GitHub issues and the requester's instructions. Suggestions for non-backlog ideas belong in the "Future ideas" section of `README.md`.
+3. Existing tests and golden files must not be changed, deleted, or deactivated just to make the build green. If a test is wrong, justify the change in the associated GitHub issue or pull request description.
+4. Identifiers, comments, JavaDoc, README, `AGENTS.md`, GitHub issue titles and bodies, and other developer documentation are in English. UI texts and the user manual remain bilingual German/English.
 5. JUnit 5. Every core component has unit tests; machine flows additionally have golden tests with expected event sequences. UI logic resides in testable view models.
 6. Only necessary dependencies. No UI libraries in the core; FlatLaf in the UI module is allowed.
 7. Domain errors as typed exceptions; no empty `catch` blocks.
 8. Every completion report contains step-by-step instructions with which the requester can verify the changes themselves (commands, tests, manual GUI path).
-9. On ambiguity or contradiction: do not decide on your own. Enter a question under "Open questions" in `TASKS.md`, choose a small conservative interim solution, and do not perform architecture experiments.
+9. On ambiguity or contradiction: do not decide on your own. Ask the requester or open a GitHub issue, choose a small conservative interim solution, and do not perform architecture experiments.
 10. Code quality: Source code must always be readable, consistently structured, and meaningfully documented. Comments and JavaDoc explain intent, invariants, and non-obvious behavior rather than repeating the implementation; public APIs require JavaDoc.
 
 Commands:
@@ -198,7 +198,7 @@ Commands:
 ```
 mvn -q verify                                            # full build
 mvn -q -pl sysomat-core -am test                         # test the core
-java -jar sysomat-dist/target/sysomat.jar                # start the application (from T7.1)
+java -jar sysomat-dist/target/sysomat.jar                # start the application (main-window task)
 ```
 
 ## 8. Definition of Done
@@ -206,5 +206,5 @@ java -jar sysomat-dist/target/sysomat.jar                # start the application
 1. All acceptance criteria are met; dependencies are completed.
 2. `mvn -q verify` is green, with no compiler warnings in `core` and `lang` (`-Xlint:all -Werror`).
 3. Tests for new core classes, JavaDoc for public APIs, bilingual UI texts.
-4. Architecture check from T0.2 is green.
-5. Checkbox in `TASKS.md` is set, with a note of at most two lines added.
+4. Architecture check from the project-scaffolding task is green.
+5. The associated GitHub issue is closed with a completion note of at most two lines added.

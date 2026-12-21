@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Golden tests for the frame pool, the swap device and the Java
- * page-fault handler of task T3.3 (AGENTS.md sections 3.3 and 4.4):
+ * page-fault handler (AGENTS.md sections 3.3 and 4.4):
  * more virtual pages than frames run without data loss, frames are
  * reused, dirty pages are swapped out, pinned pages survive, the
  * faulting instruction is repeated and unserved faults carry a typed
@@ -179,7 +179,7 @@ class PagingSwapGoldenTest extends GoldenTestBase {
         assertEquals(0x1234, cpu.getRegisters().getEax(), "no data loss");
         // Page 2 had taken the frame page 0 left behind, so this reload
         // evicts page 1 and reuses its frame; the pool must not hand
-        // out the frame page 2 occupies (see TASKS.md, T6.6).
+        // out the frame page 2 occupies (see the page-fault handler tests).
         assertEquals(0x8000, handler.getFrameOf(DATA0_P),
                 "the frame of the page evicted for this reload was reused");
 

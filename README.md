@@ -54,7 +54,38 @@ model, assembler, and SysC:
 ### Developer documentation
 
 - [AGENTS.md](AGENTS.md): architecture, constraints, and working rules
-- [TASKS.md](TASKS.md): tasks, acceptance criteria, and open questions
+- [GitHub Issues](https://github.com/chrlns/sysomat/issues): current tasks, acceptance criteria, and open questions
+
+### Future ideas and open design questions (not in the current implementation backlog)
+
+The following ideas are intentionally postponed and require requester
+confirmation before implementation:
+
+- **I386 profile:** a correctly simulated 80386 as a second `Cpu`
+  implementation, including its original instruction encoding,
+  segmentation, GDT, TSS, gate format, `esi`/`edi`, and complete registers
+  and flags.
+- **OS lifecycle cleanup:** extend the Java `PageFaultHandler` with
+  `onProcessExit(cr3)` to deregister terminated address spaces and release
+  their frames instead of keeping them occupied until eviction.
+- **Memory-efficient snapshots:** stream RAM snapshots instead of using
+  `ByteArrayOutputStream` with multiple copies; this avoids the high heap
+  requirement observed with 256 MiB of simulated RAM.
+- **Read-only Java source view:** optionally show the default operating-system
+  components as read-only Java source in addition to their active
+  implementation and configuration.
+- **SysC language clarifications:** comments and escape sequences, richer
+  global initializers, return-path analysis, and grammar for `for`
+  initializers remain open design questions.
+- **Assembler/ISA alignment:** `movzx`/`movsx` with `word` register sources
+  and base-register/kernel `org` syntax need alignment and documentation.
+- **Core observation and loader limitations:** fixed IDT/park-page addresses,
+  kernel register writes outside the CPU event stream, the single-process
+  loader API, and finer timing attribution remain candidates for later
+  refinement.
+- **Fault-injection and editor semantics:** TLB fault-injection behavior and
+  page-table tree invalidation while editing remain conservative interim
+  decisions.
 
 ### License
 

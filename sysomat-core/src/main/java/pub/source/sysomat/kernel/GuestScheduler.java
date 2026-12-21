@@ -14,7 +14,7 @@ import pub.source.sysomat.scheduler.Scheduler;
 
 /**
  * Lets a SysC {@code sched_pick} function steer the scheduling (AGENTS.md
- * section 3.3, task T6.6): the kernel runs the guest function through
+ * section 3.3): the kernel runs the guest function through
  * the {@link UpcallGateway} and takes its PID when the answer is valid.
  * A result is valid when it names a ready process, keeps the running
  * process, or says that no process is ready ({@code -1}); anything else
@@ -134,8 +134,7 @@ public class GuestScheduler implements Scheduler {
      * section 3.3 demands "the PID is ready"; keeping the running
      * process and {@code -1} are the conservative additions, because
      * the timer and yield paths read {@code -1} as "keep the CPU"
-     * (see {@code docs/upcalls.md} and the open question in
-     * {@code TASKS.md}).
+     * (see {@code docs/upcalls.md}).
      */
     private static boolean isValid(int pid, int currentPid, int[] readyPids) {
         if (pid == -1 || pid == currentPid) {
