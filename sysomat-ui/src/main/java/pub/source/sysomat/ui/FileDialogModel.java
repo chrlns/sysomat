@@ -11,46 +11,68 @@
 package pub.source.sysomat.ui;
 
 import java.io.File;
+import java.util.prefs.BackingStoreException;
+import java.util.prefs.Preferences;
 
 /**
  * Remembers the starting directory of file-open dialogs for one application
- * model. The initial directory is the process working directory. A directory
- * becomes current only after a regular file has been opened successfully;
- * callers must invoke {@link #rememberOpenedFile(File)} after that success.
- * Invalid selections and cancellations therefore leave the previous directory
+ * model. The standard directory is the process working directory. A valid
+ * directory is persisted in the client-side Java preferences store and is
+ * reused after a program restart. If the stored directory no longer exists,
+ * the standard directory is used instead. Callers invoke
+ * {@link #rememberOpenedFile(File)} only after a successful file open;
+ * cancellations and invalid selections therefore leave the previous directory
  * untouched.
  */
 final class FileDialogModel {
 
+    private static final String PREFERENCES_NODE = "pub.source.sysomat";
+    private static final String DIRECTORY_KEY = "lastOpenDirectory";
+
+    private final Preferences preferences;
+    private final File workingDirectory;
     private File openDirectory;
 
-    /** Creates a model whose initial directory is {@code user.dir}. */
+    /** Creates a model using the persistent application preference node. */
     FileDialogModel() {
-        this(workingDirectory());
+        this(defaultPreferences(), workingDirectory());
     }
 
     /**
-     * Creates a model with an explicit initial directory.
+     * Creates a model with explicit storage and standard directory.
      *
-     * @param workingDirectory initial directory, not {@code null}
+     * @param preferences preference node, or {@code null} if unavailable
+     * @param workingDirectory standard directory, not {@code null}
      */
-    FileDialogModel(File workingDirectory) {
+    FileDialogModel(Preferences preferences, File workingDirectory) {
         if (workingDirectory == null) {
             throw new IllegalArgumentException(
                     "workingDirectory must not be null");
         }
-        openDirectory = workingDirectory.getAbsoluteFile();
+        this.preferences = preferences;
+        this.workingDirectory = workingDirectory.getAbsoluteFile();
+        openDirectory = loadDirectory();
     }
 
-    /** @return the directory for the next open dialog */
+    /**
+     * Returns the directory for the next open dialog. A stored directory that
+     * has been removed since the previous access falls back to the standard
+     * directory immediately.
+     *
+     * @return the current starting directory
+     */
     File getOpenDirectory() {
+        if (!isDirectory(openDirectory)) {
+            openDirectory = workingDirectory;
+        }
         return openDirectory;
     }
 
     /**
-     * Remembers the parent directory of a successfully opened regular file.
-     * Missing files, directories, and {@code null} are ignored so a failed
-     * selection cannot destroy the last valid starting directory.
+     * Remembers and persists the parent directory of a successfully opened
+     * regular file. Missing files, directories, and {@code null} are ignored.
+     * A preference-store failure does not undo the in-memory directory or
+     * prevent the already successful file open.
      *
      * @param file the successfully opened file, or an invalid selection
      */
@@ -63,8 +85,54 @@ final class FileDialogModel {
             return;
         }
         File parent = absolute.getParentFile();
-        if (parent != null) {
-            openDirectory = parent;
+        if (parent == null) {
+            return;
+        }
+        openDirectory = parent;
+        if (preferences == null) {
+            return;
+        }
+        try {
+            preferences.put(DIRECTORY_KEY, parent.getAbsolutePath());
+            preferences.flush();
+        } catch (BackingStoreException | RuntimeException e) {
+            System.err.println("Sys-O-Mat: could not persist the file-open "
+                    + "directory: " + e);
+        }
+    }
+
+    private File loadDirectory() {
+        if (preferences != null) {
+            try {
+                String saved = preferences.get(DIRECTORY_KEY, null);
+                if (saved != null && !saved.isBlank()) {
+                    File candidate = new File(saved).getAbsoluteFile();
+                    if (candidate.isDirectory()) {
+                        return candidate;
+                    }
+                }
+            } catch (RuntimeException e) {
+                // An unavailable preference store simply selects the default.
+                return workingDirectory;
+            }
+        }
+        return workingDirectory;
+    }
+
+    private static boolean isDirectory(File directory) {
+        try {
+            return directory.isDirectory();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static Preferences defaultPreferences() {
+        try {
+            return Preferences.userRoot().node(PREFERENCES_NODE);
+        } catch (RuntimeException e) {
+            // Preferences are optional; the in-memory default still works.
+            return null;
         }
     }
 

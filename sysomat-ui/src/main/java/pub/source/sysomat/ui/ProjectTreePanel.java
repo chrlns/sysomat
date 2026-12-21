@@ -364,7 +364,9 @@ final class ProjectTreePanel extends JPanel {
             return;
         }
         try {
-            open(chooser.getSelectedFile());
+            File file = chooser.getSelectedFile();
+            open(file);
+            appModel.getFileDialogModel().rememberOpenedFile(file);
         } catch (IOException | RuntimeException e) {
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
             JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this),
@@ -400,7 +402,6 @@ final class ProjectTreePanel extends JPanel {
         projectModel.select(document);
         rebuild();
         selectionHandler.accept(document);
-        appModel.getFileDialogModel().rememberOpenedFile(file);
         return document;
     }
 
