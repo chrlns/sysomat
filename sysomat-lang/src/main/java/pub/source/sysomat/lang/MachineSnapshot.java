@@ -10,13 +10,17 @@
  */
 package pub.source.sysomat.lang;
 
+import pub.source.sysomat.kernel.BootInfo;
 import pub.source.sysomat.kernel.GuestScheduler;
 import pub.source.sysomat.kernel.GuestVictimSelector;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessContext;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.kernel.ReplacementStrategy;
+import pub.source.sysomat.machine.PhysicalMemory;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.devices.SwapDevice;
 import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.Tlb;
 import pub.source.sysomat.scheduler.RoundRobinScheduler;
@@ -25,6 +29,7 @@ import pub.source.sysomat.stats.ProcessTiming;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,8 +64,15 @@ public final class MachineSnapshot {
     public static final int SESSION_VERSION = 2;
 
     private static final int MAX_PROGRAM_COUNT = 100_000;
+    private static final int MAX_COLLECTION_COUNT = 1_000_000;
     private static final int MAX_PROGRAM_BYTES = 256 * 1024 * 1024;
     private static final int MAX_STATE_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_STRATEGY_UTF_BYTES = 32;
+    private static final int MIN_RAM_SIZE = 1024 * 1024;
+    /** Bytes in one serialized process record (15 integers). */
+    private static final int PROCESS_RECORD_BYTES = 15 * 4;
+    /** Bytes in one serialized timing record. */
+    private static final int TIMING_RECORD_BYTES = 3 * 4 + 3 * 8 + 2 * 4;
 
     private MachineSnapshot() {
     }
@@ -99,8 +111,8 @@ public final class MachineSnapshot {
             out.writeInt(MAGIC);
             out.writeInt(version);
             out.writeInt(loader.getRamSize());
-            out.writeInt(loader.getKernel().getBootInfo().getSwapSlots());
-            out.writeInt(loader.getKernel().getBootInfo().getMaxProcesses());
+            out.writeInt(loader.getSwap().getSlotCount());
+            out.writeInt(loader.getKernel().getTable().getMaxProcesses());
             if (version == SESSION_VERSION) {
                 // The session form starts with the hardware configuration
                 // needed to reconstruct a pooled loader before raw RAM.
@@ -300,12 +312,19 @@ public final class MachineSnapshot {
             int ramSize = in.readInt();
             int swapSlots = in.readInt();
             int maxProcesses = in.readInt();
+            checkConfiguration(ramSize, swapSlots, maxProcesses, 0,
+                    data.length);
             int framePoolSize = 0;
             ReplacementStrategy replacementStrategy = ReplacementStrategy.FIFO;
             if (version == SESSION_VERSION) {
                 framePoolSize = in.readInt();
-                replacementStrategy = ReplacementStrategy.valueOf(in.readUTF());
+                replacementStrategy = readReplacementStrategy(in);
+                checkConfiguration(ramSize, swapSlots, maxProcesses,
+                        framePoolSize, data.length);
             }
+            // The configuration is checked before constructing the loader:
+            // a malformed header must not trigger a large RAM or swap
+            // allocation before the input has been validated.
             Loader loader = new Loader(ramSize, swapSlots, maxProcesses,
                     framePoolSize);
             if (loader.getPageFaultHandler() != null) {
@@ -313,27 +332,22 @@ public final class MachineSnapshot {
                         replacementStrategy);
             }
 
-            int ramLength = in.readInt();
-            byte[] ram = new byte[ramLength];
-            in.readFully(ram);
+            byte[] ram = readExactByteArray(in, ramSize);
             loader.getMemory().load(ram);
 
-            int registerLength = in.readInt();
-            byte[] registers = new byte[registerLength];
-            in.readFully(registers);
+            byte[] registers = readExactByteArray(in, Registers.SERIAL_SIZE);
             loader.getRegisters().restoreFrom(registers);
 
-            loader.getCpu().restoreState(
-                    CpuState.values()[in.readInt()]);
+            loader.getCpu().restoreState(readEnum(in, CpuState.values()));
             loader.getCpu().setLogicalTime(in.readLong());
-            int pendingCount = in.readInt();
+            int pendingCount = readCount(in, 256, 4);
             int[] pending = new int[pendingCount];
             for (int i = 0; i < pendingCount; i++) {
                 pending[i] = in.readInt();
             }
             loader.getCpu().restorePendingInterrupts(pending);
             loader.getCpu().setPendingCrashAfterIret(in.readBoolean());
-            int breakpointCount = in.readInt();
+            int breakpointCount = readCount(in, MAX_COLLECTION_COUNT, 4);
             List<Integer> breakpoints = new ArrayList<>();
             for (int i = 0; i < breakpointCount; i++) {
                 breakpoints.add(in.readInt());
@@ -344,7 +358,7 @@ public final class MachineSnapshot {
             loader.getTimer().setEnabled(in.readBoolean());
             loader.getTimer().setCounter(in.readInt());
 
-            int outputCount = in.readInt();
+            int outputCount = readCount(in, MAX_COLLECTION_COUNT, 4);
             List<Integer> output = new ArrayList<>();
             for (int i = 0; i < outputCount; i++) {
                 output.add(in.readInt());
@@ -354,8 +368,8 @@ public final class MachineSnapshot {
             int swapSlot = in.readInt();
             int swapFrame = in.readInt();
             int swapStatus = in.readInt();
-            byte[] storage = new byte[in.readInt()];
-            in.readFully(storage);
+            int storageSize = swapSlots * SwapDevice.PAGE_SIZE;
+            byte[] storage = readExactByteArray(in, storageSize);
             loader.getSwap().restoreRegisters(swapSlot, swapFrame,
                     swapStatus, storage);
 
@@ -385,11 +399,12 @@ public final class MachineSnapshot {
             // process table: reset, then rebuild in PID order
             loader.getKernel().reset();
             int runningPid = in.readInt();
-            int processCount = in.readInt();
+            int processCount = readCount(in, maxProcesses,
+                    PROCESS_RECORD_BYTES);
             Process running = null;
             for (int i = 0; i < processCount; i++) {
                 int pid = in.readInt();
-                ProcessState state = ProcessState.values()[in.readInt()];
+                ProcessState state = readEnum(in, ProcessState.values());
                 int exitCode = in.readInt();
                 int faultVector = in.readInt();
                 int sleepTicks = in.readInt();
@@ -421,7 +436,8 @@ public final class MachineSnapshot {
             }
             loader.getKernel().getTable().setRunning(running);
 
-            int timingCount = in.readInt();
+            int timingCount = readCount(in, MAX_COLLECTION_COUNT,
+                    TIMING_RECORD_BYTES);
             for (int i = 0; i < timingCount; i++) {
                 int pid = in.readInt();
                 loader.getKernel().getTimingTracker().restoreTiming(pid,
@@ -439,7 +455,7 @@ public final class MachineSnapshot {
 
             loader.restoreSharedPages(in.readInt(), in.readInt());
             loader.restoreAllocatorNext(in.readInt());
-            int sharedCount = in.readInt();
+            int sharedCount = readCount(in, MAX_COLLECTION_COUNT, 8);
             Map<Integer, Integer> shared = new HashMap<>();
             for (int i = 0; i < sharedCount; i++) {
                 shared.put(in.readInt(), in.readInt());
@@ -453,8 +469,8 @@ public final class MachineSnapshot {
             int restoredUpcallScratchFrame = -1;
             int restoredSwapSlotCursor = 0;
             if (version == SESSION_VERSION) {
-                int programCount = readCount(in);
-                List<Program> retained = new ArrayList<>(programCount);
+                int programCount = readCount(in, MAX_PROGRAM_COUNT, 16);
+                List<Program> retained = new ArrayList<>();
                 for (int i = 0; i < programCount; i++) {
                     byte[] image = readByteArray(in, MAX_PROGRAM_BYTES);
                     retained.add(BinaryFormat.read(image));
@@ -498,23 +514,124 @@ public final class MachineSnapshot {
             return loader;
         } catch (IOException e) {
             throw new IllegalArgumentException("snapshot truncated", e);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // Nested formats and machine restore methods use different
+            // runtime exception types. At this boundary they all describe
+            // malformed input and must have one stable contract.
+            throw new IllegalArgumentException("malformed snapshot", e);
         }
     }
 
-    private static int readCount(DataInputStream in) throws IOException {
+    /** Checks header values before any machine-sized allocation is made. */
+    private static void checkConfiguration(int ramSize, int swapSlots,
+            int maxProcesses, int framePoolSize, int dataLength) {
+        if (ramSize < MIN_RAM_SIZE || ramSize > PhysicalMemory.MAX_SIZE
+                || ramSize > dataLength) {
+            throw new IllegalArgumentException("implausible RAM size: " + ramSize);
+        }
+        // Every swap slot occupies one page in the snapshot. This also
+        // prevents an overflowing slotCount * PAGE_SIZE allocation.
+        if (swapSlots < 1
+                || swapSlots > dataLength / SwapDevice.PAGE_SIZE) {
+            throw new IllegalArgumentException(
+                    "implausible swap slot count: " + swapSlots);
+        }
+        if (maxProcesses < 1 || maxProcesses > BootInfo.MAX_PROCESS_LIMIT) {
+            throw new IllegalArgumentException(
+                    "implausible process limit: " + maxProcesses);
+        }
+        if (framePoolSize < 0
+                || (framePoolSize & (Mmu.PAGE_SIZE - 1)) != 0
+                || (long) framePoolSize + MIN_RAM_SIZE > ramSize) {
+            throw new IllegalArgumentException(
+                    "implausible frame pool size: " + framePoolSize);
+        }
+    }
+
+    /** Reads a bounded enum ordinal without exposing values()[ordinal]. */
+    private static <E extends Enum<E>> E readEnum(DataInputStream in,
+            E[] values) throws IOException {
+        int ordinal = in.readInt();
+        if (ordinal < 0 || ordinal >= values.length) {
+            throw new IllegalArgumentException(
+                    "invalid enum ordinal: " + ordinal);
+        }
+        return values[ordinal];
+    }
+
+    /** Reads one of the short, ASCII replacement-strategy names. */
+    private static ReplacementStrategy readReplacementStrategy(
+            DataInputStream in) throws IOException {
+        String name = readUtf(in, MAX_STRATEGY_UTF_BYTES);
+        try {
+            return ReplacementStrategy.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "unknown replacement strategy: " + name, e);
+        }
+    }
+
+    /**
+     * Reads a UTF value only after checking its two-byte length prefix.
+     * The mark/reset keeps the actual modified-UTF decoding in readUTF.
+     */
+    private static String readUtf(DataInputStream in, int maximum)
+            throws IOException {
+        if (in.available() < 2) {
+            throw new EOFException("truncated UTF length");
+        }
+        in.mark(2);
+        int length = in.readUnsignedShort();
+        in.reset();
+        if (length > maximum || length + 2 > in.available()) {
+            throw new IllegalArgumentException("implausible UTF length: " + length);
+        }
+        return in.readUTF();
+    }
+
+    /**
+     * Reads a collection count and proves that the remaining input can
+     * contain at least {@code minimumEntryBytes} per element. This bounds
+     * both loops and any collection allocated from the count.
+     */
+    private static int readCount(DataInputStream in, int maximum,
+            int minimumEntryBytes) throws IOException {
         int count = in.readInt();
-        if (count < 0 || count > MAX_PROGRAM_COUNT) {
-            throw new IllegalArgumentException("implausible program count");
+        if (minimumEntryBytes < 1 || count < 0 || count > maximum
+                || count > in.available() / minimumEntryBytes) {
+            throw new IllegalArgumentException(
+                    "implausible snapshot count: " + count);
         }
         return count;
     }
 
+    /** Reads a byte array whose exact length is part of the format. */
+    private static byte[] readExactByteArray(DataInputStream in, int expected)
+            throws IOException {
+        int length = in.readInt();
+        if (expected < 0 || length != expected || length > in.available()) {
+            throw new IllegalArgumentException(
+                    "invalid byte array length: " + length
+                            + ", expected " + expected);
+        }
+        return readBytes(in, length);
+    }
+
+    /** Reads a bounded nested byte array without trusting its length. */
     private static byte[] readByteArray(DataInputStream in, int maximum)
             throws IOException {
         int length = in.readInt();
-        if (length < 0 || length > maximum) {
-            throw new IllegalArgumentException("implausible byte array length");
+        if (length < 0 || length > maximum || length > in.available()) {
+            throw new IllegalArgumentException(
+                    "implausible byte array length: " + length);
         }
+        return readBytes(in, length);
+    }
+
+    private static byte[] readBytes(DataInputStream in, int length)
+            throws IOException {
         byte[] value = new byte[length];
         in.readFully(value);
         return value;

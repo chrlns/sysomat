@@ -101,6 +101,17 @@ class BinaryFormatTest {
     }
 
     @Test
+    void rejectsOverflowingSegmentLength() throws Exception {
+        byte[] image = BinaryFormat.write(sampleProgram());
+        // The first segment size is at offset 20. Integer.MAX_VALUE used
+        // to overflow offset + 12 + size and reach new byte[size].
+        for (int i = 0; i < 4; i++) {
+            image[20 + i] = (byte) 0xFF;
+        }
+        assertThrows(BinaryFormatException.class, () -> BinaryFormat.read(image));
+    }
+
+    @Test
     void rejectsNullAndEmptyImage() {
         assertThrows(BinaryFormatException.class, () -> BinaryFormat.read(null));
         assertThrows(BinaryFormatException.class, () -> BinaryFormat.read(new byte[0]));

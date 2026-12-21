@@ -14,10 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import pub.source.sysomat.kernel.BootInfo;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.cpu.Registers;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -242,12 +244,92 @@ class SnapshotTest {
     }
 
     @Test
-    void malformedSnapshotsAreRefused() {
+    void configurationIsJavaOwnedWhenBootInfoIsCorrupted() throws Exception {
+        Loader loader = new Loader(RAM, 7, 3);
+        loader.load(charProgram(65));
+        loader.getMemory().writeWord(
+                BootInfo.FRAME + BootInfo.SWAP_SLOTS, Integer.MAX_VALUE);
+        loader.getMemory().writeWord(
+                BootInfo.FRAME + BootInfo.MAX_PROCESSES, -1);
+
+        Loader restored = MachineSnapshot.restore(MachineSnapshot.save(loader));
+
+        assertEquals(7, restored.getSwap().getSlotCount());
+        assertEquals(3, restored.getKernel().getTable().getMaxProcesses());
+        assertEquals(7, restored.getKernel().getBootInfo().getSwapSlots());
+        assertEquals(3, restored.getKernel().getBootInfo().getMaxProcesses());
+    }
+
+    @Test
+    void malformedSnapshotsAreRefused() throws Exception {
         assertThrows(IllegalArgumentException.class,
                 () -> MachineSnapshot.restore(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> MachineSnapshot.restore(new byte[0]));
         assertThrows(IllegalArgumentException.class,
                 () -> MachineSnapshot.restore(new byte[] {1, 2, 3}));
         assertThrows(IllegalArgumentException.class,
                 () -> MachineSnapshot.save(null));
+        // A valid-looking header must not cause a 256 MiB allocation when
+        // the actual input contains no RAM payload.
+        assertThrows(IllegalArgumentException.class,
+                () -> MachineSnapshot.restore(
+                        header(256 * 1024 * 1024, 1, 64)));
+
+        byte[] image = MachineSnapshot.save(threeProcessMachine());
+        int cpuStateOffset = 5 * 4 + 4 + RAM + 4 + Registers.SERIAL_SIZE;
+        byte[] invalidState = image.clone();
+        putInt(invalidState, cpuStateOffset, 99);
+        assertThrows(IllegalArgumentException.class,
+                () -> MachineSnapshot.restore(invalidState));
+        byte[] invalidCount = image.clone();
+        putInt(invalidCount, cpuStateOffset + 4 + 8, Integer.MAX_VALUE);
+        assertThrows(IllegalArgumentException.class,
+                () -> MachineSnapshot.restore(invalidCount));
+    }
+
+    @Test
+    void malformedHeaderDoesNotAllocateInConstrainedHeap() throws Exception {
+        String java = System.getProperty("java.home") + "/bin/java";
+        java.lang.Process process = new ProcessBuilder(java, "-Xmx16m", "-cp",
+                System.getProperty("java.class.path"), HeapProbe.class.getName())
+                .redirectErrorStream(true).start();
+        int exit = process.waitFor();
+        String output = new String(process.getInputStream().readAllBytes());
+        assertEquals(0, exit, output);
+    }
+
+    /** Small-heap entry point; an uncaught error makes the test fail. */
+    public static final class HeapProbe {
+        private HeapProbe() {
+        }
+
+        /** Attempts to restore a header claiming a 256 MiB RAM image. */
+        public static void main(String[] args) {
+            try {
+                MachineSnapshot.restore(header(256 * 1024 * 1024, 1, 64));
+                throw new AssertionError("malformed snapshot was accepted");
+            } catch (IllegalArgumentException expected) {
+                // The bounded parser rejects the header before allocation.
+            }
+        }
+    }
+
+    private static byte[] header(int ramSize, int swapSlots, int maxProcesses) {
+        byte[] data = new byte[5 * 4];
+        putInt(data, 0, MachineSnapshot.MAGIC);
+        putInt(data, 4, MachineSnapshot.VERSION);
+        putInt(data, 8, ramSize);
+        putInt(data, 12, swapSlots);
+        putInt(data, 16, maxProcesses);
+        return data;
+    }
+
+    /** Writes the big-endian integers used by DataOutputStream. */
+    private static void putInt(byte[] data, int offset, int value) {
+        data[offset] = (byte) (value >>> 24);
+        data[offset + 1] = (byte) (value >>> 16);
+        data[offset + 2] = (byte) (value >>> 8);
+        data[offset + 3] = (byte) value;
     }
 }

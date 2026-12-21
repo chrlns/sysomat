@@ -931,7 +931,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                 throw new IllegalArgumentException("unknown page-fault state");
             }
             Map<PageKey, PageInfo> restoredPages = new HashMap<>();
-            int pageCount = readCount(in);
+            int pageCount = readCount(in, 21);
             for (int i = 0; i < pageCount; i++) {
                 PageKey key = readKey(in);
                 PageInfo info = new PageInfo();
@@ -942,14 +942,14 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                 restoredPages.put(key, info);
             }
             ArrayDeque<PageKey> restoredOrder = new ArrayDeque<>();
-            int orderCount = readCount(in);
+            int orderCount = readCount(in, 8);
             for (int i = 0; i < orderCount; i++) {
                 restoredOrder.addLast(readKey(in));
             }
             Map<PageKey, Long> restoredLoadTimes = readLongKeyMap(in);
             Map<PageKey, Long> restoredAccessTimes = readLongKeyMap(in);
             Map<Integer, PageKey> restoredOwners = new HashMap<>();
-            int ownerCount = readCount(in);
+            int ownerCount = readCount(in, 12);
             for (int i = 0; i < ownerCount; i++) {
                 restoredOwners.put(in.readInt(), readKey(in));
             }
@@ -967,12 +967,12 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                         in.readInt(), in.readInt());
             }
             ReplacementStrategy restoredStrategy =
-                    ReplacementStrategy.valueOf(in.readUTF());
+                    ReplacementStrategy.valueOf(readUtf(in));
             long restoredTotal = in.readLong();
             long restoredServedTotal = in.readLong();
             long restoredEvictions = in.readLong();
             int restoredClockHand = in.readInt();
-            String restoredFallback = in.readBoolean() ? in.readUTF() : null;
+            String restoredFallback = in.readBoolean() ? readUtf(in) : null;
 
             pages.clear();
             pages.putAll(restoredPages);
@@ -1011,9 +1011,25 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return new PageKey(in.readInt(), in.readInt());
     }
 
-    private static int readCount(DataInputStream in) throws IOException {
+    /** Checks a nested UTF length before readUTF allocates its buffer. */
+    private static String readUtf(DataInputStream in) throws IOException {
+        if (in.available() < 2) {
+            throw new IOException("truncated UTF length");
+        }
+        in.mark(2);
+        int length = in.readUnsignedShort();
+        in.reset();
+        if (length + 2 > in.available()) {
+            throw new IllegalArgumentException("implausible UTF length");
+        }
+        return in.readUTF();
+    }
+
+    private static int readCount(DataInputStream in, int minimumEntryBytes)
+            throws IOException {
         int count = in.readInt();
-        if (count < 0 || count > 1_000_000) {
+        if (minimumEntryBytes < 1 || count < 0 || count > 1_000_000
+                || count > in.available() / minimumEntryBytes) {
             throw new IllegalArgumentException("implausible state count");
         }
         return count;
@@ -1031,7 +1047,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     private static Map<PageKey, Long> readLongKeyMap(DataInputStream in)
             throws IOException {
         Map<PageKey, Long> result = new HashMap<>();
-        int count = readCount(in);
+        int count = readCount(in, 16);
         for (int i = 0; i < count; i++) {
             result.put(readKey(in), in.readLong());
         }
@@ -1050,7 +1066,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     private static Map<Integer, Long> readLongIntMap(DataInputStream in)
             throws IOException {
         Map<Integer, Long> result = new HashMap<>();
-        int count = readCount(in);
+        int count = readCount(in, 12);
         for (int i = 0; i < count; i++) {
             result.put(in.readInt(), in.readLong());
         }

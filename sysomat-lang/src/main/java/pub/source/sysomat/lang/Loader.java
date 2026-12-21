@@ -551,7 +551,7 @@ public class Loader {
         }
         int poolBytes = frameCount * Mmu.PAGE_SIZE;
         Loader rebuilt = new Loader(ramSize, swap.getSlotCount(),
-                kernel.getBootInfo().getMaxProcesses(), poolBytes);
+                kernel.getTable().getMaxProcesses(), poolBytes);
         rebuilt.load(programs.get(0));
         for (int i = 1; i < programs.size(); i++) {
             rebuilt.createProcess(programs.get(i));

@@ -32,7 +32,9 @@ import pub.source.sysomat.machine.PhysicalMemory;
  *
  * <p>The page holds process entries for pid {@code 0..maxProcesses},
  * which bounds the maximum process count to
- * {@code (4096 - 0x14) / 4 - 1 = 1018}.</p>
+ * {@code (4096 - 0x14) / 4 - 1 = 1018}. The swap and process limits are
+ * additionally retained in Java fields: ring-0 code can corrupt the page,
+ * but cannot change the simulator's authoritative configuration.</p>
  */
 public class BootInfo {
 
@@ -56,6 +58,10 @@ public class BootInfo {
     public static final int DEFAULT_MAX_PROCESSES = 64;
 
     private final PhysicalMemory memory;
+    /** Java-owned swap configuration; the page itself is guest-writable. */
+    private int swapSlots;
+    /** Java-owned process limit; the page itself is guest-writable. */
+    private int maxProcesses;
 
     /**
      * Creates the view on the boot-info page in the given physical
@@ -81,10 +87,16 @@ public class BootInfo {
      */
     public void writeHeader(int poolStart, int poolSize, int swapSlots,
             int maxProcesses) {
+        if (swapSlots < 1) {
+            throw new IllegalArgumentException(
+                    "swapSlots out of range: " + swapSlots);
+        }
         if (maxProcesses < 1 || maxProcesses > MAX_PROCESS_LIMIT) {
             throw new IllegalArgumentException(
                     "maxProcesses out of range: " + maxProcesses);
         }
+        this.swapSlots = swapSlots;
+        this.maxProcesses = maxProcesses;
         memory.writeWord(FRAME + POOL_START, poolStart);
         memory.writeWord(FRAME + POOL_SIZE, poolSize);
         memory.writeWord(FRAME + SWAP_SLOTS, swapSlots);
@@ -114,21 +126,23 @@ public class BootInfo {
     }
 
     /**
-     * Reads the swap slot count from the page.
+     * Returns the Java-owned swap slot count. Guest code can corrupt the
+     * corresponding page word, but cannot change this configuration.
      *
-     * @return the number of swap slots
+     * @return the configured number of swap slots
      */
     public int getSwapSlots() {
-        return memory.readWord(FRAME + SWAP_SLOTS);
+        return swapSlots;
     }
 
     /**
-     * Reads the maximum process count from the page.
+     * Returns the Java-owned maximum process count. Guest code can corrupt
+     * the corresponding page word, but cannot change this configuration.
      *
-     * @return the maximum process count
+     * @return the configured maximum process count
      */
     public int getMaxProcesses() {
-        return memory.readWord(FRAME + MAX_PROCESSES);
+        return maxProcesses;
     }
 
     /**

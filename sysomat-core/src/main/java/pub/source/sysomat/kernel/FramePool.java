@@ -229,6 +229,12 @@ public class FramePool {
             if (freeCount < 0 || freeCount > frameCount) {
                 throw new IllegalArgumentException("invalid free frame count");
             }
+            // Check the complete nested payload before allocating the
+            // frame-indexed array. The input length is authoritative here.
+            long requiredBytes = (long) freeCount * 4 + frameCount;
+            if (requiredBytes > in.available()) {
+                throw new IllegalArgumentException("truncated pool state");
+            }
             ArrayDeque<Integer> restoredFree = new ArrayDeque<>();
             boolean[] restoredAllocated = new boolean[frameCount];
             for (int i = 0; i < freeCount; i++) {

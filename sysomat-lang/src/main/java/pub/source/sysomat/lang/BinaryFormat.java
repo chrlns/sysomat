@@ -99,13 +99,16 @@ public final class BinaryFormat {
         List<Segment> segments = new ArrayList<>();
         int offset = HEADER_SIZE;
         for (int i = 0; i < count; i++) {
-            if (offset + 12 > image.length) {
+            if (offset > image.length - 12) {
                 throw new BinaryFormatException("truncated segment header");
             }
             int address = getInt(image, offset);
             int size = getInt(image, offset + 4);
             int flags = getInt(image, offset + 8);
-            if (size < 0 || offset + 12 + size > image.length) {
+            // Compare against the remaining length instead of adding size
+            // to offset: a malicious size must not overflow into a negative
+            // value and bypass the check before new byte[size].
+            if (size < 0 || size > image.length - offset - 12) {
                 throw new BinaryFormatException("truncated segment data");
             }
             byte[] data = new byte[size];
