@@ -607,12 +607,15 @@ public class MainWindow extends JFrame {
     private void openSession() {
         JFileChooser chooser = createChooser();
         chooser.setDialogTitle(model.getMessages().get("dialog.open.title"));
+        chooser.setCurrentDirectory(
+                model.getFileDialogModel().getOpenDirectory());
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             File file = chooser.getSelectedFile();
             try {
                 byte[] data = SessionStore.read(file);
                 controller.pauseAndWait();
                 model.loadSession(data);
+                model.getFileDialogModel().rememberOpenedFile(file);
                 setStatus(model.getMessages().get("status.loaded",
                         file.getName()));
             } catch (IOException | RuntimeException e) {

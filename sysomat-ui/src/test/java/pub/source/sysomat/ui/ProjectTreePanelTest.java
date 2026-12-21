@@ -12,8 +12,10 @@ package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -117,6 +119,26 @@ class ProjectTreePanelTest {
         assertEquals(ProgramEditorModel.Language.SYSC,
                 opened.getModel().getLanguage());
         assertSame(opened, project.getSelected());
+    }
+
+    @Test
+    @DisplayName("source open remembers its directory only after a successful read")
+    void sourceOpenUpdatesDirectoryAfterSuccess() throws Exception {
+        AppModel appModel = germanModel();
+        ProjectModel project = new ProjectModel("Program 1");
+        ProjectTreePanel panel = new ProjectTreePanel(appModel, project);
+        Path directory = Files.createDirectory(tempDir.resolve("sources"));
+        Path source = Files.writeString(directory.resolve("program.asm"),
+                "section .text\nstart:\n    nop\n");
+
+        panel.open(source.toFile());
+
+        assertEquals(directory.toFile().getAbsoluteFile(),
+                appModel.getFileDialogModel().getOpenDirectory());
+        assertThrows(IOException.class,
+                () -> panel.open(tempDir.resolve("missing.asm").toFile()));
+        assertEquals(directory.toFile().getAbsoluteFile(),
+                appModel.getFileDialogModel().getOpenDirectory());
     }
 
     @Test

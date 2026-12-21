@@ -82,6 +82,8 @@ public class AppModel {
             ReplacementStrategy.FIFO;
     /** Project documents shared with the Swing project tree and editor. */
     private final ProjectModel projectModel;
+    /** Starting directory shared by all file-open dialogs. */
+    private final FileDialogModel fileDialogModel = new FileDialogModel();
     /** Installer whose per-loader trap bookkeeping survives session restore. */
     private final TrapModuleInstaller trapModuleInstaller =
             new TrapModuleInstaller();
@@ -256,6 +258,11 @@ public class AppModel {
     /** @return the project shared with the Swing views */
     ProjectModel getProjectModel() {
         return projectModel;
+    }
+
+    /** @return the starting-directory memory shared by open dialogs */
+    FileDialogModel getFileDialogModel() {
+        return fileDialogModel;
     }
 
     /** @return the trap installer shared with the main window */
