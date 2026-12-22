@@ -25,11 +25,13 @@ import java.util.List;
 import java.util.Locale;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.JViewport;
@@ -42,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.Loader;
+import pub.source.sysomat.machine.cpu.Decoder;
 
 /**
  * Tests for {@link MachineViews}. The panel is a {@code JPanel}, so it
@@ -400,6 +403,73 @@ class MachineViewsTest {
                 layout((Container) child);
             }
         }
+    }
+
+    @Test
+    @DisplayName("memory views follow EIP and navigate to explicit addresses")
+    void memoryNavigationFollowsEipAndAcceptsAddresses() {
+        StringBuilder source = new StringBuilder("section .text\nstart:\n");
+        for (int index = 0; index < 40; index++) {
+            source.append("    nop\n");
+        }
+        Loader loader = TestMachines.loader(source.toString());
+        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        MachineViews views = new MachineViews(model);
+        for (int index = 0; index < 30; index++) {
+            loader.getCpu().step();
+        }
+        int eip = loader.getRegisters().getEip();
+        assertTrue(eip >= Loader.TEXT_VA + 24 * Decoder.LENGTH,
+                "the test leaves the original disassembly window");
+        JCheckBox hexFollow = named(views, JCheckBox.class,
+                "hexdump.followEip");
+        JCheckBox disassemblyFollow = named(views, JCheckBox.class,
+                "disassembly.followEip");
+
+        hexFollow.doClick();
+        disassemblyFollow.doClick();
+
+        assertEquals(eip, views.getHexdumpModel().getBaseAddress());
+        assertEquals(eip, views.getDisassemblyModel().getStartAddress());
+
+        JTextField hexAddress = named(views, JTextField.class,
+                "hexdump.address");
+        hexAddress.setText("0x20000000");
+        named(views, JButton.class, "hexdump.go").doClick();
+        assertEquals(0x20000000, views.getHexdumpModel().getBaseAddress());
+        assertFalse(hexFollow.isSelected(),
+                "manual navigation leaves follow mode");
+
+        JTextField disassemblyAddress = named(views, JTextField.class,
+                "disassembly.address");
+        disassemblyAddress.setText("00401000");
+        named(views, JButton.class, "disassembly.go").doClick();
+        assertEquals(0x00401000,
+                views.getDisassemblyModel().getStartAddress());
+        assertFalse(disassemblyFollow.isSelected());
+    }
+
+    @Test
+    @DisplayName("invalid navigation input stays inline and leaves the view unchanged")
+    void invalidMemoryAddressShowsInlineMessage() {
+        MachineViews views = germanViews();
+        int oldBase = views.getHexdumpModel().getBaseAddress();
+        JTextField address = named(views, JTextField.class, "hexdump.address");
+        address.setText("not-an-address");
+
+        named(views, JButton.class, "hexdump.go").doClick();
+
+        assertEquals(oldBase, views.getHexdumpModel().getBaseAddress());
+        assertTrue(named(views, JLabel.class, "hexdump.error").getText()
+                .contains("Ungültige Adresse"));
+    }
+
+    private static <T extends Component> T named(Container root, Class<T> type,
+            String name) {
+        return SwingTestSupport.find(root, type).stream()
+                .filter(component -> name.equals(component.getName()))
+                .findFirst().orElseThrow(() -> new AssertionError(
+                        "missing component " + name));
     }
 
     @Test
