@@ -34,7 +34,7 @@ a { color: #075aa8; }
 <p>This manual describes the current development stage of Sys-O-Mat. Sys-O-Mat is an interactive simulator for operating-system internals for teaching at HAW Hamburg. The user interface is a Swing desktop application; it requires neither an account nor a server component.</p>
 <p>The German version is available as <a href="user-manual.html">user-manual.md</a>. Register, instruction, fault, and page-table technical terms remain unchanged in both languages.</p>
 <h2>Table of contents</h2>
-<ul><li><a href="#sec-installation">1. Installation and start</a></li><li><a href="#sec-window">2. Window, menu, and session</a></li><li><a href="#sec-execution">3. Controlling execution</a></li><li><a href="#sec-views">4. Views</a></li><li><a href="#sec-machine">5. EDU32 machine model</a></li><li><a href="#sec-assembler">6. Assembler reference</a></li><li><a href="#sec-instructions">Individual assembler instructions</a></li><li><a href="#sec-sysc">7. SysC reference</a></li><li><a href="#sec-examples">8. Examples</a></li><li><a href="#sec-limitations">9. Limitations of this development stage</a></li><li><a href="#sec-export">10. Exporting this manual</a></li></ul>
+<ul><li><a href="#sec-installation">1. Installation and start</a></li><li><a href="#sec-window">2. Window, menu, and session</a></li><li><a href="#sec-execution">3. Controlling execution</a></li><li><a href="#sec-views">4. Views</a></li><li><a href="#sec-machine">5. Teneon T386-SX machine model</a></li><li><a href="#sec-assembler">6. Assembler reference</a></li><li><a href="#sec-instructions">Individual assembler instructions</a></li><li><a href="#sec-sysc">7. SysC reference</a></li><li><a href="#sec-examples">8. Examples</a></li><li><a href="#sec-limitations">9. Limitations of this development stage</a></li><li><a href="#sec-export">10. Exporting this manual</a></li></ul>
 <a id="sec-installation"></a>
 <h2>1. Installation and start</h2>
 <h3>Requirements</h3>
@@ -109,8 +109,9 @@ a { color: #075aa8; }
 <h3>Event list</h3>
 <p>Below the tabs is the event list. The <strong>Kind</strong> filter distinguishes All, Registers, Memory reads, Memory writes, State, and External. The text filter ignores case. The list is bounded to 100,000 events; the display shows the count and selected details.</p>
 <a id="sec-machine"></a>
-<h2>5. EDU32 machine model</h2>
-<p>EDU32 is a simplified, 80386-oriented profile. It has no segmentation, no GDT, and no <code>esi</code>/<code>edi</code> registers. Instructions are 16 bytes long and 16-byte aligned.</p>
+<h2>5. Teneon T386-SX machine model</h2>
+<p>Teneon T386-SX is a simplified, 80386-oriented profile. It has no segmentation, no GDT, and no <code>esi</code>/<code>edi</code> registers. Instructions are 16 bytes long and 16-byte aligned.</p>
+<p>The processor family is <strong>Teneon</strong>. Model numbers follow historical counterparts; <code>-SX</code> denotes a reduced/simplified variant and <code>-DX</code> a full/realistic variant. Teneon T386-SX is a teaching machine, not an original Intel product.</p>
 <h3>Registers</h3>
 <table><thead><tr><th>Register</th><th>Meaning</th></tr></thead><tbody><tr><td><code>eax</code>, <code>ebx</code>, <code>ecx</code>, <code>edx</code></td><td>General 32-bit registers; <code>al</code>, <code>bl</code>, <code>cl</code>, <code>dl</code> are their low bytes.</td></tr><tr><td><code>ebp</code>, <code>esp</code></td><td>Frame and stack pointers.</td></tr><tr><td><code>eip</code></td><td>Address of the next instruction.</td></tr><tr><td><code>eflags</code></td><td>CF (bit 0), ZF (6), SF (7), IF (9), OF (11).</td></tr><tr><td><code>cr0</code></td><td>PG (bit 31) enables paging.</td></tr><tr><td><code>cr2</code></td><td>Fault address of a page fault.</td></tr><tr><td><code>cr3</code></td><td>Page-directory address; every write flushes the TLB.</td></tr><tr><td><code>idtr</code></td><td>Base of the Interrupt Descriptor Table.</td></tr><tr><td><code>ksp</code></td><td>Kernel stack pointer for ring transitions.</td></tr><tr><td><code>cpl</code></td><td>Current privilege level: 0 or 3.</td></tr></tbody></table>
 <h3>Rings and privileges</h3>

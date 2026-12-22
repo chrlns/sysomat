@@ -9,7 +9,7 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 /**
- * IDT, exceptions and interrupts of the EDU32 profile
+ * IDT, exceptions and interrupts of the Teneon T386-SX profile
  * (AGENTS.md section 4.3).
  *
  * <p>The IDT holds 256 entries of 8 bytes each: a 4-byte handler address

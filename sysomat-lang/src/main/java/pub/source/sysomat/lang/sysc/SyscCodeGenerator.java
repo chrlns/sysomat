@@ -35,7 +35,7 @@ import java.util.Map;
 
 /**
  * The code generator of the SysC stage 1 language (tasks T6.3 and
- * T6.4). It turns an analyzed {@link SyscUnit} into EDU32 assembler
+ * T6.4). It turns an analyzed {@link SyscUnit} into Teneon T386-SX assembler
  * source text (AGENTS.md section 5) which the {@code Assembler} of
  * task T4.1 processes; every generated instruction line carries a
  * {@code ; sysc <line>} comment that maps it back to the source.

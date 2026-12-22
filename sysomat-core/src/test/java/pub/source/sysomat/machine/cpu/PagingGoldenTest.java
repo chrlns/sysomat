@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
  * 0x00402000 (physical 0x5000), the IDT at 0x00403000 (physical
  * 0x6000) and the kernel stack at 0xC0002000 (physical 0x7000). The
  * page directory sits at physical 0x3000, the page table at physical
- * 0x4000. The IDT page is mapped user-accessible: EDU32 reads gate
+ * 0x4000. The IDT page is mapped user-accessible: Teneon T386-SX reads gate
  * entries at the current privilege level (see {@code docs/ISA.md}).</p>
  */
 class PagingGoldenTest extends GoldenTestBase {
@@ -82,7 +82,7 @@ class PagingGoldenTest extends GoldenTestBase {
         Registers registers = new Registers();
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
         mmuBus = new MmuBus(deviceBus, registers);
-        cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
+        cpu = new T386SxCpu(mmuBus, deviceSpace, registers);
         cpu.addCpuListener(event -> events.add(event.describe()));
     }
 

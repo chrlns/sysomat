@@ -15,7 +15,7 @@ Fehlern und Seitentabellen bleiben in beiden Sprachen unverändert.
 - [2. Fenster, Menü und Sitzung](#sec-window)
 - [3. Ausführung steuern](#sec-execution)
 - [4. Ansichten](#sec-views)
-- [5. Maschinenmodell EDU32](#sec-machine)
+- [5. Maschinenmodell Teneon T386-SX](#sec-machine)
 - [6. Assembler-Referenz](#sec-assembler)
 - [Einzelne Assemblerinstruktionen](#sec-instructions)
 - [7. SysC-Referenz](#sec-sysc)
@@ -266,11 +266,16 @@ Ereignisse begrenzt; die Anzeige zeigt Anzahl und ausgewählte Details.
 
 <a id="sec-machine"></a>
 
-## 5. Maschinenmodell EDU32
+## 5. Maschinenmodell Teneon T386-SX
 
-EDU32 ist ein vereinfachtes, am 80386 orientiertes Profil. Es hat keine
+Teneon T386-SX ist ein vereinfachtes, am 80386 orientiertes Profil. Es hat keine
 Segmentierung, kein GDT und keine Register `esi`/`edi`. Instruktionen sind
 16 Byte lang und 16-Byte-ausgerichtet.
+
+Die Prozessorfamilie ist **Teneon**. Modellnummern folgen historischen
+Vorbildern; `-SX` kennzeichnet eine reduzierte/vereinfachte Variante und `-DX`
+eine vollständige/realistische Variante. Teneon T386-SX ist eine Lehrmaschine,
+kein originales Intel-Produkt.
 
 ### Register
 

@@ -11,7 +11,7 @@
 package pub.source.sysomat.machine.cpu;
 
 /**
- * The EDU32 register file (AGENTS.md section 4.1): general purpose
+ * The Teneon T386-SX register file (AGENTS.md section 4.1): general purpose
  * registers with low-byte aliases for {@code eax}, {@code ebx},
  * {@code ecx} and {@code edx}, the flags register, the control registers
  * {@code cr0}, {@code cr2} and {@code cr3}, the interrupt descriptor table
@@ -19,7 +19,7 @@ package pub.source.sysomat.machine.cpu;
  * replaces the 80386 TSS) and the current privilege level (0 or 3).
  *
  * <p>There is no segmenting and no GDT; {@code esi} and {@code edi} are
- * not part of EDU32. All values are unsigned 32-bit patterns held in
+ * not part of Teneon T386-SX. All values are unsigned 32-bit patterns held in
  * Java {@code int}s.</p>
  *
  * <p>The class supports a simple little-endian serialization used for

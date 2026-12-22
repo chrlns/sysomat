@@ -15,7 +15,7 @@ languages.
 - [2. Window, menu, and session](#sec-window)
 - [3. Controlling execution](#sec-execution)
 - [4. Views](#sec-views)
-- [5. EDU32 machine model](#sec-machine)
+- [5. Teneon T386-SX machine model](#sec-machine)
 - [6. Assembler reference](#sec-assembler)
 - [Individual assembler instructions](#sec-instructions)
 - [7. SysC reference](#sec-sysc)
@@ -255,11 +255,16 @@ count and selected details.
 
 <a id="sec-machine"></a>
 
-## 5. EDU32 machine model
+## 5. Teneon T386-SX machine model
 
-EDU32 is a simplified, 80386-oriented profile. It has no segmentation, no
-GDT, and no `esi`/`edi` registers. Instructions are 16 bytes long and
+Teneon T386-SX is a simplified, 80386-oriented profile. It has no segmentation,
+no GDT, and no `esi`/`edi` registers. Instructions are 16 bytes long and
 16-byte aligned.
+
+The processor family is **Teneon**. Model numbers follow historical
+counterparts; `-SX` denotes a reduced/simplified variant and `-DX` a
+full/realistic variant. Teneon T386-SX is a teaching machine, not an original
+Intel product.
 
 ### Registers
 

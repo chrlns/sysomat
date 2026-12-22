@@ -139,7 +139,7 @@ class InterruptGoldenTest extends GoldenTestBase {
      */
     private int[] captureJavaFrame() {
         PhysicalMemory mem = new PhysicalMemory(64 * 1024);
-        Edu32Cpu machine = new Edu32Cpu(mem);
+        T386SxCpu machine = new T386SxCpu(mem);
         List<Integer> eips = new ArrayList<>();
         List<Integer> css = new ArrayList<>();
         List<Integer> eflagsList = new ArrayList<>();
@@ -366,7 +366,7 @@ class InterruptGoldenTest extends GoldenTestBase {
 
     @Test
     void lidtLoadsIdtrFromMemory() {
-        // The memory operand holds the table base (EDU32 has no
+        // The memory operand holds the table base (Teneon T386-SX has no
         // 6-byte descriptor, docs/ISA.md section 5).
         memory.writeWord(DATA, IDT);
         cpu.getRegisters().setEip(CODE);

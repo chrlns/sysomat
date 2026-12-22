@@ -1,8 +1,8 @@
-# SysC Code Generation (EDU32)
+# SysC Code Generation (Teneon T386-SX)
 
 Status: binding for tasks T6.3/T6.4 and following (AGENTS.md sections 5
 and 6). The code generator (`lang.sysc.SyscCodeGenerator`) turns an
-analyzed SysC unit into EDU32 assembler source, which the assembler of
+analyzed SysC unit into Teneon T386-SX assembler source, which the assembler of
 T4.1 encodes and the loader of T4.2/T5.1 maps into a process.
 
 ## 1. Program entry
@@ -79,7 +79,7 @@ A string literal becomes a NUL-terminated byte sequence in `.data`
   evaluate the right operand, copy it to `ecx`, pop the left operand
   back and combine.
 - Comparisons produce 0/1 with a `cmp` plus a conditional-jump
-  pattern (the EDU32 has no `setcc`).
+  pattern (the Teneon T386-SX has no `setcc`).
 - `&&` and `||` short-circuit with labels.
 - Division and remainder are signed (`cdq` + `idiv`); division by zero
   raises #DE and ends the process like on the machine (section 4.2).

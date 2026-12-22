@@ -13,7 +13,7 @@ package pub.source.sysomat.machine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import pub.source.sysomat.machine.cpu.Edu32Cpu;
+import pub.source.sysomat.machine.cpu.T386SxCpu;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ class EventLogTest {
     @Test
     @DisplayName("CPU events carry their kind and draining empties the log")
     void typedEventsCanBeDrained() {
-        Edu32Cpu cpu = new Edu32Cpu(new PhysicalMemory(64 * 1024));
+        T386SxCpu cpu = new T386SxCpu(new PhysicalMemory(64 * 1024));
         EventLog log = new EventLog();
         log.attach(cpu);
 
@@ -43,7 +43,7 @@ class EventLogTest {
     @Test
     @DisplayName("external interventions have their own filter category")
     void externalEventsAreTyped() {
-        Edu32Cpu cpu = new Edu32Cpu(new PhysicalMemory(64 * 1024));
+        T386SxCpu cpu = new T386SxCpu(new PhysicalMemory(64 * 1024));
         EventLog log = new EventLog();
         log.attach(cpu);
 

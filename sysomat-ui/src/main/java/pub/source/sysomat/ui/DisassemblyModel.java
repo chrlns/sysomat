@@ -20,7 +20,7 @@ import pub.source.sysomat.machine.cpu.Decoder;
 
 /**
  * Disassembly view of the code around a start address (task T7.2).
- * Because every EDU32 instruction is exactly {@link Decoder#LENGTH}
+ * Because every Teneon T386-SX instruction is exactly {@link Decoder#LENGTH}
  * bytes and 16-byte aligned, the view steps the address by that length
  * and decodes each slot. Markers show the current {@code eip} ({@code >}),
  * a breakpoint ({@code B}), or both ({@code *}).

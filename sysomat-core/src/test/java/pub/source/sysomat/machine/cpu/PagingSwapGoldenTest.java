@@ -79,7 +79,7 @@ class PagingSwapGoldenTest extends GoldenTestBase {
         Registers registers = new Registers();
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
         MmuBus mmuBus = new MmuBus(deviceBus, registers);
-        cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
+        cpu = new T386SxCpu(mmuBus, deviceSpace, registers);
         cpu.addCpuListener(event -> events.add(event.describe()));
 
         swap = new SwapDevice(4, memory);

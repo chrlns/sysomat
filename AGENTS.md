@@ -60,9 +60,19 @@ Rules:
 
 `last_access` and `loaded_at` are knowledge of the simulator that real hardware does not provide (needed for exact LRU). The documentation must state this.
 
-## 4. Machine model (EDU32 profile, binding)
+## 4. Machine model (Teneon T386-SX profile, binding)
 
-EDU32 is a simplified profile oriented towards the 80386. A correctly simulated 80386 is a later expansion stage and is **not** implemented now. Preparation for it: the CPU lies behind the `machine.cpu.Cpu` interface; where possible, the names, bit positions, and vector numbers of the 80386 apply; every deviation is documented in `docs/ISA.md`.
+The processor family is **Teneon**. Model numbers follow their historical
+real-world counterparts (for example T86, T286 and T386). The `-SX` suffix
+denotes a reduced/simplified variant; `-DX` denotes a full/realistic variant.
+The current implementation is **Teneon T386-SX**, a simplified educational
+80386-class teaching machine, not an original Intel product.
+
+Teneon T386-SX is a simplified profile oriented towards the 80386. A correctly
+simulated 80386 is a later expansion stage and is **not** implemented now.
+Preparation for it: the CPU lies behind the `machine.cpu.Cpu` interface; where
+possible, the names, bit positions, and vector numbers of the 80386 apply;
+every deviation is documented in `docs/ISA.md`.
 
 ### 4.1 Registers
 
@@ -72,7 +82,7 @@ EDU32 is a simplified profile oriented towards the 80386. A correctly simulated 
 - `ksp`: kernel stack pointer for the transition from ring 3 to ring 0 (deviation: replaces the TSS)
 - CPL: 0 or 3
 
-There is no segmentation and no GDT. `esi` and `edi` are not part of EDU32.
+There is no segmentation and no GDT. `esi` and `edi` are not part of Teneon T386-SX.
 
 ### 4.2 Instructions
 

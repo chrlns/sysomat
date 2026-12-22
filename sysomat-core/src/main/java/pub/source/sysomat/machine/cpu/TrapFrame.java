@@ -185,7 +185,7 @@ public class TrapFrame {
     }
 
     /**
-     * Reads the user stack segment saved for a ring switch. EDU32 has
+     * Reads the user stack segment saved for a ring switch. Teneon T386-SX has
      * no {@code ss} register, so the value is always the user
      * pseudo-selector.
      *

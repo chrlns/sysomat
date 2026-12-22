@@ -24,8 +24,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The EDU32 CPU: an 80386-inspired profile with fixed-length instructions
- * and no segmenting (AGENTS.md section 4). This version implements the
+ * The Teneon T386-SX CPU: an 80386-inspired profile with fixed-length
+ * instructions and no segmenting (AGENTS.md section 4). This version implements the
  * instruction set of tasks T1.3 and T1.4, the exception, interrupt and
  * IDT machinery of task T2.1 (trap frames, ring switches, Java and guest
  * handlers), the timer with port I/O of task T2.2 and the #PF fault of
@@ -40,7 +40,7 @@ import java.util.TreeSet;
  * at the faulting instruction; the machine then delivers the exception
  * through the IDT (guest handler, Java handler or double fault).</p>
  */
-public class Edu32Cpu implements Cpu {
+public class T386SxCpu implements Cpu {
 
     /** The double-fault vector, delivered when exception delivery fails. */
     private static final int DF_VECTOR = 8;
@@ -67,7 +67,7 @@ public class Edu32Cpu implements Cpu {
      * @param bus the memory bus this CPU fetches and accesses data
      *            through; never {@code null}
      */
-    public Edu32Cpu(MemoryBus bus) {
+    public T386SxCpu(MemoryBus bus) {
         this(bus, new DeviceSpace());
     }
 
@@ -82,7 +82,7 @@ public class Edu32Cpu implements Cpu {
      *                    once per executed instruction; never
      *                    {@code null}
      */
-    public Edu32Cpu(MemoryBus bus, DeviceSpace deviceSpace) {
+    public T386SxCpu(MemoryBus bus, DeviceSpace deviceSpace) {
         this(bus, deviceSpace, new Registers());
     }
 
@@ -98,7 +98,7 @@ public class Edu32Cpu implements Cpu {
      * @param registers   the register file the CPU and the bus chain
      *                    share; never {@code null}
      */
-    public Edu32Cpu(MemoryBus bus, DeviceSpace deviceSpace, Registers registers) {
+    public T386SxCpu(MemoryBus bus, DeviceSpace deviceSpace, Registers registers) {
         if (bus == null) {
             throw new IllegalArgumentException("memory bus must not be null");
         }
@@ -1023,7 +1023,7 @@ public class Edu32Cpu implements Cpu {
      * Executes {@code iret}: restores {@code eflags} and {@code eip} from
      * the trap frame at {@code esp} and, when the frame's code selector
      * names ring 3, the saved user stack pointer. The saved stack segment
-     * is discarded (EDU32 has no {@code ss} register).
+     * is discarded (Teneon T386-SX has no {@code ss} register).
      */
     private int executeIret() {
         requireKernelMode("iret");
@@ -1060,7 +1060,7 @@ public class Edu32Cpu implements Cpu {
 
     /**
      * Executes {@code lidt}: loads the interrupt descriptor table
-     * register from the memory operand. EDU32 has no 6-byte descriptor
+     * register from the memory operand. Teneon T386-SX has no 6-byte descriptor
      * ({@code docs/ISA.md} section 5), so the operand is the table base
      * directly.
      */

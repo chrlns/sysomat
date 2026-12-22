@@ -11,7 +11,7 @@
 package pub.source.sysomat.machine.cpu;
 
 /**
- * A decoded EDU32 instruction: the raw fields of the 16-byte encoding
+ * A decoded Teneon T386-SX instruction: the raw fields of the 16-byte encoding
  * plus symbolic text for listing, disassembly and golden tests. Decoding
  * is lenient; invalid opcodes, register codes and modes are reported as
  * #UD by the interpreter, not by the decoder.

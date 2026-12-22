@@ -11,7 +11,7 @@
 package pub.source.sysomat.machine.cpu;
 
 /**
- * Test helper that assembles the 16-byte EDU32 instruction encoding.
+ * Test helper that assembles the 16-byte Teneon T386-SX instruction encoding.
  * See {@code docs/ISA.md} section 1.
  */
 final class InstrBuilder {

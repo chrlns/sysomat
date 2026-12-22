@@ -1,13 +1,18 @@
-# EDU32 Instruction Set Architecture (ISA)
+# Teneon T386-SX Instruction Set Architecture (ISA)
 
 Status: draft, binding for tasks T1.3/T1.4 and following (AGENTS.md).
 Deviations from the 80386 are marked as *deviation* and are binding for
 this project.
 
-This document describes the EDU32 profile: a simplified, 80386-oriented
+This document describes the Teneon T386-SX profile: a simplified, 80386-oriented
 instruction set with fixed-length instructions, no segmenting, no GDT and
 no `esi`/`edi`. Names, bit positions and vector numbers follow the 80386
 wherever possible; every deviation is listed here (AGENTS.md section 4).
+
+The processor family is **Teneon**. Model numbers follow historical
+counterparts; `-SX` denotes a reduced/simplified variant and `-DX` a
+full/realistic variant. Teneon T386-SX is a teaching machine, not an original
+Intel product.
 
 ## 1. Instruction format
 
@@ -101,7 +106,7 @@ serve as an address base or index; doing so raises #UD.
 ## 2. Flags (eflags)
 
 Only the flags of AGENTS.md section 4.1 exist: CF (bit 0), ZF (6),
-SF (7), IF (9), OF (11). AF and PF do not exist in EDU32 (*deviation*:
+SF (7), IF (9), OF (11). AF and PF do not exist in Teneon T386-SX (*deviation*:
 the 80386 has them).
 
 | Instruction | CF | OF | SF | ZF |
@@ -115,7 +120,7 @@ the 80386 has them).
 
 `div`/`idiv` and `cdq` do not affect flags.
 
-### 2.1 Shift overflow definition (EDU32)
+### 2.1 Shift overflow definition (Teneon T386-SX)
 
 For a shift count `n` (masked to 5 bits, `n = count & 31`):
 
@@ -188,7 +193,7 @@ task T1.3, "T1.4" by task T1.4, and so on.
 
 ### 3.3 Jumps and calls
 
-Jump operand rules per section 1.4. Condition codes use the EDU32 flags.
+Jump operand rules per section 1.4. Condition codes use the Teneon T386-SX flags.
 
 | Opcode | Mnemonic | Condition | Task |
 |---|---|---|---|
@@ -249,7 +254,7 @@ The IDT holds 256 entries of 8 bytes each: handler address (4 bytes) and
 flags (4 bytes). Flags bit 0 is the present bit, bits 1-2 are the DPL,
 the remaining bits are unused. (Deviation from the 80386: no selector
 and no gate types.) `lidt` (privileged) loads the table base from its
-memory operand: the operand cell holds the base directly, EDU32 has no
+memory operand: the operand cell holds the base directly, Teneon T386-SX has no
 6-byte pseudo-descriptor.
 
 ### 5.2 Trap frames
@@ -263,7 +268,7 @@ same level:   eip, cs, eflags, [errorCode]
 ```
 
 `cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23);
-EDU32 has no cs/ss registers, so the saved values are constants and
+Teneon T386-SX has no cs/ss registers, so the saved values are constants and
 `iret` discards `savedSs`. The error code sits above `eflags`
 (deviation from the 80386, where it sits below `eip`); `iret` ignores
 it. The frame base is the `esp` after the pushes.
