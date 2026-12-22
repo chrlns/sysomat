@@ -61,16 +61,16 @@ class InterruptGoldenTest extends GoldenTestBase {
         cpu.step();
         assertEvents(
                 "reg ESP 00002F00 -> 00003F00",
-                "reg ESP 00003F00 -> 00003EFC",
                 "write [00003EFC] size=4 00000000 -> 00000023",
-                "reg ESP 00003EFC -> 00003EF8",
+                "reg ESP 00003F00 -> 00003EFC",
                 "write [00003EF8] size=4 00000000 -> 00002F00",
-                "reg ESP 00003EF8 -> 00003EF4",
+                "reg ESP 00003EFC -> 00003EF8",
                 "write [00003EF4] size=4 00000000 -> 00000202",
-                "reg ESP 00003EF4 -> 00003EF0",
+                "reg ESP 00003EF8 -> 00003EF4",
                 "write [00003EF0] size=4 00000000 -> 0000001B",
-                "reg ESP 00003EF0 -> 00003EEC",
+                "reg ESP 00003EF4 -> 00003EF0",
                 "write [00003EEC] size=4 00000000 -> 00001010",
+                "reg ESP 00003EF0 -> 00003EEC",
                 "reg EFLAGS 00000202 -> 00000002",
                 "reg EIP 00001000 -> 00005000");
         assertEquals(0, cpu.getRegisters().getCpl());
@@ -211,6 +211,32 @@ class InterruptGoldenTest extends GoldenTestBase {
         assertEquals(CpuState.CRASHED, cpu.getState(),
                 "#GP without handler cascades to #DF and crashes");
         assertEquals(CODE, cpu.getRegisters().getEip());
+    }
+
+    @Test
+    void failedIntDeliveryCascadesToDoubleFaultNotGp() {
+        // issue #6: the gate for 0x20 exists (the Java registration),
+        // but the delivery itself fails when the handler faults. The
+        // failed delivery must cascade to #DF (ISA.md section 5.3),
+        // never to #GP: the int itself was allowed.
+        List<Integer> calls = new ArrayList<>();
+        cpu.registerInterruptHandler(0x20, 0, (vector, frame, registers) -> {
+            throw new CpuFaultException(0, "simulated handler failure");
+        });
+        cpu.registerInterruptHandler(13, 0, (vector, frame, registers) ->
+                calls.add(13));
+        cpu.registerInterruptHandler(8, 0, (vector, frame, registers) ->
+                calls.add(8));
+        cpu.getRegisters().setEsp(USTACK);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, intInstruction(0x20));
+
+        cpu.step();
+
+        assertEquals(List.of(8), calls,
+                "the failed int delivery cascades to #DF, never to #GP");
+        assertEquals(CpuState.CRASHED, cpu.getState(),
+                "returning from the #DF handler crashes the machine");
     }
 
     // --- pending interrupts ---

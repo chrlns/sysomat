@@ -660,8 +660,6 @@ public class T386SxCpu implements Cpu {
                 throw new InvalidOpcodeFault("internal: unexpected alu opcode");
         }
 
-        setFlags(result, cf, of);
-
         if (opcode != OpCodes.CMP && opcode != OpCodes.TEST) {
             if (ins.isDirFlag()) {
                 writeReg32(ins.getReg(), result);
@@ -669,6 +667,10 @@ public class T386SxCpu implements Cpu {
                 writeRm(ins, 4, result);
             }
         }
+        // Flags commit only after the write-back succeeded: a faulting
+        // memory destination delivers the entry flags, not
+        // post-instruction ones (precise exceptions, issue #6).
+        setFlags(result, cf, of);
         return nextEip();
     }
 
@@ -690,8 +692,10 @@ public class T386SxCpu implements Cpu {
         if (result == 0) {
             eflags |= Registers.FLAG_ZF;
         }
-        writeRegister(RegisterId.EFLAGS, eflags);
+        // The operand write precedes the flag commit so that a faulting
+        // write-back leaves the entry flags untouched (issue #6).
         writeSingleOperand(ins, 4, result);
+        writeRegister(RegisterId.EFLAGS, eflags);
         return nextEip();
     }
 
@@ -701,8 +705,8 @@ public class T386SxCpu implements Cpu {
         }
         int x = readSingleOperand(ins, 4);
         int result = -x;
-        setFlags(result, x != 0, x == Integer.MIN_VALUE);
         writeSingleOperand(ins, 4, result);
+        setFlags(result, x != 0, x == Integer.MIN_VALUE);
         return nextEip();
     }
 
@@ -840,8 +844,10 @@ public class T386SxCpu implements Cpu {
                 eflags |= Registers.FLAG_ZF;
             }
         }
-        writeRegister(RegisterId.EFLAGS, eflags);
+        // The operand write precedes the flag commit so that a faulting
+        // write-back leaves the entry flags untouched (issue #6).
         writeSingleOperand(ins, 4, result);
+        writeRegister(RegisterId.EFLAGS, eflags);
         return nextEip();
     }
 
@@ -892,8 +898,12 @@ public class T386SxCpu implements Cpu {
 
     private void pushValue(int value) {
         int newEsp = registers.getEsp() - 4;
-        writeRegister(RegisterId.ESP, newEsp);
+        // Write first, commit esp only after the write succeeded: a
+        // faulting stack write must leave no partial state, so the
+        // instruction can be restarted after iret (precise exceptions,
+        // AGENTS.md section 4.3, issue #6).
         writeMem(newEsp, 4, value);
+        writeRegister(RegisterId.ESP, newEsp);
     }
 
     private int executePush(DecodedInstruction ins) {
@@ -1009,9 +1019,13 @@ public class T386SxCpu implements Cpu {
                             + " DPL 3, gate has DPL " + dpl);
         }
         if (!deliver(n, -1, registers.getEip() + Decoder.LENGTH)) {
-            // Defensive: gateDpl() just saw a gate, so this cannot happen.
-            throw new GeneralProtectionFault(n * 8 + 2,
-                    "int 0x" + Integer.toHexString(n) + " has no handler");
+            // The gate existed, but the delivery itself failed (for
+            // example the frame could not be built on an unmapped
+            // stack). A failed delivery cascades to #DF like any other
+            // (ISA.md section 5.3); #GP would be wrong here because the
+            // int itself was allowed (issue #6).
+            throw new DoubleFaultException("int 0x"
+                    + Integer.toHexString(n) + " delivery failed");
         }
         // A guest handler entered with eip at the handler; a Java handler
         // already restored eip to the return address. Either way the eip
