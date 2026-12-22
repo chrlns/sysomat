@@ -74,6 +74,12 @@ Preparation for it: the CPU lies behind the `machine.cpu.Cpu` interface; where
 possible, the names, bit positions, and vector numbers of the 80386 apply;
 every deviation is documented in `docs/ISA.md`.
 
+The original Intel 80386 source manuals are kept under `references/`, both as
+PDF and as automatically extracted plain text (`*.txt`; page markers refer to
+PDF page numbers): `80386_Programmers_Reference_Manual_1986` and
+`80386_Hardware_Reference_Manual_1986`. Consult them when deciding ISA
+details; this file and `docs/ISA.md` remain the binding T386-SX profile.
+
 ### 4.1 Registers
 
 - `eax`, `ebx`, `ecx`, `edx` (with low-byte aliases `al`, `bl`, `cl`, `dl`), `ebp`, `esp`, `eip`
