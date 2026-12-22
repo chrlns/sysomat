@@ -97,18 +97,20 @@ class ContextSwitchGoldenTest {
         // applied B's context — including the forced IF — and redirected
         // the frame, so every restore writes the value that is already
         // live.
+        // Write-before-commit order: each frame word is written before
+        // esp commits to it (precise exceptions, issue #6).
         assertEquals(List.of(
                 "reg ESP BFFFF000 -> C0012000",
-                "reg ESP C0012000 -> C0011FFC",
                 "write [C0011FFC] size=4 00000000 -> 00000023",
-                "reg ESP C0011FFC -> C0011FF8",
+                "reg ESP C0012000 -> C0011FFC",
                 "write [C0011FF8] size=4 00000000 -> BFFFF000",
-                "reg ESP C0011FF8 -> C0011FF4",
+                "reg ESP C0011FFC -> C0011FF8",
                 "write [C0011FF4] size=4 00000000 -> 00000202",
-                "reg ESP C0011FF4 -> C0011FF0",
+                "reg ESP C0011FF8 -> C0011FF4",
                 "write [C0011FF0] size=4 00000000 -> 0000001B",
-                "reg ESP C0011FF0 -> C0011FEC",
+                "reg ESP C0011FF4 -> C0011FF0",
                 "write [C0011FEC] size=4 00000000 -> 00400020",
+                "reg ESP C0011FF0 -> C0011FEC",
                 "reg EFLAGS 00000202 -> 00000002"),
                 events, "the event sequence of the switch step");
 
