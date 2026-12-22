@@ -148,15 +148,32 @@ public class Edu32Cpu implements Cpu {
             int nextEip = execute(instruction);
             writeRegister(RegisterId.EIP, nextEip);
         } catch (CpuFaultException fault) {
-            if (fault instanceof PageFaultException) {
-                writeRegister(RegisterId.CR2,
-                        ((PageFaultException) fault).getFaultAddress());
-            }
-            deliverWithCascade(fault.getVector(), fault.getErrorCode(),
-                    registers.getEip());
+            deliverFault(fault);
+        } catch (MemoryRangeException fault) {
+            // A bus range violation is an illegal guest access, not an
+            // MMU translation failure. Keep #PF for PageFaultException
+            // and contain every guest-reachable range error as #GP(0).
+            deliverFault(new GeneralProtectionFault(0,
+                    "illegal memory access: " + fault.getMessage()));
         }
         tickDevices();
         logicalTime++;
+    }
+
+    /**
+     * Delivers a CPU fault, recording the fault address first for #PF.
+     * Keeping this in one place ensures that translated bus errors and
+     * native CPU faults follow the same precise delivery path.
+     *
+     * @param fault the fault to deliver
+     */
+    private void deliverFault(CpuFaultException fault) {
+        if (fault instanceof PageFaultException) {
+            writeRegister(RegisterId.CR2,
+                    ((PageFaultException) fault).getFaultAddress());
+        }
+        deliverWithCascade(fault.getVector(), fault.getErrorCode(),
+                registers.getEip());
     }
 
     /**

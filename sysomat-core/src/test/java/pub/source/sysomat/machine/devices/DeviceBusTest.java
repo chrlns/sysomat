@@ -60,8 +60,8 @@ class DeviceBusTest {
 
     @Test
     void unalignedWordsInsideMmioRangesHitTheRangeCheck() {
-        // 0xF0000002 is not aligned, so it is not a device access; the
-        // backing memory then reports the range violation.
+        // The device bus rejects the unaligned access itself; it must
+        // not fall through to the backing memory.
         assertThrows(MemoryRangeException.class, () -> bus.readWord(0xF0000002));
         assertThrows(MemoryRangeException.class, () -> bus.writeWord(0xF000000A, 1));
     }

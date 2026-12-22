@@ -54,6 +54,9 @@ class DeviceSpaceTest {
         assertTrue(space.isMmioAddress(0xF0000008));
         assertFalse(space.isMmioAddress(0xF000000C), "beyond the three registers");
         assertFalse(space.isMmioAddress(0xF0000002), "unaligned is not MMIO");
+        assertTrue(space.isMmioRangeAddress(0xF0000002),
+                "range detection includes unaligned addresses");
+        assertFalse(space.isMmioRangeAddress(0xF000000C));
         assertFalse(space.isMmioAddress(0x2000));
     }
 

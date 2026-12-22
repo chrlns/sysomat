@@ -127,15 +127,34 @@ public class DeviceSpace {
     }
 
     /**
-     * Tests whether an address lies inside the MMIO range of a
-     * registered device.
+     * Tests whether an aligned address can be routed to a device
+     * register. Use {@link #isMmioRangeAddress(int)} for an
+     * alignment-independent range test.
      *
      * @param address an address
-     * @return true when the address lies inside the MMIO range of a
-     *         device (alignment is not considered)
+     * @return true when the address is aligned and lies inside the MMIO
+     *         range of a device
      */
     public boolean isMmioAddress(int address) {
         return indexOfMmio(address) >= 0;
+    }
+
+    /**
+     * Tests whether an address lies inside any device MMIO range,
+     * regardless of alignment. This is the range test for rejecting
+     * illegal byte and unaligned word accesses before they reach RAM.
+     *
+     * @param address an address
+     * @return true when the address lies inside a device MMIO range
+     */
+    public boolean isMmioRangeAddress(int address) {
+        for (Device device : devices) {
+            long offset = (long) address - device.getMmioBase();
+            if (offset >= 0 && offset < (long) device.getRegisterCount() * 4) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int indexOfPort(int port) {

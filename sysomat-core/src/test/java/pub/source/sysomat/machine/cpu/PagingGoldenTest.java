@@ -383,6 +383,53 @@ class PagingGoldenTest extends GoldenTestBase {
         assertEquals(CpuState.RUNNING, cpu.getState());
     }
 
+    // --- illegal bus accesses ---
+
+    @Test
+    void ring3ByteMmioStoreRaisesGeneralProtection() {
+        List<Integer> vectors = new ArrayList<>();
+        List<Integer> errorCodes = new ArrayList<>();
+        List<Integer> faultingEips = new ArrayList<>();
+        prepareRing3GeneralProtectionHandler(vectors, errorCodes, faultingEips);
+        load(0x1000, InstrBuilder.of(OpCodes.MOV_RM_R).reg(8).mode(1)
+                .disp(CONSOLE_MMIO).build());
+
+        cpu.step();
+
+        assertEquals(List.of(13), vectors);
+        assertEquals(List.of(0), errorCodes);
+        assertEquals(List.of(CODE_V), faultingEips,
+                "the byte store faults at its original eip");
+        assertEquals(CODE_V + 0x10, cpu.getRegisters().getEip(),
+                "the test handler skips the faulting instruction");
+        assertEquals(CpuState.RUNNING, cpu.getState());
+        assertEquals("", console.getOutputText(),
+                "the illegal byte store does not reach the console");
+    }
+
+    @Test
+    void unalignedMmioWordAccessesRaiseGeneralProtection() {
+        List<Integer> vectors = new ArrayList<>();
+        List<Integer> errorCodes = new ArrayList<>();
+        List<Integer> faultingEips = new ArrayList<>();
+        prepareRing3GeneralProtectionHandler(vectors, errorCodes, faultingEips);
+        load(0x1000, InstrBuilder.of(OpCodes.MOV_R_RM).reg(EAX).mode(1)
+                .disp(CONSOLE_MMIO + 2).build());
+        load(0x1010, InstrBuilder.of(OpCodes.MOV_RM_R).reg(EAX).mode(1)
+                .disp(CONSOLE_MMIO + 2).build());
+
+        cpu.step();
+        cpu.step();
+
+        assertEquals(List.of(13, 13), vectors,
+                "both the read and the write are #GP");
+        assertEquals(List.of(0, 0), errorCodes);
+        assertEquals(List.of(CODE_V, CODE_V + 0x10), faultingEips,
+                "each unaligned access is precise");
+        assertEquals(CODE_V + 0x20, cpu.getRegisters().getEip());
+        assertEquals(CpuState.RUNNING, cpu.getState());
+    }
+
     // --- control register instructions ---
 
     @Test
@@ -536,6 +583,32 @@ class PagingGoldenTest extends GoldenTestBase {
     }
 
     // --- helpers ---
+
+    /**
+     * Maps a minimal ring-3 machine and records #GP deliveries. The
+     * handler skips each faulting instruction so a test can execute a
+     * following instruction after the first fault.
+     */
+    private void prepareRing3GeneralProtectionHandler(
+            List<Integer> vectors, List<Integer> errorCodes,
+            List<Integer> faultingEips) {
+        mapPage(CODE_V, 0x1000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPageIn(CONSOLE_MMIO, CONSOLE_MMIO, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW
+                | Mmu.ENTRY_US, PT2);
+        mapPage(IDT_V, 0x6000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(KSTACK_V, 0x7000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
+        enablePaging(PD);
+        cpu.getRegisters().setIdtr(IDT_V);
+        cpu.getRegisters().setKsp(KSTACK_TOP);
+        cpu.getRegisters().setCpl(3);
+        cpu.getRegisters().setEip(CODE_V);
+        cpu.registerInterruptHandler(13, 0, (vector, frame, registers) -> {
+            vectors.add(vector);
+            errorCodes.add(frame.getErrorCode());
+            faultingEips.add(frame.getEip());
+            frame.setEip(frame.getEip() + 0x10);
+        });
+    }
 
     private void mapPage(int virtualBase, int physicalBase, int leafFlags) {
         mapPageIn(virtualBase, physicalBase, leafFlags, PT);

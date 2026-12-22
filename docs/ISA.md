@@ -134,7 +134,7 @@ For a shift count `n` (masked to 5 bits, `n = count & 31`):
 | 0 | #DE | divide by zero or quotient overflow in `div`/`idiv` |
 | 6 | #UD | invalid opcode, invalid register code, invalid addressing mode, invalid operand combination |
 | 8 | #DF | double fault during exception delivery (task T2.1) |
-| 13 | #GP | privileged instruction in ring 3, invalid gate access (tasks T1.4, T2.1) |
+| 13 | #GP | privileged instruction in ring 3, invalid gate access, or illegal memory access (tasks T1.4, T2.1) |
 | 14 | #PF | invalid or protected page access (task T3.1) |
 
 Exceptions are precise: the faulting instruction leaves no partial
@@ -322,8 +322,11 @@ effect (AGENTS.md section 4.5). Register `i` of a device with port base
 The `DeviceBus` serves device registers from the MMIO ranges and
 everything else from RAM. Device accesses are 32-bit and aligned: byte
 accesses and unaligned word accesses inside a device range raise a
-range exception. Because MMIO works through ordinary loads and stores,
-ring-3 code can reach the console without `in`/`out`.
+range exception at the bus level. The CPU translates every
+guest-reachable range error into #GP (vector 13, error code 0), so no
+Java runtime exception escapes `step()`. Because MMIO works through
+ordinary loads and stores, ring-3 code can reach the console without
+`in`/`out`.
 
 ### 6.2 in / out
 
@@ -471,6 +474,11 @@ writes the faulting virtual address to `cr2` before delivery. Faults are
 precise, including a fault on the instruction fetch itself: `eip` still
 points at the faulting instruction and the handler may skip it by
 editing the frame.
+
+A range error from the physical bus is different: out-of-RAM accesses
+and invalid MMIO width or alignment are illegal accesses and raise #GP
+with error code 0. #PF is reserved for virtual-page translation and
+page-permission failures.
 
 A write access faults with the write bit even when the machine's
 old-value read for the write event touches the page first: the read is

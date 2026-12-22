@@ -345,7 +345,7 @@ result in `eax`:
 | 0 | #DE | Division by zero or quotient overflow. |
 | 6 | #UD | Invalid instruction or operand combination. |
 | 8 | #DF | Double fault while delivering an exception. |
-| 13 | #GP | Privileged access or invalid gate access. |
+| 13 | #GP | Privileged access, invalid gate access, or illegal memory access (including invalid MMIO width/alignment and out-of-RAM accesses). |
 | 14 | #PF | Page not present or protected. |
 
 Exceptions are precise: the faulting instruction leaves no partial changes,

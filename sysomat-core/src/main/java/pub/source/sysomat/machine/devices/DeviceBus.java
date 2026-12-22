@@ -56,7 +56,7 @@ public class DeviceBus implements MemoryBus {
      */
     @Override
     public int readByte(int address) {
-        if (deviceSpace.isMmioAddress(address)) {
+        if (deviceSpace.isMmioRangeAddress(address)) {
             throw new MemoryRangeException(address, 1);
         }
         return backing.readByte(address);
@@ -70,7 +70,10 @@ public class DeviceBus implements MemoryBus {
      */
     @Override
     public int readWord(int address) {
-        if (deviceSpace.isMmioAddress(address)) {
+        if (deviceSpace.isMmioRangeAddress(address)) {
+            if ((address & 0x3) != 0) {
+                throw new MemoryRangeException(address, 4);
+            }
             return deviceSpace.readMmio(address);
         }
         return backing.readWord(address);
@@ -84,7 +87,7 @@ public class DeviceBus implements MemoryBus {
      */
     @Override
     public void writeByte(int address, int value) {
-        if (deviceSpace.isMmioAddress(address)) {
+        if (deviceSpace.isMmioRangeAddress(address)) {
             throw new MemoryRangeException(address, 1);
         }
         backing.writeByte(address, value);
@@ -98,7 +101,10 @@ public class DeviceBus implements MemoryBus {
      */
     @Override
     public void writeWord(int address, int value) {
-        if (deviceSpace.isMmioAddress(address)) {
+        if (deviceSpace.isMmioRangeAddress(address)) {
+            if ((address & 0x3) != 0) {
+                throw new MemoryRangeException(address, 4);
+            }
             deviceSpace.writeMmio(address, value);
             return;
         }

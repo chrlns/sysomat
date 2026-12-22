@@ -11,10 +11,9 @@
 package pub.source.sysomat.machine.cpu;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import pub.source.sysomat.machine.MemoryRangeException;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -27,9 +26,9 @@ import org.junit.jupiter.api.Test;
  * still leaves no partial changes: {@code eip} points at it and the
  * registers keep their values (see {@code docs/ISA.md} section 4).
  *
- * <p>Bus range errors are different: they are programming errors of the
- * memory layout, not CPU vectors, and still propagate as
- * {@link MemoryRangeException}s.</p>
+ * <p>Bus range errors are illegal guest accesses as well: the CPU
+ * contains them as #GP with error code 0 instead of allowing a Java
+ * runtime exception to escape {@code step()}.</p>
  */
 class FaultGoldenTest extends GoldenTestBase {
 
@@ -145,18 +144,35 @@ class FaultGoldenTest extends GoldenTestBase {
     // --- bus range errors ---
 
     @Test
-    void memoryRangeErrorLeavesMachineUntouched() {
-        // address 0x7FFFFFFF is outside the 64 KiB memory
+    void memoryRangeErrorRaisesGeneralProtection() {
+        // Address 0x7FFFFFFF is outside the 64 KiB memory. A Java
+        // handler makes the delivered vector and error code observable.
         cpu.getRegisters().setEax(1);
-        MemoryRangeException fault = assertThrows(MemoryRangeException.class,
-                () -> execute(InstrBuilder.of(OpCodes.ADD).mode(1).disp(0x7FFFFFFF)
-                        .reg(EAX).dirFlag().build()));
-        assertTrue(fault.getMessage().contains("7fffffff")
-                        || fault.getMessage().contains("2147483647"),
-                "message names the offending address: " + fault.getMessage());
-        assertEquals(CODE, cpu.getRegisters().getEip(), "eip untouched after range error");
-        assertEquals(List.of(), events, "no events after range error");
-        assertEquals(1, cpu.getRegisters().getEax(), "eax untouched after range error");
+        cpu.getRegisters().setCpl(3);
+        cpu.getRegisters().setEsp(0x7000);
+        cpu.getRegisters().setKsp(0x8000);
+        cpu.getRegisters().setIdtr(0x6000);
+        List<Integer> vectors = new ArrayList<>();
+        List<Integer> errorCodes = new ArrayList<>();
+        List<Integer> faultingEips = new ArrayList<>();
+        cpu.registerInterruptHandler(13, 0, (vector, frame, registers) -> {
+            vectors.add(vector);
+            errorCodes.add(frame.getErrorCode());
+            faultingEips.add(frame.getEip());
+        });
+
+        execute(InstrBuilder.of(OpCodes.ADD).mode(1).disp(0x7FFFFFFF)
+                .reg(EAX).dirFlag().build());
+
+        assertEquals(List.of(13), vectors);
+        assertEquals(List.of(0), errorCodes);
+        assertEquals(List.of(CODE), faultingEips,
+                "the faulting instruction is reported precisely");
+        assertEquals(CODE, cpu.getRegisters().getEip(),
+                "eip remains at the faulting instruction");
+        assertEquals(CpuState.RUNNING, cpu.getState());
+        assertEquals(1, cpu.getRegisters().getEax(),
+                "eax is untouched after the range error");
     }
 
     // --- helpers ---

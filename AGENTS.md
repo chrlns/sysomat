@@ -101,7 +101,7 @@ There is no segmentation and no GDT. `esi` and `edi` are not part of EDU32.
 - IDT with 256 entries of 8 bytes each: handler address (4), flags (4: bit 0 present, bits 1–2 DPL). Deviation from the 80386 gate format.
 - Vectors: 0–31 exceptions (0 #DE, 6 #UD, 8 #DF, 13 #GP, 14 #PF), 32–47 devices (32 timer), 0x80 syscall (DPL 3).
 - Trap frame like the 80386. On a ring transition: `ss`, `esp`, `eflags`, `cs`, `eip`; without a ring transition: `eflags`, `cs`, `eip`. `cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23).
-- Error code only for 8, 13, and 14. #PF: bit 0 protection violation (otherwise not present), bit 1 write access, bit 2 from ring 3. #GP: 0; for IDT-related errors `vector*8+2`.
+- Error code only for 8, 13, and 14. #PF: bit 0 protection violation (otherwise not present), bit 1 write access, bit 2 from ring 3. #GP: 0; for IDT-related errors `vector*8+2`. Illegal memory accesses (including out-of-RAM bus accesses and byte or unaligned MMIO accesses) raise #GP with error code 0; #PF is reserved for page translation and protection failures.
 - Every entry clears IF; `iret` restores `eflags`.
 - Exceptions are precise: the triggering instruction leaves no partial changes, `eip` points to it, and after `iret` it is repeated. For `int`, `eip` points to the following instruction.
 - If delivery of an exception fails, #DF follows; if that also fails, the machine is "crashed".

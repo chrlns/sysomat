@@ -178,6 +178,28 @@ class ExamplesTest {
         assertEquals("", loader.getConsole().getOutputText());
     }
 
+    @Test
+    void ringThreeByteMmioAccessEndsWithGeneralProtection() throws Exception {
+        Loader loader = new Loader(RAM);
+        Program program = new Assembler().assemble(
+                "section .text\n"
+                + "start:\n"
+                + "    mov eax, 65\n"
+                + "    mov [0xF0001000], al\n"
+                + "    mov eax, 1\n"
+                + "    xor ebx, ebx\n"
+                + "    int 0x80\n");
+        Process process = loader.load(program);
+        runToQuiescence(loader, 1000);
+
+        assertEquals(ProcessState.TERMINATED, process.getState());
+        assertEquals(13, process.getFaultVector());
+        assertEquals(0, process.getExitCode(), "the #GP error code is zero");
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState());
+        assertEquals("", loader.getConsole().getOutputText(),
+                "the illegal byte access never reaches the console");
+    }
+
     private static Program assemble(String fileName) throws Exception {
         return new Assembler().assemble(ExampleSources.read(fileName));
     }

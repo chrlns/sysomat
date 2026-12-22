@@ -357,7 +357,7 @@ Ergebnis in `eax`:
 | 0 | #DE | Division durch null oder Quotientenüberlauf. |
 | 6 | #UD | Ungültige Instruktion oder Operandenkombination. |
 | 8 | #DF | Doppelter Fehler bei der Exception-Zustellung. |
-| 13 | #GP | Privilegierter Zugriff oder ungültiger Gate-Zugriff. |
+| 13 | #GP | Privilegierter Zugriff, ungültiger Gate-Zugriff oder unzulässiger Speicherzugriff (einschließlich ungültiger MMIO-Breite/-Ausrichtung und Zugriffe außerhalb des RAM). |
 | 14 | #PF | Nicht präsent oder geschützte Seite. |
 
 Exceptions sind präzise: Die auslösende Instruktion behält keine
