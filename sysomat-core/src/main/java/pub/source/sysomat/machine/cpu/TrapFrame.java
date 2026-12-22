@@ -15,20 +15,23 @@ import pub.source.sysomat.machine.MemoryBus;
 /**
  * A view onto the trap frame the machine builds on the stack when it
  * delivers an exception or interrupt (AGENTS.md section 4.3,
- * {@code docs/ISA.md} section 5). The layout, from low to high
- * addresses, is:
+ * {@code docs/ISA.md} section 5). The layout follows the 80386 (its
+ * Programmer's Reference Manual, figure 9-5); from low to high
+ * addresses:
  *
  * <pre>
- * ring switch:  eip, cs, eflags, savedEsp, savedSs, [errorCode]
- * same level:   eip, cs, eflags, [errorCode]
+ * ring switch:  [errorCode], eip, cs, eflags, savedEsp, savedSs
+ * same level:   [errorCode], eip, cs, eflags
  * </pre>
  *
  * The frame base is the stack pointer after the pushes, so it points at
- * {@code eip}. Handlers may edit the frame; after a Java handler
- * returns the machine restores the interrupted context from it, exactly
- * like an {@code iret} would. The error code sits above {@code eflags}
- * (a deviation from the 80386, where it sits below {@code eip});
- * {@code iret} ignores it.
+ * the error code when the vector carries one (vectors 8, 13, 14) and at
+ * {@code eip} otherwise. Like on the 80386, {@code iret} does not know
+ * about the error code: a guest handler for such a vector discards it
+ * with {@code add esp, 4} before {@code iret}, and the Java delivery
+ * restores {@code esp} behind the whole frame. Handlers may edit the
+ * frame; after a Java handler returns the machine restores the
+ * interrupted context from it, exactly like an {@code iret} would.
  */
 public class TrapFrame {
 
@@ -113,7 +116,7 @@ public class TrapFrame {
      * @return the saved {@code eip}
      */
     public int getEip() {
-        return bus.readWord(base);
+        return bus.readWord(eipOffset());
     }
 
     /**
@@ -122,7 +125,7 @@ public class TrapFrame {
      * @param eip the new {@code eip} the machine resumes with
      */
     public void setEip(int eip) {
-        bus.writeWord(base, eip);
+        bus.writeWord(eipOffset(), eip);
     }
 
     /**
@@ -131,7 +134,7 @@ public class TrapFrame {
      * @return the saved pseudo code selector
      */
     public int getCs() {
-        return bus.readWord(base + 4);
+        return bus.readWord(eipOffset() + 4);
     }
 
     /**
@@ -141,7 +144,7 @@ public class TrapFrame {
      *            one after the implicit or explicit {@code iret}
      */
     public void setCs(int cs) {
-        bus.writeWord(base + 4, cs);
+        bus.writeWord(eipOffset() + 4, cs);
     }
 
     /**
@@ -150,7 +153,7 @@ public class TrapFrame {
      * @return the saved {@code eflags}
      */
     public int getEflags() {
-        return bus.readWord(base + 8);
+        return bus.readWord(eipOffset() + 8);
     }
 
     /**
@@ -159,7 +162,7 @@ public class TrapFrame {
      * @param eflags the new flags value restored by the {@code iret}
      */
     public void setEflags(int eflags) {
-        bus.writeWord(base + 8, eflags);
+        bus.writeWord(eipOffset() + 8, eflags);
     }
 
     /**
@@ -170,7 +173,7 @@ public class TrapFrame {
      */
     public int getSavedEsp() {
         requireRingSwitch();
-        return bus.readWord(base + 12);
+        return bus.readWord(eipOffset() + 12);
     }
 
     /**
@@ -181,7 +184,7 @@ public class TrapFrame {
      */
     public void setSavedEsp(int esp) {
         requireRingSwitch();
-        bus.writeWord(base + 12, esp);
+        bus.writeWord(eipOffset() + 12, esp);
     }
 
     /**
@@ -194,7 +197,7 @@ public class TrapFrame {
      */
     public int getSavedSs() {
         requireRingSwitch();
-        return bus.readWord(base + 16);
+        return bus.readWord(eipOffset() + 16);
     }
 
     /**
@@ -205,11 +208,37 @@ public class TrapFrame {
      */
     public void setSavedSs(int ss) {
         requireRingSwitch();
-        bus.writeWord(base + 16, ss);
+        bus.writeWord(eipOffset() + 16, ss);
+    }
+
+    /**
+     * Returns the {@code esp} a same-ring delivery resumes with: the
+     * frame base plus the whole frame, including the error code when
+     * the vector carries one. This is the Java-delivery equivalent of
+     * a guest handler that discarded the error code and executed
+     * {@code iret}.
+     *
+     * @return the stack pointer behind the frame
+     * @throws IllegalStateException on a ring switch, where the user
+     *            stack pointer comes from {@link #getSavedEsp()}
+     */
+    public int getEspAfterSameRingFrame() {
+        requireSameRing();
+        return eipOffset() + 12;
+    }
+
+    private int eipOffset() {
+        return base + (hasErrorCode() ? 4 : 0);
     }
 
     private int errorCodeOffset() {
-        return ringSwitch ? base + 20 : base + 12;
+        return base;
+    }
+
+    private void requireSameRing() {
+        if (ringSwitch) {
+            throw new IllegalStateException("ring switch, vector " + vector);
+        }
     }
 
     private void requireErrorCode() {

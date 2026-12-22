@@ -140,6 +140,51 @@ class SyscKernelModuleTest {
         assertEquals(expected, SyscCodeGenerator.generate(unit, false));
     }
 
+    /**
+     * 80386 convention (issue #6): an {@code __interrupt} handler for
+     * an error-code vector (8, 13, 14) discards the error code with
+     * {@code add esp, 4} before {@code iret}; other vectors return
+     * through the frame directly.
+     */
+    @Test
+    void errorCodeHandlerDiscardsErrorCodeBeforeIret() throws Exception {
+        String source = String.join("\n",
+                "__interrupt(14) void onFault() { }",
+                "__interrupt(32) void onTimer() { }");
+        String expected = String.join("\n",
+                "section .text",
+                "org 0xe0000000",
+                "onFault:",
+                "    push eax    ; sysc 1",
+                "    push ecx    ; sysc 1",
+                "    push edx    ; sysc 1",
+                "    push ebp    ; sysc 1",
+                "    mov ebp, esp    ; sysc 1",
+                "    mov esp, ebp    ; sysc 1",
+                "    pop ebp    ; sysc 1",
+                "    pop edx    ; sysc 1",
+                "    pop ecx    ; sysc 1",
+                "    pop eax    ; sysc 1",
+                "    add esp, 4    ; sysc 1",
+                "    iret    ; sysc 1",
+                "onTimer:",
+                "    push eax    ; sysc 2",
+                "    push ecx    ; sysc 2",
+                "    push edx    ; sysc 2",
+                "    push ebp    ; sysc 2",
+                "    mov ebp, esp    ; sysc 2",
+                "    mov esp, ebp    ; sysc 2",
+                "    pop ebp    ; sysc 2",
+                "    pop edx    ; sysc 2",
+                "    pop ecx    ; sysc 2",
+                "    pop eax    ; sysc 2",
+                "    iret    ; sysc 2",
+                "");
+        SyscUnit unit = new SyscParser(source).parseUnit();
+        SyscAnalyzer.analyze(unit);
+        assertEquals(expected, SyscCodeGenerator.generate(unit, false));
+    }
+
     @Test
     void kernelFunctionsRejectedInUserMode() throws Exception {
         SyscUnit interrupt = new SyscParser(String.join("\n",

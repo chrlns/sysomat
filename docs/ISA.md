@@ -263,15 +263,18 @@ On delivery the machine builds a trap frame on the stack. From low to
 high addresses:
 
 ```
-ring switch:  eip, cs, eflags, savedEsp, savedSs, [errorCode]
-same level:   eip, cs, eflags, [errorCode]
+ring switch:  [errorCode], eip, cs, eflags, savedEsp, savedSs
+same level:   [errorCode], eip, cs, eflags
 ```
 
 `cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23);
 Teneon T386-SX has no cs/ss registers, so the saved values are constants and
-`iret` discards `savedSs`. The error code sits above `eflags`
-(deviation from the 80386, where it sits below `eip`); `iret` ignores
-it. The frame base is the `esp` after the pushes.
+`iret` discards `savedSs`. The layout follows the 80386 (Programmer's
+Reference Manual, figure 9-5): the error code is pushed last, so it sits
+below `eip` and the frame base points at it. Like the 80386, `iret` does
+not know about the error code; a handler for an error-code vector
+discards it with `add esp, 4` before `iret` (section 5.4). The frame
+base is the `esp` after the pushes.
 
 On a ring switch (CPL 3 to 0) the machine first reloads `esp` with
 `ksp` (the TSS replacement of AGENTS.md section 4.1) and switches to
@@ -286,8 +289,10 @@ the entry eflags live in the frame.
    `eip` is set to the handler address.
 2. Otherwise a registered Java handler runs on the frame; after it
    returns, the machine restores `eip`, `eflags`, the CPL from the
-   frame's code selector and, on a ring switch, the user stack pointer
-   from the (possibly edited) frame, exactly like an implicit `iret`.
+   frame's code selector and the stack pointer from the (possibly
+   edited) frame, exactly like an implicit `iret`: on a ring switch the
+   saved user stack pointer, on a same-ring delivery the `esp` behind
+   the whole frame including the error code.
 3. Otherwise the delivery fails: the exception cascades to #DF (vector
    8, error code 0); when #DF fails too, the machine enters the
    `CRASHED` state and no longer executes.
@@ -306,9 +311,15 @@ selector at `[esp..]`; an invalid selector raises #GP with error code
 0. When the new CPL is 3, `esp` comes from `savedEsp`. Returning from
 a guest #DF handler enters `CRASHED` after the restore.
 
+Like the 80386, `iret` does not know about an error code: a guest
+handler for vectors 8, 13 and 14 executes `add esp, 4` before `iret`,
+so that `esp` points at the saved `eip` (on handler entry it points at
+the error code). The SysC compiler emits the `add esp, 4` automatically
+for `__interrupt(8)`, `__interrupt(13)` and `__interrupt(14)`
+functions; handwritten assembler handlers follow the same convention.
+
 ### 5.5 Deviations from the 80386
 
-- The error code sits above `eflags` in the trap frame; `iret` ignores it.
 - IDT entries are 8 bytes (address + flags), not gate descriptors;
   `lidt` loads the base directly from memory.
 - No cs/ss registers: pseudo-selectors are constants and a ring switch
