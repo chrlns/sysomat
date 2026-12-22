@@ -201,6 +201,105 @@ class InterruptGoldenTest extends GoldenTestBase {
                 "eip points at the faulting int and the fault stays precise");
     }
 
+    // --- error-code frames follow the 80386 layout (issue #6) ---
+
+    @Test
+    void errorCodeFrameMatches80386LayoutOnRingSwitch() {
+        // int 0x20 through a DPL-0 gate from ring 3 raises #GP with
+        // error code vector * 8 + 2. The frame on the kernel stack must
+        // match the 80386 (Programmer's Reference Manual, figure 9-5):
+        // the error code sits below eip, then cs, eflags, savedEsp,
+        // savedSs; the frame base (esp on handler entry) points at the
+        // error code.
+        writeIdtEntry(0x20, HANDLER, presentDpl(0));
+        cpu.getRegisters().setIdtr(IDT);
+        cpu.getRegisters().setCpl(3);
+        cpu.getRegisters().setEsp(USTACK);
+        cpu.getRegisters().setKsp(KSTACK);
+        cpu.getRegisters().setEflags(0x202);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, intInstruction(0x20));
+        cpu.registerInterruptHandler(13, 0, (vector, frame, registers) -> { });
+
+        cpu.step();
+
+        int base = KSTACK - 24; // six frame words
+        assertEquals(0x20 * 8 + 2, memory.readWord(base),
+                "error code sits below eip");
+        assertEquals(CODE, memory.readWord(base + 4), "eip of the faulting int");
+        assertEquals(Registers.USER_CS, memory.readWord(base + 8), "cs");
+        assertEquals(0x202, memory.readWord(base + 12), "entry eflags");
+        assertEquals(USTACK, memory.readWord(base + 16), "saved user esp");
+        assertEquals(Registers.USER_SS, memory.readWord(base + 20), "saved user ss");
+        assertEquals(3, cpu.getRegisters().getCpl());
+        assertEquals(USTACK, cpu.getRegisters().getEsp(), "user stack restored");
+    }
+
+    @Test
+    void sameRingJavaDeliveryResumesEspBehindWholeFrame() {
+        // int 0x80 without any gate from ring 0 raises #GP (error code
+        // 0x80 * 8 + 2) on the same ring. The Java delivery restores
+        // esp behind the whole 16-byte frame including the error code,
+        // like a guest handler that discarded the error code before
+        // iret (issue #6: esp must not stay on the frame).
+        int stackTop = 0x3800;
+        cpu.getRegisters().setIdtr(IDT);
+        cpu.getRegisters().setEsp(stackTop);
+        cpu.getRegisters().setEflags(0x202);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, intInstruction(0x80));
+        List<Integer> errorCodes = new ArrayList<>();
+        cpu.registerInterruptHandler(13, 0, (vector, frame, registers) ->
+                errorCodes.add(frame.getErrorCode()));
+
+        cpu.step();
+
+        assertEquals(List.of(0x80 * 8 + 2), errorCodes);
+        int base = stackTop - 16; // four frame words
+        assertEquals(0x80 * 8 + 2, memory.readWord(base),
+                "error code sits below eip");
+        assertEquals(CODE, memory.readWord(base + 4), "eip of the faulting int");
+        assertEquals(Registers.KERNEL_CS, memory.readWord(base + 8), "cs");
+        assertEquals(0x202, memory.readWord(base + 12), "entry eflags");
+        assertEquals(stackTop, cpu.getRegisters().getEsp(),
+                "esp resumes behind the whole frame including the error code");
+        assertEquals(CODE, cpu.getRegisters().getEip(), "the fault stays precise");
+        assertEquals(0, cpu.getRegisters().getCpl());
+    }
+
+    @Test
+    void guestHandlerDiscardsErrorCodeBeforeIret() {
+        // 80386 convention (docs/ISA.md section 5.4): the guest handler
+        // for an error-code vector removes the error code with
+        // add esp, 4 before iret; iret itself ignores it.
+        int stackTop = 0x3800;
+        writeIdtEntry(13, HANDLER, presentDpl(0));
+        cpu.getRegisters().setIdtr(IDT);
+        cpu.getRegisters().setEsp(stackTop);
+        cpu.getRegisters().setEflags(0x202);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, intInstruction(0x80));
+        load(HANDLER, InstrBuilder.of(OpCodes.ADD).dirFlag().immFlag()
+                .reg(RegisterId.ESP.ordinal()).imm(4).build());
+        load(HANDLER + 0x10, InstrBuilder.of(OpCodes.IRET).build());
+
+        cpu.step(); // int 0x80 raises #GP and enters the guest handler
+        assertEquals(HANDLER, cpu.getRegisters().getEip());
+        assertEquals(stackTop - 16, cpu.getRegisters().getEsp(),
+                "esp points at the error code on handler entry");
+
+        cpu.step(); // add esp, 4 discards the error code
+        assertEquals(stackTop - 12, cpu.getRegisters().getEsp(),
+                "esp now points at the saved eip");
+
+        cpu.step(); // iret returns through the frame
+        assertEquals(stackTop, cpu.getRegisters().getEsp(),
+                "iret resumes behind the whole frame");
+        assertEquals(CODE, cpu.getRegisters().getEip(), "the faulting int resumes");
+        assertEquals(0x202, cpu.getRegisters().getEflags());
+        assertEquals(CpuState.RUNNING, cpu.getState());
+    }
+
     @Test
     void intWithoutAnyGateCrashesMachine() {
         // IDT present but the entry for 0x80 is not: no gate at all.

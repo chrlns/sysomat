@@ -1205,21 +1205,22 @@ public class T386SxCpu implements Cpu {
             // 80386 order: the ring switch precedes the frame pushes,
             // so the kernel stack may live in kernel-only pages.
             registers.setCpl(0);
-            if (errorCode >= 0) {
-                pushValue(errorCode);
-            }
             pushValue(Registers.USER_SS);
             pushValue(userEsp);
             pushValue(entryEflags);
             pushValue(Registers.USER_CS);
             pushValue(returnEip);
         } else {
-            if (errorCode >= 0) {
-                pushValue(errorCode);
-            }
             pushValue(entryEflags);
             pushValue(Registers.KERNEL_CS);
             pushValue(returnEip);
+        }
+        // 80386 order (Programmer's Reference Manual, figure 9-5): the
+        // error code is pushed last, so it sits below eip and the frame
+        // base (esp) points at it. A guest handler discards it with
+        // add esp, 4 before iret; iret itself ignores it.
+        if (errorCode >= 0) {
+            pushValue(errorCode);
         }
         writeRegister(RegisterId.EFLAGS, entryEflags & ~Registers.FLAG_IF);
         return registers.getEsp();
@@ -1247,7 +1248,10 @@ public class T386SxCpu implements Cpu {
 
     /**
      * Restores {@code eip}, {@code eflags}, the CPL from the frame's code
-     * selector and, on a ring switch, the user stack pointer.
+     * selector and the stack pointer: on a ring switch the saved user
+     * stack pointer, on a same-ring delivery the {@code esp} behind the
+     * whole frame including the error code (the Java equivalent of a
+     * guest handler that discarded the error code before {@code iret}).
      */
     private void restoreFromFrame(TrapFrame frame, boolean ringSwitch) {
         writeRegister(RegisterId.EIP, frame.getEip());
@@ -1262,6 +1266,8 @@ public class T386SxCpu implements Cpu {
         }
         if (ringSwitch) {
             writeRegister(RegisterId.ESP, frame.getSavedEsp());
+        } else {
+            writeRegister(RegisterId.ESP, frame.getEspAfterSameRingFrame());
         }
         registers.setCpl(newCpl);
     }
