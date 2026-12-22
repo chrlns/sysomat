@@ -403,6 +403,21 @@ class MachineViewsTest {
     }
 
     @Test
+    @DisplayName("locale changes localize the stack marker after refresh")
+    void localeChangeLocalizesStackMarker() {
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+                TestMachines.sampleLoader());
+        MachineViews views = new MachineViews(model);
+        model.setLocale(Locale.GERMAN);
+        views.applyTexts();
+        views.refresh();
+
+        JList<?> stack = SwingTestSupport.find(views, JList.class).get(2);
+        assertTrue(stack.getModel().getElementAt(0).toString()
+                .contains("<nicht abgebildet>"));
+    }
+
+    @Test
     @DisplayName("retexting, refreshing and rebinding need no display")
     void lifecycleWithoutDisplay() {
         MachineViews views = germanViews();

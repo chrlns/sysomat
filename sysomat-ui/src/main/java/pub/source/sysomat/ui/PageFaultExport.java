@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import javax.imageio.ImageIO;
 
 /**
@@ -26,6 +27,23 @@ import javax.imageio.ImageIO;
 final class PageFaultExport {
 
     private PageFaultExport() {
+    }
+
+    /**
+     * Appends the export extension when the selected file name does not
+     * already carry it. Existing extensions are matched case-insensitively.
+     *
+     * @param file the selected target file
+     * @param extension the extension without a dot, for example {@code csv}
+     * @return the target path with exactly the requested suffix
+     */
+    static Path withExtension(Path file, String extension) {
+        String fileName = file.getFileName().toString();
+        String suffix = "." + extension;
+        if (fileName.toLowerCase(Locale.ROOT).endsWith(suffix)) {
+            return file;
+        }
+        return file.resolveSibling(fileName + suffix);
     }
 
     /**

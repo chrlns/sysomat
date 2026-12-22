@@ -223,6 +223,8 @@ public final class MachineViews extends JPanel {
         disasm.setStartAddress(Loader.TEXT_VA);
         disasm.setCount(DEFAULT_DISASM_COUNT);
         stack = new StackModel(loader);
+        stack.setMessages(model.getMessages());
+        disasm.setMessages(model.getMessages());
         stack.setEntryCount(DEFAULT_STACK_ENTRIES);
         memoryLab = new MemoryLabModel(loader);
         if (memoryPanel != null) {
@@ -584,6 +586,8 @@ public final class MachineViews extends JPanel {
     /** Re-reads every visible string from the current messages. */
     public void applyTexts() {
         Messages messages = model.getMessages();
+        disasm.setMessages(messages);
+        stack.setMessages(messages);
         updateSystemDocuments(model.getLoader());
         tabs.setTitleAt(0, messages.get("view.tab.overview"));
         tabs.setTitleAt(1, messages.get("view.tab.register"));

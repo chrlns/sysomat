@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -39,6 +40,7 @@ public final class DisassemblyModel {
 
     private int startAddress;
     private int count;
+    private Messages messages = Messages.forLocale(Locale.ENGLISH);
     private Map<String, Integer> symbols = Collections.emptyMap();
     private Set<Integer> breakpoints = Collections.emptySet();
 
@@ -50,6 +52,14 @@ public final class DisassemblyModel {
     public DisassemblyModel(Loader loader) {
         this.loader = loader;
         this.reader = new MemoryReader(loader);
+    }
+
+    /** Sets the messages used for localized view markers. */
+    void setMessages(Messages messages) {
+        if (messages == null) {
+            throw new IllegalArgumentException("messages must not be null");
+        }
+        this.messages = messages;
     }
 
     /**
@@ -109,8 +119,8 @@ public final class DisassemblyModel {
 
     /**
      * Formats one instruction slot: an {@code eip}/breakpoint marker, the
-     * address and the assembly text. Unmapped memory is shown as
-     * {@code <unmapped>} and unknown opcodes as {@code ???}.
+     * address and the assembly text. Unmapped memory is shown through the
+     * localized {@code view.unmapped} message; unknown opcodes as {@code ???}.
      *
      * @param index the slot index, {@code 0 <= index < getCount()}
      * @return the formatted line
@@ -134,7 +144,7 @@ public final class DisassemblyModel {
         line.append(String.format("%08X", address));
         line.append(": ");
         if (!readInstruction()) {
-            line.append("<unmapped>");
+            line.append(messages.get("view.unmapped"));
         } else {
             String text = Disassembler.disassembleInstruction(
                     instruction, address, symbols);
