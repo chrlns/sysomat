@@ -32,6 +32,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTree;
 import javax.swing.ScrollPaneConstants;
@@ -97,6 +98,9 @@ final class MemoryLabPanel extends JPanel {
     private final JCheckBox[] bitBoxes = new JCheckBox[BIT_MASKS.length];
     private final TlbTableModel tlbModel = new TlbTableModel();
     private final JTable tlbTable = new JTable(tlbModel);
+    private final PageFrameMapModel frameMap;
+    private PageFramePanel framePanel;
+    private JTabbedPane rightTabs;
 
     MemoryLabPanel(AppModel app, MemoryLabModel model) {
         if (app == null || model == null) {
@@ -104,6 +108,7 @@ final class MemoryLabPanel extends JPanel {
         }
         this.app = app;
         this.model = model;
+        frameMap = new PageFrameMapModel(model.getLoader());
         setLayout(new BorderLayout(4, 4));
         buildContent();
         applyTexts();
@@ -182,8 +187,12 @@ final class MemoryLabPanel extends JPanel {
         }
         editor.add(bits, BorderLayout.CENTER);
 
+        rightTabs = new JTabbedPane();
+        rightTabs.addTab(null, tlbPanel);
+        framePanel = new PageFramePanel(app, frameMap);
+        rightTabs.addTab(null, framePanel);
         JSplitPane right = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
-                tlbPanel, editor);
+                rightTabs, editor);
         right.setResizeWeight(0.65);
         right.setContinuousLayout(true);
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
@@ -236,6 +245,7 @@ final class MemoryLabPanel extends JPanel {
             throw new IllegalArgumentException("model must not be null");
         }
         model = newModel;
+        frameMap.setLoader(model.getLoader());
         snapshot = null;
         selectedId = MemoryLabModel.ROOT_ID;
         lastConfiguredFrames = -1;
@@ -259,6 +269,9 @@ final class MemoryLabPanel extends JPanel {
         applyFramesButton.setToolTipText(messages.get("memory.frames.apply.tip"));
         bitsCaption.setText(messages.get("memory.entry.bits"));
         tlbModel.setHeaders(messages);
+        rightTabs.setTitleAt(0, messages.get("memory.tlb.tab"));
+        rightTabs.setTitleAt(1, messages.get("memory.frames.tab"));
+        framePanel.applyTexts();
         if (snapshot != null) {
             updating = true;
             try {
@@ -277,6 +290,7 @@ final class MemoryLabPanel extends JPanel {
     /** Publishes a fresh model snapshot; called under the read lock. */
     void refresh() {
         model.refresh();
+        framePanel.refresh();
         MemoryLabModel.Snapshot updated = model.getSnapshot();
         MemoryLabModel.Snapshot previous = snapshot;
         boolean processesChanged = previous == null
@@ -319,6 +333,11 @@ final class MemoryLabPanel extends JPanel {
 
     long getRefreshCount() {
         return refreshCount;
+    }
+
+    /** Reapplies custom colours after a theme or variant change. */
+    void applyVariant() {
+        framePanel.applyVariant();
     }
 
     private void rebuildProcesses() {

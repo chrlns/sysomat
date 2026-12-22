@@ -209,11 +209,28 @@ Der Tab **Speicher-Labor** enthält:
 - einen Baum der Seitenverzeichnis- und Seitentabelleneinträge;
 - einen Bit-Editor für P, R/W, U/S, A, D und SW;
 - eine TLB-Tabelle mit Kapazität, Treffern, Fehlzugriffen, Trefferquote,
-  Flushes und Verdrängungen.
+  Flushes und Verdrängungen;
+- einen Subtab **Seitenrahmen** neben **TLB** mit einem Rechteck pro physischem
+  4-KiB-Rahmen, Details zu virtuellen Zuordnungen und PIDs, einer Swap-Tabelle
+  sowie Page-in/Page-out-Markierungen mit logischer Zeit.
 
 Das Ändern von Bits ist eine manuelle Maschineneingriffsmöglichkeit. Ein
 automatischer TLB-Flush erfolgt durch den Bit-Editor nicht; bei Bedarf muss
 **TLB leeren** verwendet werden.
+
+In **Seitenrahmen** zeigt ein Klick auf ein Rechteck Rahmennummer, physische
+Adresse, Zustand und virtuelle Zuordnungen. Ein Tooltip enthält dieselben
+Ownership-Informationen. Die erste Version kombiniert alle Adressräume; PID
+und CR3 identifizieren den Eigentümer jeder Zuordnung. Geladene, freie und
+reservierte/belegte Rahmen unterscheiden sich farblich. Die Kernel-Direktabbildung wird als Alias
+ausgewiesen und nicht als Belegung gezählt, da sie designbedingt jeden
+RAM-Rahmen aliasiert. Ausgelagerte Seiten besitzen keinen physischen Rahmen
+und stehen deshalb in der separaten Swap-Tabelle mit PID, virtueller Adresse,
+CR3 und Swap-Slot. Blaue und rote Rahmen markieren aktuelle Page-in- und
+Page-out-Übertragungen; der Text über dem Raster hält die letzten Markierungen
+mit logischen Zeitstempeln fest. Übertragungen des Java-Handlers werden exakt
+gemeldet, Änderungen durch Gast-Handler zwischen gesperrten View-Aktualisierungen
+beobachtet und können innerhalb eines Run-Batches zusammenfallen.
 
 ![Speicher-Labor](images/de-memory-lab.png)
 

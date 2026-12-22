@@ -581,6 +581,9 @@ public final class MachineViews extends JPanel {
         if (editorPanel != null) {
             editorPanel.applyVariant();
         }
+        if (memoryPanel != null) {
+            memoryPanel.applyVariant();
+        }
     }
 
     /** Re-reads every visible string from the current messages. */

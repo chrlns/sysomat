@@ -202,10 +202,26 @@ The **Memory lab** tab contains:
 - the frame count and **Apply/reset**;
 - a tree of page-directory and page-table entries;
 - a bit editor for P, R/W, U/S, A, D, and SW;
-- a TLB table with capacity, hits, misses, hit rate, flushes, and evictions.
+- a TLB table with capacity, hits, misses, hit rate, flushes, and evictions;
+- a **Page frames** subtab next to **TLB** with one rectangle per physical
+  4 KiB frame, virtual-mapping and PID details, a swap-page table, and
+  logical-time page-in/page-out markers.
 
 Changing bits is a manual machine-intervention mechanism. The bit editor does
 not flush the TLB automatically; use **Flush TLB** when needed.
+
+In **Page frames**, click a rectangle to inspect its frame number, physical
+address, state, and virtual mappings. Hovering shows the same ownership
+information as a tooltip. Address spaces are combined in this first version;
+PID and CR3 identify the owner of each mapping. Loaded, free, and
+reserved/allocated frames use different colors. The kernel direct map is shown as an alias and is not
+counted as occupancy, since it aliases every RAM frame by design. Swapped-out
+pages have no physical frame and are therefore listed in the separate swap
+table with PID, virtual address, CR3, and swap slot. Blue and red outlines
+mark recent page-in and page-out transfers; the text above the grid retains
+the latest few markers with their logical timestamps. Java-handler transfers
+are reported exactly, while guest-handler mapping changes are observed between
+locked view refreshes and can be coalesced within one run batch.
 
 ![Memory lab](images/en-memory-lab.png)
 
