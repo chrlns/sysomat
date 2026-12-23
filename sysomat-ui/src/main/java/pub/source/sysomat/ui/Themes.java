@@ -96,6 +96,11 @@ final class Themes {
         putColor("textHighlight", palette.accent());
         putColor("textHighlightForeground", palette.inkBright());
 
+        putColor("Lcd.background", palette.lcdBackground());
+        putColor("Lcd.foreground", palette.lcdForeground());
+        putColor("Lcd.border", palette.lcdBorder());
+        putFont("Lcd.font", palette.machineFont());
+
         putColor("TextComponent.background", palette.panelRecessed());
         putColor("TextComponent.foreground", palette.ink());
         putColor("TextComponent.caretColor", palette.inkBright());
