@@ -37,11 +37,19 @@ public final class Main {
             Themes.apply(model.getTheme());
             MainWindow window = new MainWindow(model);
             Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-            int width = Math.max(960, Math.min(1600, screen.width - 80));
-            int height = Math.max(640, Math.min(1000, screen.height - 80));
-            window.setSize(width, height);
+            window.setSize(defaultWindowSize(screen));
             window.setLocationRelativeTo(null);
             window.setVisible(true);
         });
+    }
+
+    /** Computes a larger desktop default while retaining small-screen limits. */
+    static Dimension defaultWindowSize(Dimension screen) {
+        if (screen == null) {
+            throw new IllegalArgumentException("screen must not be null");
+        }
+        int width = Math.max(960, Math.min(1800, screen.width - 40));
+        int height = Math.max(640, Math.min(1100, screen.height - 40));
+        return new Dimension(width, height);
     }
 }

@@ -13,6 +13,8 @@ package pub.source.sysomat.ui;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.Locale;
 
 import pub.source.sysomat.machine.cpu.CpuModel;
@@ -31,14 +33,15 @@ final class CpuHardwarePanel extends HardwarePanel {
         if (width < 240 || height < 200) {
             return;
         }
-        int pin = 7;
-        int x = 28;
-        int y = 34;
-        int chipWidth = width - 56;
-        int chipHeight = height - 68;
-        if (chipWidth < 180 || chipHeight < 150) {
+        Rectangle chip = chipBounds();
+        if (chip.width < 180 || chip.height < 150) {
             return;
         }
+        int pin = 7;
+        int x = chip.x;
+        int y = chip.y;
+        int chipWidth = chip.width;
+        int chipHeight = chip.height;
         drawPins(g, x, y, chipWidth, chipHeight, pin);
         drawChip(g, x, y, chipWidth, chipHeight);
 
@@ -83,6 +86,29 @@ final class CpuHardwarePanel extends HardwarePanel {
             drawRightAligned(g, value, cellX + cellWidth - 6, baseline,
                     registerFont, foreground());
         }
+    }
+
+    /**
+     * Returns three right-side connection pins in this panel's coordinates.
+     * The positions use the same chip geometry as {@link #drawPins}.
+     */
+    Point[] connectionPins() {
+        Rectangle chip = chipBounds();
+        if (chip.width < 180 || chip.height < 150) {
+            return new Point[0];
+        }
+        int[] indices = {1, 4, 6};
+        Point[] pins = new Point[indices.length];
+        for (int index = 0; index < indices.length; index++) {
+            int pinIndex = indices[index];
+            int pinY = chip.y + 18 + pinIndex * (chip.height - 36) / 7 + 2;
+            pins[index] = new Point(chip.x + chip.width + 7, pinY);
+        }
+        return pins;
+    }
+
+    private Rectangle chipBounds() {
+        return new Rectangle(28, 34, getWidth() - 56, getHeight() - 68);
     }
 
     /** Draws the contact pins around the CPU package. */

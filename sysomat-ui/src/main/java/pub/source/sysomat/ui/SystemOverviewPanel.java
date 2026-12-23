@@ -228,6 +228,7 @@ public final class SystemOverviewPanel extends JPanel {
 
         mainboard = new MainboardPanel();
         mainboard.applyTheme(appModel.getTheme());
+        mainboard.setDiagrams(cpuDiagram, memoryDiagram);
         mainboard.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         addCard(mainboard, cpuCard, 0, 0, 1, 1.0);
         addCard(mainboard, memoryCard, 1, 0, 1, 1.0);
@@ -247,13 +248,31 @@ public final class SystemOverviewPanel extends JPanel {
         monitor = new CrtMonitorPanel(consoleScroll, true);
         monitor.applyTheme(appModel.getTheme());
 
-        JSplitPane hardwareSplit = new JSplitPane(
-                JSplitPane.HORIZONTAL_SPLIT, monitor, boardScroll);
-        hardwareSplit.setResizeWeight(0.4);
-        hardwareSplit.setDividerLocation(360);
+        JSplitPane hardwareSplit = new HardwareSplitPane(monitor, boardScroll);
+        hardwareSplit.setResizeWeight(0.5);
         hardwareSplit.setContinuousLayout(true);
         hardwareSplit.setBorder(BorderFactory.createEmptyBorder());
         add(hardwareSplit, BorderLayout.CENTER);
+    }
+
+    /** Sets the initial half-and-half split once the pane has a real width. */
+    private static final class HardwareSplitPane extends JSplitPane {
+
+        private static final long serialVersionUID = 1L;
+        private boolean initialLayout = true;
+
+        HardwareSplitPane(JComponent left, JComponent right) {
+            super(HORIZONTAL_SPLIT, left, right);
+        }
+
+        @Override
+        public void doLayout() {
+            if (initialLayout && getWidth() > 0) {
+                setDividerLocation(getWidth() / 2);
+                initialLayout = false;
+            }
+            super.doLayout();
+        }
     }
 
     private static void addCard(JPanel grid, Card card, int x, int y,

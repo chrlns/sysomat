@@ -12,25 +12,40 @@ package pub.source.sysomat.ui;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 import javax.swing.JPanel;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
 
 /**
  * Green PCB container for the components of the start-page mainboard.
  * Copper traces, pads and mounting holes are decorative; all live values
  * remain in the existing cards and hardware illustrations.
  */
-final class MainboardPanel extends JPanel {
+final class MainboardPanel extends JPanel implements Scrollable {
 
     private static final long serialVersionUID = 1L;
     private static final int GRID_STEP = 24;
+    private static final int COMPACT_WIDTH = 760;
 
+    private final Map<Component, GridBagConstraints> wideConstraints =
+            new IdentityHashMap<>();
+    private boolean compact;
     private Theme theme = Theme.WORKBENCH;
     private RetroPalette palette = RetroPalette.WORKBENCH;
+    private CpuHardwarePanel cpuDiagram;
+    private MemoryHardwarePanel memoryDiagram;
 
     MainboardPanel() {
         super(new GridBagLayout());
@@ -45,6 +60,72 @@ final class MainboardPanel extends JPanel {
         setBackground(palette.pcbBackground());
         setForeground(palette.pcbSilk());
         repaint();
+    }
+
+    /** Connects the decorative PCB routes to the actual hardware diagrams. */
+    void setDiagrams(CpuHardwarePanel cpu, MemoryHardwarePanel memory) {
+        cpuDiagram = cpu;
+        memoryDiagram = memory;
+        repaint();
+    }
+
+    @Override
+    public void doLayout() {
+        boolean compactNow = getWidth() < COMPACT_WIDTH;
+        GridBagLayout layout = (GridBagLayout) getLayout();
+        if (compactNow) {
+            for (Component child : getComponents()) {
+                wideConstraints.computeIfAbsent(child,
+                        component -> layout.getConstraints(component));
+            }
+            int row = 0;
+            for (Component child : getComponents()) {
+                GridBagConstraints constraints = layout.getConstraints(child);
+                constraints.gridx = 0;
+                constraints.gridy = row++;
+                constraints.gridwidth = 1;
+                constraints.weightx = 1.0;
+                constraints.weighty = 0.0;
+                layout.setConstraints(child, constraints);
+            }
+        } else if (compact) {
+            for (Map.Entry<Component, GridBagConstraints> entry
+                    : wideConstraints.entrySet()) {
+                layout.setConstraints(entry.getKey(), entry.getValue());
+            }
+            wideConstraints.clear();
+        }
+        compact = compactNow;
+        super.doLayout();
+    }
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+        return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visibleRect,
+            int orientation, int direction) {
+        return 16;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visibleRect,
+            int orientation, int direction) {
+        int extent = orientation == SwingConstants.HORIZONTAL
+                ? visibleRect.width : visibleRect.height;
+        return Math.max(24, extent);
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+        return true;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+        return false;
     }
 
     @Override
@@ -64,6 +145,62 @@ final class MainboardPanel extends JPanel {
         } finally {
             g.dispose();
         }
+    }
+
+    @Override
+    protected void paintChildren(Graphics graphics) {
+        super.paintChildren(graphics);
+        if (cpuDiagram == null || memoryDiagram == null) {
+            return;
+        }
+        Graphics2D g = (Graphics2D) graphics.create();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            paintCpuConnections(g);
+        } finally {
+            g.dispose();
+        }
+    }
+
+    private void paintCpuConnections(Graphics2D g) {
+        Rectangle cpu = boundsInBoard(cpuDiagram);
+        Rectangle memory = boundsInBoard(memoryDiagram);
+        Point[] pins = cpuDiagram.connectionPins();
+        if (cpu.width == 0 || memory.width == 0 || pins.length == 0) {
+            return;
+        }
+        int[][] targets = {
+                {memory.x + 4, memory.y + 32},
+                {memory.x + 4, memory.y + memory.height / 2},
+                {getWidth() - 18, getHeight() - 18}};
+        g.setColor(traceColor());
+        g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND));
+        for (int index = 0; index < pins.length; index++) {
+            int startX = cpu.x + pins[index].x;
+            int startY = cpu.y + pins[index].y;
+            int targetX = targets[index][0];
+            int targetY = targets[index][1];
+            int middleX = cpu.x + cpu.width + 18 + index * 8;
+            trace(g, new int[] {startX, middleX, middleX, targetX},
+                    new int[] {startY, startY, targetY, targetY});
+        }
+    }
+
+    private Rectangle boundsInBoard(Component component) {
+        int x = 0;
+        int y = 0;
+        Component current = component;
+        while (current != null && current != this) {
+            x += current.getX();
+            y += current.getY();
+            current = current.getParent();
+        }
+        if (current != this) {
+            return new Rectangle();
+        }
+        return new Rectangle(x, y, component.getWidth(), component.getHeight());
     }
 
     private void paintGrid(Graphics2D g) {
