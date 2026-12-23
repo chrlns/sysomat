@@ -26,7 +26,9 @@ public interface CpuEvent {
         /** A data memory operand was written. */
         MEMORY_WRITE,
         /** The CPU execution state changed. */
-        STATE_CHANGE
+        STATE_CHANGE,
+        /** Delivery of an exception vector (0-31) was attempted. */
+        EXCEPTION_DELIVERY
     }
 
     /**

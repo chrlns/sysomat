@@ -52,6 +52,8 @@ public class EventLog implements CpuListener {
             MEMORY_WRITE,
             /** The CPU execution state changed. */
             STATE_CHANGE,
+            /** Delivery of an exception vector was attempted. */
+            EXCEPTION_DELIVERY,
             /** An intervention outside the instruction stream. */
             EXTERNAL
         }
@@ -154,6 +156,8 @@ public class EventLog implements CpuListener {
                 return Entry.Kind.MEMORY_WRITE;
             case STATE_CHANGE:
                 return Entry.Kind.STATE_CHANGE;
+            case EXCEPTION_DELIVERY:
+                return Entry.Kind.EXCEPTION_DELIVERY;
             default:
                 throw new IllegalArgumentException(
                         "unsupported CPU event kind: " + kind);

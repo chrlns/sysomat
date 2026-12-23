@@ -166,6 +166,14 @@ class PagingGoldenTest extends GoldenTestBase {
         assertEquals(CODE_V + 0x10, cpu.getRegisters().getEip(),
                 "the handler skipped the faulting instruction");
         assertEquals(CpuState.RUNNING, cpu.getState());
+        // Issue #45: cr2 is written first, then the delivery event,
+        // then the trap frame writes on the stack.
+        assertTrue(events.get(0).startsWith("reg CR2"),
+                "cr2 is written before the delivery event");
+        assertEquals("exception vector=14 error=00000002 returnEIP=00400000",
+                events.get(1), "the delivery event precedes the trap frame");
+        assertTrue(events.get(2).startsWith("write [00402EFC]"),
+                "the first trap frame write follows the delivery event");
     }
 
     // --- U/S and R/W ---

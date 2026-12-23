@@ -192,7 +192,7 @@ Logical time counts executed instructions and idle cycles, never wall-clock time
 
 ## 6. Observation and control
 
-- The core reports every state-relevant step as an event with the changed values (old/new), not with state copies.
+- The core reports every state-relevant step as an event with the changed values (old/new), not with state copies. Exception deliveries (vectors 0–31) additionally emit an event when the delivery starts, before the trap frame is built, so a failed delivery and the resulting #DF cascade are visible in the event log.
 - Control: instruction step, micro-step (going through the events of an instruction in the display; execution remains atomic), run/pause, tempo, reset, breakpoints, saving and loading the complete machine state.
 - Statistics: throughput, residence and waiting time, page-fault rate, TLB hit rate, working-set history. Export as CSV and PNG.
 

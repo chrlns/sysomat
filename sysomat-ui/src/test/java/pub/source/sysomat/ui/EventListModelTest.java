@@ -62,6 +62,8 @@ class EventListModelTest {
         model.append(0, EventLog.Entry.Kind.REGISTER_WRITE, "reg EAX 0 -> 1");
         model.append(0, EventLog.Entry.Kind.MEMORY_READ, "read [00001000]");
         model.append(0, EventLog.Entry.Kind.EXTERNAL, "external: EAX hint");
+        model.append(0, EventLog.Entry.Kind.EXCEPTION_DELIVERY,
+                "exception vector=13 error=00000000");
 
         model.setFilter(EventLog.Entry.Kind.REGISTER_WRITE, null);
         assertEquals(1, model.getRowCount());
@@ -75,8 +77,12 @@ class EventListModelTest {
         assertEquals(1, model.getRowCount());
         assertTrue(model.getRow(0).contains("external: EAX hint"));
 
+        model.setFilter(EventLog.Entry.Kind.EXCEPTION_DELIVERY, null);
+        assertEquals(1, model.getRowCount());
+        assertTrue(model.getRow(0).contains("exception vector=13"));
+
         model.setFilter(null, "  ");
-        assertEquals(3, model.getRowCount(), "blank clears the text filter");
+        assertEquals(4, model.getRowCount(), "blank clears the text filter");
     }
 
     @Test

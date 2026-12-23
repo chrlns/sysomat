@@ -45,6 +45,9 @@ public class T386SxCpu implements Cpu {
     /** The double-fault vector, delivered when exception delivery fails. */
     private static final int DF_VECTOR = 8;
 
+    /** The highest exception vector; 32-47 are device interrupts. */
+    private static final int LAST_EXCEPTION_VECTOR = 31;
+
     /** The present bit of an IDT entry's flags word. */
     private static final int IDT_PRESENT = 1;
 
@@ -1159,7 +1162,8 @@ public class T386SxCpu implements Cpu {
      * Delivers one exception or interrupt: a present IDT entry runs the
      * guest handler, otherwise a registered Java handler runs. Delivery
      * failures cascade to the double-fault vector; see
-     * {@link #deliverWithCascade(int, int, int)}.
+     * {@link #deliverWithCascade(int, int, int)}. Exception vectors
+     * (0-31) first emit an {@link ExceptionDeliveryEvent}.
      *
      * @param vector    the delivered vector
      * @param errorCode the error code, or {@code -1} when the vector has
@@ -1168,6 +1172,12 @@ public class T386SxCpu implements Cpu {
      * @return true when a handler accepted the delivery
      */
     private boolean deliver(int vector, int errorCode, int returnEip) {
+        if (vector >= 0 && vector <= LAST_EXCEPTION_VECTOR) {
+            // Reported when the delivery starts, before the trap frame
+            // is built, so a failed delivery and the resulting #DF
+            // cascade stay distinguishable in the event log.
+            emit(new ExceptionDeliveryEvent(vector, errorCode, returnEip));
+        }
         try {
             int entryAddress = registers.getIdtr() + vector * 8;
             int flags = bus.readWord(entryAddress + 4);

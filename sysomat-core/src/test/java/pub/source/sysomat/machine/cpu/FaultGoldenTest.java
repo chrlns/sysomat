@@ -41,40 +41,40 @@ class FaultGoldenTest extends GoldenTestBase {
 
     @Test
     void unassignedOpcodeCrashesMachine() {
-        expectCrash(InstrBuilder.of(0x03).build());
+        expectCrash(6, -1, InstrBuilder.of(0x03).build());
     }
 
     @Test
     void highUnassignedOpcodeCrashesMachine() {
-        expectCrash(InstrBuilder.of(0xFF).build());
+        expectCrash(6, -1, InstrBuilder.of(0xFF).build());
     }
 
     @Test
     void invalidRegisterCodeCrashesMachine() {
-        expectCrash(InstrBuilder.of(OpCodes.MOV_R_RM).reg(6).mode(0).base(0).build());
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.MOV_R_RM).reg(6).mode(0).base(0).build());
     }
 
     @Test
     void invalidAddressingModeCrashesMachine() {
-        expectCrash(InstrBuilder.of(OpCodes.MOV_RM_R).mode(5).base(0).build());
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.MOV_RM_R).mode(5).base(0).build());
     }
 
     @Test
     void invalidIndexScaleCrashesMachine() {
-        expectCrash(InstrBuilder.of(OpCodes.MOV_RM_R).reg(0).mode(4).base(1)
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.MOV_RM_R).reg(0).mode(4).base(1)
                 .index(2).scale(8).build());
     }
 
     @Test
     void invalidMoveWidthCrashesMachine() {
-        expectCrash(InstrBuilder.of(OpCodes.MOVZX).reg(0).mode(2).base(1).width(4)
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.MOVZX).reg(0).mode(2).base(1).width(4)
                 .build());
     }
 
     @Test
     void eightBitDestinationCrashesMachine() {
         // reg code 8 = al; a 32-bit instruction may not store into it
-        expectCrash(InstrBuilder.of(OpCodes.MOV_R_RM).reg(8).mode(2).base(1).build());
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.MOV_R_RM).reg(8).mode(2).base(1).build());
     }
 
     // --- #DE: division errors crash the machine ---
@@ -83,7 +83,7 @@ class FaultGoldenTest extends GoldenTestBase {
     void divideByZeroCrashesMachine() {
         cpu.getRegisters().setEax(100);
         cpu.getRegisters().setEbx(0);
-        expectCrash(InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
+        expectCrash(0, -1, InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
         assertEquals(100, cpu.getRegisters().getEax(), "eax untouched after #DE");
         assertEquals(0, cpu.getRegisters().getEdx(), "edx untouched after #DE");
     }
@@ -92,7 +92,7 @@ class FaultGoldenTest extends GoldenTestBase {
     void idivByZeroCrashesMachine() {
         cpu.getRegisters().setEax(100);
         cpu.getRegisters().setEbx(0);
-        expectCrash(InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
+        expectCrash(0, -1, InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
     }
 
     @Test
@@ -100,7 +100,7 @@ class FaultGoldenTest extends GoldenTestBase {
         cpu.getRegisters().setEax(0xFFFFFFFF);
         cpu.getRegisters().setEdx(0xFFFFFFFF);
         cpu.getRegisters().setEbx(1);
-        expectCrash(InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
+        expectCrash(0, -1, InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
     }
 
     @Test
@@ -110,7 +110,7 @@ class FaultGoldenTest extends GoldenTestBase {
         cpu.getRegisters().setEax(0x80000000);
         cpu.getRegisters().setEdx(0xFFFFFFFF);
         cpu.getRegisters().setEbx(0xFFFFFFFF);
-        expectCrash(InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
+        expectCrash(0, -1, InstrBuilder.of(OpCodes.IDIV).reg(EBX).build());
     }
 
     // --- #GP: privileged instructions in ring 3 crash the machine ---
@@ -118,20 +118,20 @@ class FaultGoldenTest extends GoldenTestBase {
     @Test
     void hltInRing3CrashesMachine() {
         cpu.getRegisters().setCpl(3);
-        expectCrash(InstrBuilder.of(OpCodes.HLT).build());
+        expectCrash(13, 0, InstrBuilder.of(OpCodes.HLT).build());
     }
 
     @Test
     void cliInRing3CrashesMachine() {
         cpu.getRegisters().setCpl(3);
-        expectCrash(InstrBuilder.of(OpCodes.CLI).build());
+        expectCrash(13, 0, InstrBuilder.of(OpCodes.CLI).build());
         assertEquals(0, cpu.getRegisters().getEflags(), "eflags untouched after #GP");
     }
 
     @Test
     void stiInRing3CrashesMachine() {
         cpu.getRegisters().setCpl(3);
-        expectCrash(InstrBuilder.of(OpCodes.STI).build());
+        expectCrash(13, 0, InstrBuilder.of(OpCodes.STI).build());
         assertEquals(0, cpu.getRegisters().getEflags(), "eflags untouched after #GP");
     }
 
@@ -175,6 +175,42 @@ class FaultGoldenTest extends GoldenTestBase {
         assertEquals(CpuState.RUNNING, cpu.getState());
         assertEquals(1, cpu.getRegisters().getEax(),
                 "eax is untouched after the range error");
+        // Issue #45: the delivery event leads the log; the ring switch
+        // and the trap frame writes follow it.
+        assertEquals("exception vector=13 error=00000000 returnEIP=00001000",
+                events.get(0), "the delivery event comes first");
+        assertTrue(events.get(1).startsWith("reg ESP"),
+                "the ring switch switches the stack next");
+        assertTrue(events.stream().skip(1)
+                .anyMatch(e -> e.startsWith("write [")),
+                "the trap frame writes follow the delivery event");
+    }
+
+    // --- #DF delivery through a Java handler ---
+
+    @Test
+    void doubleFaultDeliveryIsVisibleBeforeCrash() {
+        // Issue #45: with a Java #DF handler the cascade stays visible
+        // in the log: the failed #UD delivery attempt, then the #DF
+        // delivery, then its trap frame, then the crash.
+        cpu.registerInterruptHandler(8, 0, (vector, frame, registers) -> {
+            // observing is enough; a Java #DF delivery crashes afterwards
+        });
+        cpu.getRegisters().setEsp(0x7000);
+        load(CODE, InstrBuilder.of(0x03).build());
+        cpu.getRegisters().setEip(CODE);
+        cpu.step();
+        assertEquals(CpuState.CRASHED, cpu.getState());
+        assertEquals("exception vector=6 error=none returnEIP=00001000",
+                events.get(0), "the failed #UD delivery attempt");
+        assertEquals("exception vector=8 error=00000000 returnEIP=00001000",
+                events.get(1),
+                "the subsequent #DF delivery is distinguishable");
+        assertTrue(events.get(2).startsWith("write ["),
+                "the #DF trap frame follows the #DF delivery event");
+        assertEquals("state RUNNING -> CRASHED",
+                events.get(events.size() - 1),
+                "the machine crashes after the #DF handler");
     }
 
     // --- helpers ---
@@ -184,15 +220,31 @@ class FaultGoldenTest extends GoldenTestBase {
      * and steps. With no IDT entry and no Java handler the fault fails
      * delivery, cascades to #DF and crashes the machine; the faulting
      * instruction leaves no partial changes.
+     *
+     * <p>Since issue #45 the log also shows the delivery attempts: the
+     * original vector's {@link ExceptionDeliveryEvent} first, then the
+     * #DF vector's event, then the crash. A failed delivery and the
+     * subsequent #DF are therefore distinguishable in the log.
+     *
+     * @param vector the faulting exception vector (0 #DE, 6 #UD,
+     *            13 #GP)
+     * @param errorCode the error code of the original fault, or -1
+     *            when the vector carries none
      */
-    private void expectCrash(byte... instruction) {
+    private void expectCrash(int vector, int errorCode, byte... instruction) {
         load(CODE, instruction);
         cpu.getRegisters().setEip(CODE);
         cpu.step();
         assertEquals(CpuState.CRASHED, cpu.getState(), "undelivered fault crashes");
         assertEquals(CODE, cpu.getRegisters().getEip(), "eip must still point at the "
                 + "faulting instruction");
-        assertEquals(List.of("state RUNNING -> CRASHED"), events,
-                "the only event is the crash");
+        String error = errorCode < 0 ? "none" : String.format("%08X", errorCode);
+        String returnEip = String.format("%08X", CODE);
+        assertEquals(List.of(
+                "exception vector=" + vector + " error=" + error
+                        + " returnEIP=" + returnEip,
+                "exception vector=8 error=00000000 returnEIP=" + returnEip,
+                "state RUNNING -> CRASHED"), events,
+                "failed delivery, #DF cascade, then crash");
     }
 }

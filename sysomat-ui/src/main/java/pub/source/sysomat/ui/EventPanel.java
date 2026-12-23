@@ -42,6 +42,7 @@ public final class EventPanel extends JPanel {
             EventLog.Entry.Kind.MEMORY_READ,
             EventLog.Entry.Kind.MEMORY_WRITE,
             EventLog.Entry.Kind.STATE_CHANGE,
+            EventLog.Entry.Kind.EXCEPTION_DELIVERY,
             EventLog.Entry.Kind.EXTERNAL};
     private static final String[] KIND_KEYS = {
             "event.filter.all",
@@ -49,6 +50,7 @@ public final class EventPanel extends JPanel {
             "event.filter.memoryRead",
             "event.filter.memoryWrite",
             "event.filter.state",
+            "event.filter.exceptionDelivery",
             "event.filter.external"};
 
     /** The application model supplying messages and shared state. */

@@ -13,6 +13,7 @@ package pub.source.sysomat.machine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import pub.source.sysomat.machine.cpu.ExceptionDeliveryEvent;
 import pub.source.sysomat.machine.cpu.T386SxCpu;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +39,23 @@ class EventLogTest {
                 "events belong to the instruction before its tick");
         assertEquals(0, log.size(), "draining clears the protocol log");
         assertTrue(log.drainEntries().isEmpty(), "a second drain is empty");
+    }
+
+    @Test
+    @DisplayName("exception delivery events have their own filter category")
+    void exceptionDeliveryEventsAreTyped() {
+        T386SxCpu cpu = new T386SxCpu(new PhysicalMemory(64 * 1024));
+        EventLog log = new EventLog();
+        log.attach(cpu);
+
+        log.onCpuEvent(new ExceptionDeliveryEvent(13, 0, 0x00001000));
+
+        EventLog.Entry entry = log.getEntries().get(0);
+        assertEquals(EventLog.Entry.Kind.EXCEPTION_DELIVERY, entry.getKind());
+        assertEquals("exception vector=13 error=00000000 returnEIP=00001000",
+                entry.getText());
+        assertEquals(cpu.getLogicalTime(), entry.getLogicalTime(),
+                "the entry carries the logical simulator timestamp");
     }
 
     @Test
