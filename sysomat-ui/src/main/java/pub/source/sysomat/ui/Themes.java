@@ -10,9 +10,14 @@
  */
 package pub.source.sysomat.ui;
 
+import java.awt.Color;
+import java.awt.Font;
+
 import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.plaf.ColorUIResource;
+import javax.swing.plaf.FontUIResource;
 
 /**
  * Installs the retro colour themes (issue #48) on top of FlatLaf, the
@@ -63,90 +68,102 @@ final class Themes {
         }
     }
 
+    /**
+     * Registers colours as UI resources so a later LAF switch can replace them.
+     */
+    private static void putColor(String key, Color color) {
+        UIManager.put(key, new ColorUIResource(color));
+    }
+
+    /** Registers fonts as UI resources for the same reason as putColor. */
+    private static void putFont(String key, Font font) {
+        UIManager.put(key, new FontUIResource(font));
+    }
+
     private static void applyPalette(RetroPalette palette) {
-        UIManager.put("background", palette.background());
-        UIManager.put("foreground", palette.ink());
-        UIManager.put("control", palette.panel());
-        UIManager.put("controlHighlight", palette.inkBright());
-        UIManager.put("controlShadow", palette.line());
-        UIManager.put("controlDisabled", palette.panelRecessed());
-        UIManager.put("info", palette.panelRecessed());
-        UIManager.put("infoForeground", palette.ink());
-        UIManager.put("text", palette.panelRecessed());
-        UIManager.put("textForeground", palette.ink());
-        UIManager.put("textInactive", palette.panel());
-        UIManager.put("textInactiveForeground", palette.inkDim());
-        UIManager.put("textHighlight", palette.accent());
-        UIManager.put("textHighlightForeground", palette.inkBright());
+        putColor("background", palette.background());
+        putColor("foreground", palette.ink());
+        putColor("control", palette.panel());
+        putColor("controlHighlight", palette.inkBright());
+        putColor("controlShadow", palette.line());
+        putColor("controlDisabled", palette.panelRecessed());
+        putColor("info", palette.panelRecessed());
+        putColor("infoForeground", palette.ink());
+        putColor("text", palette.panelRecessed());
+        putColor("textForeground", palette.ink());
+        putColor("textInactive", palette.panel());
+        putColor("textInactiveForeground", palette.inkDim());
+        putColor("textHighlight", palette.accent());
+        putColor("textHighlightForeground", palette.inkBright());
 
-        UIManager.put("TextComponent.background", palette.panelRecessed());
-        UIManager.put("TextComponent.foreground", palette.ink());
-        UIManager.put("TextComponent.caretColor", palette.inkBright());
-        UIManager.put("TextComponent.selectionBackground", palette.accent());
-        UIManager.put("TextComponent.selectionForeground", palette.inkBright());
-        UIManager.put("TextComponent.font", palette.machineFont());
-        UIManager.put("Label.foreground", palette.ink());
-        UIManager.put("Label.disabledForeground", palette.inkDim());
-        UIManager.put("Panel.background", palette.panel());
-        UIManager.put("Panel.foreground", palette.ink());
+        putColor("TextComponent.background", palette.panelRecessed());
+        putColor("TextComponent.foreground", palette.ink());
+        putColor("TextComponent.caretColor", palette.inkBright());
+        putColor("TextComponent.selectionBackground", palette.accent());
+        putColor("TextComponent.selectionForeground", palette.inkBright());
+        putFont("TextComponent.font", palette.machineFont());
+        putColor("Label.foreground", palette.ink());
+        putColor("Label.disabledForeground", palette.inkDim());
+        putColor("Panel.background", palette.panel());
+        putColor("Panel.foreground", palette.ink());
 
-        UIManager.put("Button.background", palette.panel());
-        UIManager.put("Button.foreground", palette.ink());
-        UIManager.put("Button.defaultBackground", palette.accent());
-        UIManager.put("Button.defaultForeground", palette.inkBright());
-        UIManager.put("Button.pressedBackground", palette.panelRecessed());
-        UIManager.put("Button.pressedForeground", palette.inkBright());
-        UIManager.put("Button.borderColor", palette.line());
-        UIManager.put("Button.focusedBorderColor", palette.accent());
+        putColor("Button.background", palette.panel());
+        putColor("Button.foreground", palette.ink());
+        putColor("Button.defaultBackground", palette.accent());
+        putColor("Button.defaultForeground", palette.inkBright());
+        putColor("Button.pressedBackground", palette.panelRecessed());
+        putColor("Button.pressedForeground", palette.inkBright());
+        putColor("Button.borderColor", palette.line());
+        putColor("Button.focusedBorderColor", palette.accent());
 
-        UIManager.put("TabbedPane.background", palette.panel());
-        UIManager.put("TabbedPane.foreground", palette.ink());
-        UIManager.put("TabbedPane.selectedBackground", palette.panelRecessed());
-        UIManager.put("TabbedPane.selectedForeground", palette.inkBright());
-        UIManager.put("TabbedPane.shadow", palette.line());
-        UIManager.put("TabbedPane.highlight", palette.inkBright());
+        putColor("TabbedPane.background", palette.panel());
+        putColor("TabbedPane.foreground", palette.ink());
+        putColor("TabbedPane.selectedBackground", palette.panelRecessed());
+        putColor("TabbedPane.selectedForeground", palette.inkBright());
+        putColor("TabbedPane.shadow", palette.line());
+        putColor("TabbedPane.highlight", palette.inkBright());
 
-        UIManager.put("Table.background", palette.panelRecessed());
-        UIManager.put("Table.foreground", palette.ink());
-        UIManager.put("Table.selectionBackground", palette.accent());
-        UIManager.put("Table.selectionForeground", palette.inkBright());
-        UIManager.put("Table.gridColor", palette.line());
-        UIManager.put("Table.font", palette.machineFont());
-        UIManager.put("Tree.background", palette.panelRecessed());
-        UIManager.put("Tree.foreground", palette.ink());
-        UIManager.put("Tree.selectionBackground", palette.accent());
-        UIManager.put("Tree.selectionForeground", palette.inkBright());
-        UIManager.put("Tree.textBackground", palette.panelRecessed());
-        UIManager.put("Tree.textForeground", palette.ink());
-        UIManager.put("Tree.font", palette.machineFont());
+        putColor("Table.background", palette.panelRecessed());
+        putColor("Table.foreground", palette.ink());
+        putColor("Table.selectionBackground", palette.accent());
+        putColor("Table.selectionForeground", palette.inkBright());
+        putColor("Table.gridColor", palette.line());
+        putFont("Table.font", palette.machineFont());
+        putColor("Tree.background", palette.panelRecessed());
+        putColor("Tree.foreground", palette.ink());
+        putColor("Tree.selectionBackground", palette.accent());
+        putColor("Tree.selectionForeground", palette.inkBright());
+        putColor("Tree.textBackground", palette.panelRecessed());
+        putColor("Tree.textForeground", palette.ink());
+        putFont("Tree.font", palette.machineFont());
 
-        UIManager.put("ScrollBar.background", palette.panel());
-        UIManager.put("ScrollBar.foreground", palette.ink());
-        UIManager.put("ScrollBar.thumb", palette.line());
-        UIManager.put("ScrollBar.thumbHighlight", palette.inkDim());
-        UIManager.put("ScrollBar.thumbShadow", palette.line());
-        UIManager.put("ScrollBar.track", palette.panelRecessed());
-        UIManager.put("ScrollBar.trackHighlight", palette.panel());
+        putColor("ScrollBar.background", palette.panel());
+        putColor("ScrollBar.foreground", palette.ink());
+        putColor("ScrollBar.thumb", palette.line());
+        putColor("ScrollBar.thumbHighlight", palette.inkDim());
+        putColor("ScrollBar.thumbShadow", palette.line());
+        putColor("ScrollBar.track", palette.panelRecessed());
+        putColor("ScrollBar.trackHighlight", palette.panel());
 
-        UIManager.put("TitledBorder.titleColor", palette.ink());
-        UIManager.put("TitledBorder.border", palette.line());
-        UIManager.put("Separator.foreground", palette.line());
-        UIManager.put("Separator.background", palette.panel());
-        UIManager.put("ToolTip.background", palette.panelRecessed());
-        UIManager.put("ToolTip.foreground", palette.ink());
-        UIManager.put("PopupMenu.background", palette.panel());
-        UIManager.put("PopupMenu.foreground", palette.ink());
-        UIManager.put("Menu.background", palette.panel());
-        UIManager.put("Menu.foreground", palette.ink());
-        UIManager.put("Menu.selectionBackground", palette.accent());
-        UIManager.put("Menu.selectionForeground", palette.inkBright());
-        UIManager.put("MenuItem.background", palette.panel());
-        UIManager.put("MenuItem.foreground", palette.ink());
-        UIManager.put("MenuItem.selectionBackground", palette.accent());
-        UIManager.put("MenuItem.selectionForeground", palette.inkBright());
-        UIManager.put("CheckBox.background", palette.panel());
-        UIManager.put("CheckBox.foreground", palette.ink());
-        UIManager.put("RadioButton.background", palette.panel());
-        UIManager.put("RadioButton.foreground", palette.ink());
+        putColor("TitledBorder.titleColor", palette.ink());
+        putColor("TitledBorder.border", palette.line());
+        putColor("Separator.foreground", palette.line());
+        putColor("Separator.background", palette.panel());
+        putColor("ToolTip.background", palette.panelRecessed());
+        putColor("ToolTip.foreground", palette.ink());
+        putColor("PopupMenu.background", palette.panel());
+        putColor("PopupMenu.foreground", palette.ink());
+        putColor("Menu.background", palette.panel());
+        putColor("Menu.foreground", palette.ink());
+        putColor("Menu.selectionBackground", palette.accent());
+        putColor("Menu.selectionForeground", palette.inkBright());
+        putColor("MenuItem.background", palette.panel());
+        putColor("MenuItem.foreground", palette.ink());
+        putColor("MenuItem.selectionBackground", palette.accent());
+        putColor("MenuItem.selectionForeground", palette.inkBright());
+        putColor("CheckBox.background", palette.panel());
+        putColor("CheckBox.foreground", palette.ink());
+        putColor("RadioButton.background", palette.panel());
+        putColor("RadioButton.foreground", palette.ink());
     }
 }

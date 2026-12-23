@@ -17,7 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import java.awt.Color;
 import java.awt.Font;
 
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
 import javax.swing.LookAndFeel;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import org.junit.jupiter.api.DisplayName;
@@ -95,6 +100,42 @@ class ThemesTest {
                     UIManager.getColor("Label.foreground"));
             assertEquals(RetroPalette.PHOSPHOR.accent(),
                     UIManager.getColor("Table.selectionBackground"));
+        } finally {
+            restore(previous);
+        }
+    }
+
+    @Test
+    @DisplayName("switching an existing component tree to Phosphor updates colours")
+    void switchingExistingTreeToPhosphor() {
+        LookAndFeel previous = UIManager.getLookAndFeel();
+        try {
+            Themes.apply(Theme.WORKBENCH);
+            JPanel root = new JPanel();
+            JLabel label = new JLabel("Registers");
+            JButton button = new JButton("Run");
+            JTabbedPane tabs = new JTabbedPane();
+            tabs.addTab("Memory", new JPanel());
+            root.add(label);
+            root.add(button);
+            root.add(tabs);
+
+            Themes.apply(Theme.PHOSPHOR);
+            SwingUtilities.updateComponentTreeUI(root);
+
+            assertEquals(RetroPalette.PHOSPHOR.panel(), root.getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.ink(), label.getForeground());
+            assertEquals(RetroPalette.PHOSPHOR.panel(), button.getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.panel(), tabs.getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.ink(), tabs.getForeground());
+
+            Themes.apply(Theme.WORKBENCH);
+            SwingUtilities.updateComponentTreeUI(root);
+            assertEquals(RetroPalette.WORKBENCH.panel(), root.getBackground());
+            assertEquals(RetroPalette.WORKBENCH.ink(), label.getForeground());
+            assertEquals(RetroPalette.WORKBENCH.panel(), button.getBackground());
+            assertEquals(RetroPalette.WORKBENCH.panel(), tabs.getBackground());
+            assertEquals(RetroPalette.WORKBENCH.ink(), tabs.getForeground());
         } finally {
             restore(previous);
         }
