@@ -143,6 +143,19 @@ public class PhysicalMemory implements MemoryBus {
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * <p>This check only validates the range and does not emit an event.</p>
+     */
+    @Override
+    public void checkAccess(int address, int length, boolean write) {
+        if (length < 1) {
+            throw new IllegalArgumentException("length must be at least 1");
+        }
+        checkRange(address, length);
+    }
+
+    /**
      * Clears the whole memory. The size and the registered listeners are
      * kept.
      */

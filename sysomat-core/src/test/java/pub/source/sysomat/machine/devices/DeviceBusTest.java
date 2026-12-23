@@ -13,7 +13,6 @@ package pub.source.sysomat.machine.devices;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import pub.source.sysomat.machine.MemoryRangeException;
 import pub.source.sysomat.machine.PhysicalMemory;
 import org.junit.jupiter.api.Test;
 
@@ -54,16 +53,16 @@ class DeviceBusTest {
 
     @Test
     void byteAccessesInsideMmioRangesAreRejected() {
-        assertThrows(MemoryRangeException.class, () -> bus.readByte(0xF0000000));
-        assertThrows(MemoryRangeException.class, () -> bus.writeByte(0xF0000004, 1));
+        assertThrows(MmioAccessException.class, () -> bus.readByte(0xF0000000));
+        assertThrows(MmioAccessException.class, () -> bus.writeByte(0xF0000004, 1));
     }
 
     @Test
     void unalignedWordsInsideMmioRangesHitTheRangeCheck() {
         // The device bus rejects the unaligned access itself; it must
         // not fall through to the backing memory.
-        assertThrows(MemoryRangeException.class, () -> bus.readWord(0xF0000002));
-        assertThrows(MemoryRangeException.class, () -> bus.writeWord(0xF000000A, 1));
+        assertThrows(MmioAccessException.class, () -> bus.readWord(0xF0000002));
+        assertThrows(MmioAccessException.class, () -> bus.writeWord(0xF000000A, 1));
     }
 
     @Test

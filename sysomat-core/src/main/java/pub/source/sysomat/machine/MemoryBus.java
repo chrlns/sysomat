@@ -61,4 +61,20 @@ public interface MemoryBus {
      *         the bus
      */
     void writeWord(int address, int value);
+
+    /**
+     * Checks whether an access can be carried out without performing the
+     * data access itself or emitting data-access events. Implementations
+     * use this to preserve atomicity when a multi-byte access is split
+     * into several physical accesses. Address translation and its
+     * documented page-table updates are separate from the data access.
+     *
+     * @param address start address of the access
+     * @param length  number of bytes to check, at least 1
+     * @param write   true for a write access, false for a read
+     * @throws MemoryRangeException if the access is outside the available
+     *             resources or violates a bus rule
+     * @throws IllegalArgumentException if {@code length} is less than 1
+     */
+    void checkAccess(int address, int length, boolean write);
 }

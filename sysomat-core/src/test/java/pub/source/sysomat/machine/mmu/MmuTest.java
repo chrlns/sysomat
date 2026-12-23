@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.machine.PhysicalMemory;
+import pub.source.sysomat.machine.cpu.DoubleFaultException;
 import pub.source.sysomat.machine.cpu.PageFaultException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +72,27 @@ class MmuTest {
         PageFaultException fault = assertThrows(PageFaultException.class,
                 () -> mmu.translateAddress(VIRT, 3, PD, true));
         assertEquals(6, fault.getErrorCode(), "write from ring 3: bits 1 and 2");
+    }
+
+    @Test
+    void unreadableDirectoryRaisesDoubleFault() {
+        DoubleFaultException fault = assertThrows(DoubleFaultException.class,
+                () -> mmu.translateAddress(VIRT, 0, 0x20000, false));
+
+        assertEquals(8, fault.getVector());
+        assertEquals(0, fault.getErrorCode());
+    }
+
+    @Test
+    void unreadablePageTableRaisesDoubleFault() {
+        memory.writeWord(PD + ((VIRT >>> 22) & 0x3FF) * 4,
+                0x20000 | Mmu.ENTRY_PRESENT);
+
+        DoubleFaultException fault = assertThrows(DoubleFaultException.class,
+                () -> mmu.translateAddress(VIRT, 0, PD, false));
+
+        assertEquals(8, fault.getVector());
+        assertEquals(0, fault.getErrorCode());
     }
 
     @Test

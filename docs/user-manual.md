@@ -378,12 +378,19 @@ Ergebnis in `eax`:
 |---|---|---|
 | 0 | #DE | Division durch null oder Quotientenüberlauf. |
 | 6 | #UD | Ungültige Instruktion oder Operandenkombination. |
-| 8 | #DF | Doppelter Fehler bei der Exception-Zustellung. |
-| 13 | #GP | Privilegierter Zugriff, ungültiger Gate-Zugriff oder unzulässiger Speicherzugriff (einschließlich ungültiger MMIO-Breite/-Ausrichtung und Zugriffe außerhalb des RAM). |
-| 14 | #PF | Nicht präsent oder geschützte Seite. |
+| 8 | #DF | Fehlgeschlagene Exception-Zustellung oder ein Paging-Infrastrukturfehler der T386-SX. |
+| 13 | #GP | Privilegierter Zugriff, ungültiger Gate-Zugriff, direkter unzulässiger physischer Zugriff mit PG=0 oder ungültige MMIO-Breite/-Ausrichtung. |
+| 14 | #PF | Lesbarer Page-Table-Eintrag mit P=0 oder eine Seiten-Schutzverletzung. |
 
 Exceptions sind präzise: Die auslösende Instruktion behält keine
 Teiländerungen, `eip` zeigt auf sie und sie wird nach `iret` wiederholt.
+Bei aktiviertem Paging lösen ein unlesbarer PDE/PTE, ein unlesbarer
+CR3-/Tabellenzeiger (etwa außerhalb des RAM) oder ein présentes Mapping
+auf ein nicht vorhandenes Ziel #DF mit Error Code 0 aus. Diese T386-SX-Regel ruft nicht den normalen
+#PF-Handler auf und überschreibt `cr2` nicht. Direkte Zugriffe außerhalb
+des RAM bei PG=0 bleiben #GP. Gerätebereiche haben Vorrang vor RAM: Ein
+später registriertes Gerät kann eine zuvor nicht verfügbare Adresse gültig
+machen.
 
 <a id="sec-assembler"></a>
 

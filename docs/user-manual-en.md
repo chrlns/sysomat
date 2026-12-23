@@ -365,12 +365,17 @@ result in `eax`:
 |---|---|---|
 | 0 | #DE | Division by zero or quotient overflow. |
 | 6 | #UD | Invalid instruction or operand combination. |
-| 8 | #DF | Double fault while delivering an exception. |
-| 13 | #GP | Privileged access, invalid gate access, or illegal memory access (including invalid MMIO width/alignment and out-of-RAM accesses). |
-| 14 | #PF | Page not present or protected. |
+| 8 | #DF | Failed exception delivery or a T386-SX paging-infrastructure failure. |
+| 13 | #GP | Privileged access, invalid gate access, direct illegal physical access with PG=0, or invalid MMIO width/alignment. |
+| 14 | #PF | Readable page-table entry with P=0 or a page-protection violation. |
 
 Exceptions are precise: the faulting instruction leaves no partial changes,
-`eip` points to it, and it is repeated after `iret`.
+`eip` points to it, and it is repeated after `iret`. With paging enabled, an
+unreadable PDE/PTE, an unreadable CR3/table pointer, or a present mapping whose
+target does not exist raises #DF with error code 0; this T386-SX rule does not
+invoke the ordinary #PF handler and does not overwrite `cr2`. Direct out-of-RAM
+accesses with PG=0 remain #GP. Device ranges take precedence over RAM, so a
+device registered later can make a previously unavailable address valid.
 
 <a id="sec-assembler"></a>
 

@@ -150,9 +150,11 @@ public class T386SxCpu implements Cpu {
         } catch (CpuFaultException fault) {
             deliverFault(fault);
         } catch (MemoryRangeException fault) {
-            // A bus range violation is an illegal guest access, not an
-            // MMU translation failure. Keep #PF for PageFaultException
-            // and contain every guest-reachable range error as #GP(0).
+            // Direct physical accesses (PG=0) and MMIO rule violations
+            // are illegal guest accesses. The MMU and MmuBus classify
+            // paging-infrastructure failures as DoubleFaultException
+            // before they reach this catch, so they are not misreported
+            // as #GP here.
             deliverFault(new GeneralProtectionFault(0,
                     "illegal memory access: " + fault.getMessage()));
         }

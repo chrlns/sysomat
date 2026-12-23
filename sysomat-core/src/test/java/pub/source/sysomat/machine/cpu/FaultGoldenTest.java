@@ -26,9 +26,11 @@ import org.junit.jupiter.api.Test;
  * still leaves no partial changes: {@code eip} points at it and the
  * registers keep their values (see {@code docs/ISA.md} section 4).
  *
- * <p>Bus range errors are illegal guest accesses as well: the CPU
+ * <p>Direct bus range errors are illegal guest accesses as well: the CPU
  * contains them as #GP with error code 0 instead of allowing a Java
- * runtime exception to escape {@code step()}.</p>
+ * runtime exception to escape {@code step()}. Paging-infrastructure
+ * failures are typed as #DF by the MMU and its bus before they reach this
+ * path.</p>
  */
 class FaultGoldenTest extends GoldenTestBase {
 

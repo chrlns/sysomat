@@ -13,9 +13,12 @@ package pub.source.sysomat.machine.cpu;
 /**
  * Double fault (#DF, vector 8): the delivery of an exception or
  * interrupt failed, for example because the trap frame could not be
- * built on an unmapped stack. The error code is always 0 (AGENTS.md
- * section 4.3, {@code docs/ISA.md} section 5). A failed #DF delivery
- * leaves the machine crashed.
+ * built on an unmapped stack. On the Teneon T386-SX this vector also
+ * reports a paging-infrastructure failure: an unreadable PDE/PTE, an
+ * unreadable CR3/table pointer, or a present mapping whose target does not
+ * exist. The error code is always 0 (AGENTS.md section 4.3,
+ * {@code docs/ISA.md} section 5). A failed #DF delivery leaves the
+ * machine crashed.
  */
 public class DoubleFaultException extends CpuFaultException {
 
@@ -28,6 +31,17 @@ public class DoubleFaultException extends CpuFaultException {
      */
     public DoubleFaultException(String reason) {
         super(8, reason);
+    }
+
+    /**
+     * Creates the fault and retains the lower-level cause for
+     * diagnostics.
+     *
+     * @param reason a human readable cause
+     * @param cause  the lower-level failure, never {@code null}
+     */
+    public DoubleFaultException(String reason, Throwable cause) {
+        super(8, reason, cause);
     }
 
     /**

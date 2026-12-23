@@ -138,9 +138,9 @@ For a shift count `n` (masked to 5 bits, `n = count & 31`):
 |---|---|---|
 | 0 | #DE | divide by zero or quotient overflow in `div`/`idiv` |
 | 6 | #UD | invalid opcode, invalid register code, invalid addressing mode, invalid operand combination |
-| 8 | #DF | double fault during exception delivery (task T2.1) |
-| 13 | #GP | privileged instruction in ring 3, invalid gate access, or illegal memory access (tasks T1.4, T2.1) |
-| 14 | #PF | invalid or protected page access (task T3.1) |
+| 8 | #DF | failed exception delivery or T386-SX paging-infrastructure failure (unreadable page tables or a present mapping to a missing target) |
+| 13 | #GP | privileged instruction in ring 3, invalid gate access, direct illegal physical access with PG=0, or illegal MMIO width/alignment |
+| 14 | #PF | readable page-table entry with P=0 or a page-protection violation |
 
 Exceptions are precise: the faulting instruction leaves no partial
 changes, `eip` points at it, and after delivery it is repeated (AGENTS.md
@@ -337,12 +337,14 @@ effect (AGENTS.md section 4.5). Register `i` of a device with port base
 
 The `DeviceBus` serves device registers from the MMIO ranges and
 everything else from RAM. Device accesses are 32-bit and aligned: byte
-accesses and unaligned word accesses inside a device range raise a
-range exception at the bus level. The CPU translates every
-guest-reachable range error into #GP (vector 13, error code 0), so no
-Java runtime exception escapes `step()`. Because MMIO works through
-ordinary loads and stores, ring-3 code can reach the console without
-`in`/`out`.
+accesses and unaligned word accesses inside a device range raise the
+distinct `MmioAccessException` at the bus level. The CPU delivers these
+rule violations as #GP (vector 13, error code 0), so no Java runtime
+exception escapes `step()`. Device ranges take precedence over RAM: if a
+device is registered later at an address that previously had no backing
+resource, the same access becomes valid; its width/alignment rules still
+apply. Because MMIO works through ordinary loads and stores, ring-3 code
+can reach the console without `in`/`out`.
 
 ### 6.2 in / out
 
@@ -410,7 +412,10 @@ the faulting instruction afterwards, which then translates.
 With PG clear, virtual equals physical and no page protection applies.
 With PG set, every access goes through the MMU: `cr3` holds the physical
 base of the page directory, 1024 entries of 4 bytes, each pointing at a
-page table with 1024 entries of 4 bytes; pages are 4 KiB.
+page table with 1024 entries of 4 bytes; pages are 4 KiB. Low CR3 bits
+are masked consistently with the normalized-CR3 invariant (issue #12);
+an unreadable resulting directory or table pointer is an infrastructure
+failure, not a new reserved-bit rule.
 
 Entry bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address
 (31-12). A swapped-out page has P=0, bit 9 set and the swap slot in
@@ -483,27 +488,36 @@ stores), the timer and swap pages are kernel-only.
 
 ### 7.3 Page faults
 
-A failed translation or a protected access raises #PF (vector 14) with
-the error code of AGENTS.md section 4.3: bit 0 protection violation
-(else not present), bit 1 write access, bit 2 from ring 3. The machine
-writes the faulting virtual address to `cr2` before delivery. Faults are
-precise, including a fault on the instruction fetch itself: `eip` still
-points at the faulting instruction and the handler may skip it by
-editing the frame.
+A readable page-table entry with P=0 or a protected access raises #PF
+(vector 14) with the error code of AGENTS.md section 4.3: bit 0
+protection violation (else not present), bit 1 write access, bit 2 from
+ring 3. The machine writes the faulting virtual address to `cr2` before
+delivery. Faults are precise, including a fault on the instruction fetch
+itself: `eip` still points at the faulting instruction and the handler
+may skip it by editing the frame.
 
-A range error from the physical bus is different: out-of-RAM accesses
-and invalid MMIO width or alignment are illegal accesses and raise #GP
-with error code 0. #PF is reserved for virtual-page translation and
-page-permission failures.
+The T386-SX distinguishes physical-bus failures by cause. Direct
+out-of-RAM accesses with PG=0 and invalid MMIO width or alignment raise
+#GP with error code 0. With paging enabled, an unreadable PDE/PTE, an
+unreadable CR3/table pointer, or a present mapping whose target does not
+exist raises #DF with error code 0 as a documented T386-SX
+paging-infrastructure failure; this is not a general 80386 out-of-RAM
+rule. #DF does not write `cr2` and does not invoke the ordinary #PF
+handler. If delivery of any exception fails, the existing #DF cascade
+applies and a failed #DF delivery leaves the machine `CRASHED`.
+Devices take precedence over the RAM check, so registering a device at a
+previously unavailable physical address makes that address valid without
+changing the MMIO rule violations to #DF.
 
 A write access faults with the write bit even when the machine's
 old-value read for the write event touches the page first: the read is
 part of the write access.
 
 Accesses that cross a page boundary (word operands at the end of a
-page) are translated byte by byte before the first byte is read or
-written, so a fault leaves no partial effect. Fixed-length instructions
-never cross a page boundary themselves.
+page) are translated byte by byte and all physical targets are checked
+before the first byte is read or written, so a translation or physical
+bus fault leaves no partial effect. Fixed-length instructions never cross
+a page boundary themselves.
 
 ### 7.4 Control registers
 

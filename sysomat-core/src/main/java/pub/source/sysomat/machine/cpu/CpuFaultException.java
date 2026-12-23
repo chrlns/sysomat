@@ -34,7 +34,18 @@ public class CpuFaultException extends RuntimeException {
      * @param message a human readable cause
      */
     public CpuFaultException(int vector, String message) {
-        super("CPU exception #" + vector + ": " + message);
+        this(vector, message, null);
+    }
+
+    /**
+     * Creates the fault with a lower-level cause for diagnostics.
+     *
+     * @param vector  the exception vector
+     * @param message a human readable cause
+     * @param cause   the lower-level failure, or {@code null}
+     */
+    protected CpuFaultException(int vector, String message, Throwable cause) {
+        super("CPU exception #" + vector + ": " + message, cause);
         this.vector = vector;
     }
 

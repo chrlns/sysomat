@@ -11,6 +11,8 @@
 package pub.source.sysomat.machine.mmu;
 
 import pub.source.sysomat.machine.MemoryBus;
+import pub.source.sysomat.machine.MemoryRangeException;
+import pub.source.sysomat.machine.cpu.DoubleFaultException;
 import pub.source.sysomat.machine.cpu.PageFaultException;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +32,10 @@ import java.util.List;
  * <p>Ring 0 ignores the R/W bit, like the 80386. Accessing a page sets
  * A, writing sets D; clearing A bits requires flushing the TLB (task
  * T3.2). The walk reads and updates page tables through the given bus
- * without emitting CPU events, like instruction fetch.</p>
+ * without emitting CPU events, like instruction fetch. A readable entry
+ * with P=0 or a protection violation remains a {@link PageFaultException};
+ * an unreadable entry or an A/D update that cannot be written is a
+ * T386-SX paging-infrastructure failure and raises {@link DoubleFaultException}.</p>
  *
  * <p>Translations are cached in the fully associative {@link Tlb} with
  * FIFO replacement (default 16 entries); a hit answers protection and
@@ -118,6 +123,8 @@ public class Mmu {
      * @return the physical address of the byte
      * @throws PageFaultException if the page is not present or the
      *             access violates U/S or R/W
+     * @throws DoubleFaultException if a page-table entry cannot be read
+     *             or updated, or the table pointer is invalid
      */
     public int translateAddress(int virtualAddress, int cpl, int cr3, boolean write) {
         int offset = virtualAddress & OFFSET_MASK;
@@ -135,22 +142,27 @@ public class Mmu {
             if (write && (cachedLeaf & ENTRY_DIRTY) == 0) {
                 // The cached D bit is clear: write D back to the page
                 // table, like the walk on a miss would.
-                cachedLeaf |= ENTRY_DIRTY;
-                cached.setLeafEntry(cachedLeaf);
-                pageTableBus.writeWord(cached.getLeafAddress(), cachedLeaf);
+                int updatedLeaf = cachedLeaf | ENTRY_DIRTY;
+                writeEntry(cached.getLeafAddress(), updatedLeaf, virtualAddress,
+                        "page table entry");
+                cached.setLeafEntry(updatedLeaf);
             }
             return cached.getFrame() | offset;
         }
         // Miss: walk the page tables, update A/D and cache the result.
+        // Low CR3 bits are normalized deliberately (issue #12); an
+        // unreadable resulting directory/table pointer is an
+        // infrastructure failure, not a new reserved-bit rule.
         int directoryBase = cr3 & FRAME_MASK;
-        int directoryEntry = pageTableBus.readWord(
-                directoryBase + ((virtualAddress >>> 22) & 0x3FF) * 4);
+        int directoryEntry = readEntry(
+                directoryBase + ((virtualAddress >>> 22) & 0x3FF) * 4,
+                virtualAddress, "page directory entry");
         if ((directoryEntry & ENTRY_PRESENT) == 0) {
             throw notPresent(virtualAddress, cpl, write, "no page directory entry");
         }
         int tableBase = directoryEntry & FRAME_MASK;
         int leafAddress = tableBase + ((virtualAddress >>> 12) & 0x3FF) * 4;
-        int leafEntry = pageTableBus.readWord(leafAddress);
+        int leafEntry = readEntry(leafAddress, virtualAddress, "page table entry");
         if ((leafEntry & ENTRY_PRESENT) == 0) {
             throw notPresent(virtualAddress, cpl, write, "page not present");
         }
@@ -162,11 +174,11 @@ public class Mmu {
         }
         if ((leafEntry & ENTRY_ACCESSED) == 0) {
             leafEntry |= ENTRY_ACCESSED;
-            pageTableBus.writeWord(leafAddress, leafEntry);
+            writeEntry(leafAddress, leafEntry, virtualAddress, "page table entry");
         }
         if (write && (leafEntry & ENTRY_DIRTY) == 0) {
             leafEntry |= ENTRY_DIRTY;
-            pageTableBus.writeWord(leafAddress, leafEntry);
+            writeEntry(leafAddress, leafEntry, virtualAddress, "page table entry");
         }
         tlb.insert(virtualAddress >>> 12, leafEntry & FRAME_MASK, leafEntry, leafAddress);
         return (leafEntry & FRAME_MASK) | offset;
@@ -201,6 +213,39 @@ public class Mmu {
             }
         }
         return result;
+    }
+
+    /**
+     * Reads one page-table entry and classifies a bus failure as a
+     * paging-infrastructure #DF. A readable P=0 entry is handled by the
+     * caller as an ordinary #PF instead.
+     */
+    private int readEntry(int address, int virtualAddress, String entryKind) {
+        try {
+            return pageTableBus.readWord(address);
+        } catch (MemoryRangeException fault) {
+            throw infrastructure("read", entryKind, address, virtualAddress, fault);
+        }
+    }
+
+    /** Writes one A/D update with the same infrastructure classification. */
+    private void writeEntry(int address, int value, int virtualAddress,
+            String entryKind) {
+        try {
+            pageTableBus.writeWord(address, value);
+        } catch (MemoryRangeException fault) {
+            throw infrastructure("write", entryKind, address, virtualAddress, fault);
+        }
+    }
+
+    private static DoubleFaultException infrastructure(String operation,
+            String entryKind, int address, int virtualAddress,
+            MemoryRangeException cause) {
+        return new DoubleFaultException("paging infrastructure failure during "
+                + operation + " of " + entryKind + " at physical 0x"
+                + Integer.toHexString(address) + " for virtual 0x"
+                + Integer.toHexString(virtualAddress) + ": " + cause.getMessage(),
+                cause);
     }
 
     private static PageFaultException notPresent(int virtualAddress, int cpl,

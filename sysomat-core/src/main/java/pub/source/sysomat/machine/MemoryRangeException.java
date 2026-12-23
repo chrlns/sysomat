@@ -11,8 +11,9 @@
 package pub.source.sysomat.machine;
 
 /**
- * Raised when a memory access addresses bytes outside the physical memory.
- * The access leaves the memory unchanged.
+ * Raised for a physical memory or bus-range access failure. The access
+ * leaves the memory unchanged. Subclasses distinguish specific bus rules,
+ * such as illegal MMIO width or alignment, from an address outside RAM.
  */
 public class MemoryRangeException extends RuntimeException {
 
@@ -32,8 +33,20 @@ public class MemoryRangeException extends RuntimeException {
      * @param length  number of bytes the access wanted to touch
      */
     public MemoryRangeException(int address, int length) {
-        super("memory access outside physical memory: address=" + address
-                + " length=" + length);
+        this("memory access outside physical memory: address=" + address
+                + " length=" + length, address, length);
+    }
+
+    /**
+     * Creates a range exception with a more specific message for a
+     * subclass, such as an MMIO rule violation.
+     *
+     * @param message a human readable cause
+     * @param address start address of the failed access
+     * @param length  number of bytes the access wanted to touch
+     */
+    protected MemoryRangeException(String message, int address, int length) {
+        super(message);
         this.address = address;
         this.length = length;
     }
