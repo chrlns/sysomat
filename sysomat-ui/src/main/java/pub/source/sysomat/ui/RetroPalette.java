@@ -24,12 +24,16 @@ final class RetroPalette {
             new Color(0xB8B0A1), new Color(0xD8D2C4),
             new Color(0xCEC7B6), new Color(0x2B2B26),
             new Color(0x6A675E), new Color(0x111111),
-            new Color(0xE86A17), new Color(0x8F897C));
+            new Color(0xE86A17), new Color(0x8F897C),
+            new Color(0xA8D5BA), new Color(0x2E7D32),
+            new Color(0xD6B25E), new Color(0x2B2B26));
     static final RetroPalette PHOSPHOR = new RetroPalette(
             new Color(0x061106), new Color(0x0A1A0C),
             new Color(0x0D2410), new Color(0x4DFF7A),
             new Color(0x2E9948), new Color(0xC8FFD6),
-            new Color(0x7DFF9B), new Color(0x1D5A2C));
+            new Color(0x7DFF9B), new Color(0x1D5A2C),
+            new Color(0x0D2410), new Color(0x4DFF7A),
+            new Color(0x7DFF9B), new Color(0xC8FFD6));
 
     private final Color background;
     private final Color panel;
@@ -39,12 +43,17 @@ final class RetroPalette {
     private final Color inkBright;
     private final Color accent;
     private final Color line;
+    private final Color pcbBackground;
+    private final Color pcbTrace;
+    private final Color pcbPad;
+    private final Color pcbSilk;
     private final Font machineFont = new Font(Font.MONOSPACED,
             Font.PLAIN, 13);
 
     private RetroPalette(Color background, Color panel,
             Color panelRecessed, Color ink, Color inkDim, Color inkBright,
-            Color accent, Color line) {
+            Color accent, Color line, Color pcbBackground, Color pcbTrace,
+            Color pcbPad, Color pcbSilk) {
         this.background = background;
         this.panel = panel;
         this.panelRecessed = panelRecessed;
@@ -53,6 +62,10 @@ final class RetroPalette {
         this.inkBright = inkBright;
         this.accent = accent;
         this.line = line;
+        this.pcbBackground = pcbBackground;
+        this.pcbTrace = pcbTrace;
+        this.pcbPad = pcbPad;
+        this.pcbSilk = pcbSilk;
     }
 
     /** @return the palette of the theme, with {@code null} selecting Workbench */
@@ -90,6 +103,26 @@ final class RetroPalette {
 
     Color line() {
         return line;
+    }
+
+    /** @return the green solder-mask background of the mainboard */
+    Color pcbBackground() {
+        return pcbBackground;
+    }
+
+    /** @return the copper-trace colour of the mainboard */
+    Color pcbTrace() {
+        return pcbTrace;
+    }
+
+    /** @return the pad and mounting-hole colour of the mainboard */
+    Color pcbPad() {
+        return pcbPad;
+    }
+
+    /** @return the silkscreen/outline colour of the mainboard */
+    Color pcbSilk() {
+        return pcbSilk;
     }
 
     Font machineFont() {

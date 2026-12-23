@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridLayout;
@@ -69,6 +70,8 @@ public final class SystemOverviewPanel extends JPanel {
     private final ConsoleModel consoleModel;
     /** CRT monitor on the left of the start-page hardware layout. */
     private CrtMonitorPanel monitor;
+    /** Green PCB mainboard on the right of the start-page layout. */
+    private MainboardPanel mainboard;
     /** Read-only console text displayed inside the monitor. */
     private JTextArea consoleOutput;
     /** Cards whose titles and buttons are retexted on language changes. */
@@ -125,6 +128,7 @@ public final class SystemOverviewPanel extends JPanel {
         buildContent();
         applyTexts();
         refresh();
+        applyVariant();
     }
 
     /**
@@ -156,10 +160,43 @@ public final class SystemOverviewPanel extends JPanel {
         render();
     }
 
-    /** Reapplies the monitor palette after a theme or variant change. */
+    /** Reapplies the hardware palettes after a theme or variant change. */
     void applyVariant() {
         if (monitor != null) {
             monitor.applyTheme(appModel.getTheme());
+        }
+        if (mainboard != null) {
+            mainboard.applyTheme(appModel.getTheme());
+        }
+        styleCards();
+    }
+
+    private void styleCards() {
+        RetroPalette palette = RetroPalette.forTheme(appModel.getTheme());
+        Color cardForeground;
+        if (appModel.getTheme() == Theme.WORKBENCH
+                && appModel.getVariant() == UiVariant.NORMAL) {
+            // Keep the normal Workbench text colour and its established
+            // contrast on the light-green solder mask.
+            cardForeground = getForeground();
+        } else {
+            cardForeground = appModel.getTheme() == Theme.WORKBENCH
+                    ? palette.ink() : palette.pcbSilk();
+        }
+        for (Card card : cards) {
+            card.panel.setOpaque(false);
+            card.title.setForeground(cardForeground);
+            if (card.content instanceof HardwarePanel diagram) {
+                diagram.setBackground(appModel.getTheme() == Theme.PHOSPHOR
+                        ? palette.background() : palette.panel());
+                diagram.setForeground(palette.ink());
+            }
+            if (card.text != null) {
+                card.text.setOpaque(false);
+                card.text.setForeground(cardForeground);
+                card.scroll.setOpaque(false);
+                card.scroll.getViewport().setOpaque(false);
+            }
         }
     }
 
@@ -189,8 +226,9 @@ public final class SystemOverviewPanel extends JPanel {
         devicesCard = new Card("overview.card.devices",
                 "overview.detail.devices", Detail.DEVICES, 4);
 
-        MainboardPanel mainboard = new MainboardPanel();
-        mainboard.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        mainboard = new MainboardPanel();
+        mainboard.applyTheme(appModel.getTheme());
+        mainboard.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         addCard(mainboard, cpuCard, 0, 0, 1, 1.0);
         addCard(mainboard, memoryCard, 1, 0, 1, 1.0);
         addCard(mainboard, processesCard, 0, 1, 2, 0.0);
@@ -351,10 +389,14 @@ public final class SystemOverviewPanel extends JPanel {
     private final class Card {
 
         private final JPanel panel;
+        /** Optional hardware illustration mounted on the card. */
+        private final JComponent content;
         /** Card heading, styled together with the rest of the variant. */
         private final JLabel title;
         /** Text content, or {@code null} for a graphics card. */
         private final JTextArea text;
+        /** Scroll pane around text content, or {@code null} for graphics. */
+        private final JScrollPane scroll;
         private final JButton button;
         private final String titleKey;
         private final String buttonKey;
@@ -373,6 +415,7 @@ public final class SystemOverviewPanel extends JPanel {
                 JComponent content, int rows) {
             this.titleKey = titleKey;
             this.buttonKey = buttonKey;
+            this.content = content;
             panel = new JPanel(new BorderLayout(4, 4));
             panel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
             title = new JLabel();
@@ -383,11 +426,12 @@ public final class SystemOverviewPanel extends JPanel {
                 text.setFocusable(false);
                 text.setLineWrap(false);
                 text.setFont(MONO);
-                JScrollPane scroll = new JScrollPane(text);
+                scroll = new JScrollPane(text);
                 scroll.setBorder(BorderFactory.createEmptyBorder());
                 panel.add(scroll, BorderLayout.CENTER);
             } else {
                 text = null;
+                scroll = null;
                 panel.add(content, BorderLayout.CENTER);
             }
             button = new JButton();
