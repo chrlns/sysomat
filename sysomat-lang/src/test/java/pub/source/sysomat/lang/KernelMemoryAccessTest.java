@@ -89,6 +89,34 @@ class KernelMemoryAccessTest {
     }
 
     /**
+     * A cross-page read buffer in a present, non-writable text segment.
+     * Writable segments would start swapped when the frame pool is active.
+     */
+    private Program crossingWriteProgramInText() throws Exception {
+        StringBuilder bytes = new StringBuilder();
+        for (int i = 0; i < 32; i++) {
+            if (i > 0) {
+                bytes.append(", ");
+            }
+            bytes.append(65 + i);
+        }
+        return assembler.assemble(String.join("\n",
+                "section .text",
+                "org 0x00800000",
+                "start:",
+                "    mov eax, 2",
+                "    mov ebx, buffer",
+                "    mov ecx, 32",
+                "    int 0x80",
+                "    mov eax, 1",
+                "    xor ebx, ebx",
+                "    int 0x80",
+                "org 0x00800FF0",
+                "buffer:",
+                "    db " + bytes));
+    }
+
+    /**
      * Maps a page to a different frame and poisons the old frame. A
      * linear physical read would therefore produce the poison rather
      * than the bytes in the newly mapped frame.
@@ -246,6 +274,64 @@ class KernelMemoryAccessTest {
         assertEquals(0, first.getExitCode());
         assertEquals(2, loader.getPageFaultHandler().getServedFaultCount(),
                 "one page is touched directly, the other by the syscall");
+    }
+
+    /**
+     * A synthetic #PF from write() must prefer the guest IDT gate over the
+     * registered Java strategy. The handler marks the existing frame present
+     * again; the retried write then prints the complete buffer.
+     */
+    @Test
+    void writeSyntheticFaultUsesGuestIdtHandlerAndRetries() throws Exception {
+        Loader loader = new Loader(RAM, 1024,
+                BootInfo.DEFAULT_MAX_PROCESSES, POOL_BYTES);
+        loader.load(crossingWriteProgramInText());
+        String moduleSource = String.join("\n",
+                "int faults;",
+                "__interrupt(14) void onFault() {",
+                "  faults = faults + 1;",
+                "  asm {",
+                "    mov eax, cr2",
+                "    mov ecx, eax",
+                "    shr ecx, 12",
+                "    and ecx, 0x3FF",
+                "    shl ecx, 2",
+                "    mov edx, eax",
+                "    shr edx, 22",
+                "    shl edx, 2",
+                "    mov eax, cr3",
+                "    add eax, 0xC0000000",
+                "    add eax, edx",
+                "    mov eax, [eax]",
+                "    and eax, 0xFFFFF000",
+                "    add eax, 0xC0000000",
+                "    add eax, ecx",
+                "    mov ecx, [eax]",
+                "    or ecx, 1",
+                "    mov [eax], ecx",
+                "    mov eax, cr3",
+                "    mov cr3, eax",
+                "  }",
+                "}");
+        Program module = assembleModule(moduleSource);
+        loader.loadKernelModule(module);
+        loader.setIdtHandler(14, module.getSymbols().get("onFault"), 0);
+        Process first = loader.getKernel().getRunning();
+        int cr3 = first.getContext().getCr3();
+        unmapPage(loader, cr3, SECOND_PAGE);
+
+        runToQuiescence(loader, 2000);
+
+        assertEquals(expectedBuffer(), loader.getConsole().getOutputText(),
+                "the retried write must print the complete buffer");
+        assertEquals(ProcessState.TERMINATED, first.getState());
+        assertEquals(0, first.getExitCode());
+        assertEquals(0, first.getFaultVector());
+        assertEquals(1, readVirtualWord(loader, cr3,
+                module.getSymbols().get("faults")),
+                "the guest IDT handler must serve the synthetic write fault");
+        assertEquals(0, loader.getPageFaultHandler().getServedFaultCount(),
+                "the guest IDT handler must take precedence over Java");
     }
 
     @Test
