@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
@@ -102,6 +103,16 @@ class DisassemblyModelTest {
         String row = dis.getRow(0);
         assertTrue(row.startsWith("  "), "not running");
         assertTrue(row.contains("<unmapped>"), row);
+    }
+
+    @Test
+    @DisplayName("the unmapped marker follows the selected language")
+    void localizedUnmappedMarker() {
+        DisassemblyModel dis = new DisassemblyModel(TestMachines.sampleLoader());
+        dis.setStartAddress(0x20000000);
+        dis.setCount(1);
+        dis.setMessages(Messages.forLocale(Locale.GERMAN));
+        assertTrue(dis.getRow(0).contains("<nicht abgebildet>"));
     }
 
     @Test

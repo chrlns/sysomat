@@ -35,7 +35,7 @@ import java.util.Map;
 
 /**
  * The code generator of the SysC stage 1 language (tasks T6.3 and
- * T6.4). It turns an analyzed {@link SyscUnit} into EDU32 assembler
+ * T6.4). It turns an analyzed {@link SyscUnit} into Teneon T386-SX assembler
  * source text (AGENTS.md section 5) which the {@code Assembler} of
  * task T4.1 processes; every generated instruction line carries a
  * {@code ; sysc <line>} comment that maps it back to the source.
@@ -74,6 +74,7 @@ public final class SyscCodeGenerator {
     private int localSlots;
     private int stringCounter;
     private boolean currentFunctionIsHandler;
+    private int currentInterruptVector = -1;
 
     private SyscCodeGenerator() {
     }
@@ -215,6 +216,7 @@ public final class SyscCodeGenerator {
     private void emitFunction(SyscFunction function) {
         out.append(function.getName()).append(":\n");
         currentFunctionIsHandler = function.getInterruptVector() >= 0;
+        currentInterruptVector = function.getInterruptVector();
         if (currentFunctionIsHandler) {
             // The trap frame holds eip, eflags and, on a ring switch,
             // the user stack; the scratch registers of the interrupted
@@ -252,16 +254,29 @@ public final class SyscCodeGenerator {
         if (currentFunctionIsHandler) {
             // Undo the register saves, then return through the trap
             // frame; iret restores eflags and eip and, on a ring
-            // switch, the user stack. The machine's iret adjusts esp
-            // past the frame, which discards an exception error code
-            // as well (AGENTS.md section 4.3).
+            // switch, the user stack.
             emit("pop edx", sourceLine);
             emit("pop ecx", sourceLine);
             emit("pop eax", sourceLine);
+            if (hasErrorCode(currentInterruptVector)) {
+                // 80386 convention (AGENTS.md section 4.3, docs/ISA.md
+                // section 5.2): the error code sits below the saved eip
+                // and esp points at it. iret does not know about it, so
+                // the handler discards it before returning.
+                emit("add esp, 4", sourceLine);
+            }
             emit("iret", sourceLine);
         } else {
             emit("ret", sourceLine);
         }
+    }
+
+    /**
+     * Whether the vector delivers an exception error code in the trap
+     * frame (AGENTS.md section 4.3: vectors 8, 13 and 14 only).
+     */
+    private static boolean hasErrorCode(int vector) {
+        return vector == 8 || vector == 13 || vector == 14;
     }
 
     /** Counts every local declaration in a statement tree. */

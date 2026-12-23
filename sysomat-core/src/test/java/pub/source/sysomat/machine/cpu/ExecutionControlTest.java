@@ -196,7 +196,7 @@ class ExecutionControlTest extends GoldenTestBase {
      */
     private List<String> runCountdownProgram() {
         PhysicalMemory mem = new PhysicalMemory(64 * 1024);
-        Edu32Cpu machine = new Edu32Cpu(mem);
+        T386SxCpu machine = new T386SxCpu(mem);
         List<String> captured = new ArrayList<>();
         machine.addCpuListener(event -> captured.add(event.describe()));
         loadCountdownProgram(mem);

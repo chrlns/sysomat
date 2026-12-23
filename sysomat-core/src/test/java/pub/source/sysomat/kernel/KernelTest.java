@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import pub.source.sysomat.machine.PhysicalMemory;
-import pub.source.sysomat.machine.cpu.Edu32Cpu;
+import pub.source.sysomat.machine.cpu.T386SxCpu;
 import pub.source.sysomat.machine.cpu.Registers;
 import pub.source.sysomat.machine.cpu.TrapFrame;
 import pub.source.sysomat.machine.devices.ConsoleDevice;
@@ -39,7 +39,7 @@ class KernelTest {
     private PhysicalMemory memory;
     private Registers registers;
     private Mmu mmu;
-    private Edu32Cpu cpu;
+    private T386SxCpu cpu;
     private Tlb tlb;
     private Kernel kernel;
 
@@ -48,7 +48,7 @@ class KernelTest {
         memory = new PhysicalMemory(64 * 1024);
         registers = new Registers();
         mmu = new Mmu(memory);
-        cpu = new Edu32Cpu(memory);
+        cpu = new T386SxCpu(memory);
         tlb = mmu.getTlb();
         kernel = newKernel(MAX_PROCESSES);
     }

@@ -191,6 +191,36 @@ class PageReplacementHandlerTest {
     }
 
     @Test
+    void statisticsListenerReceivesPageTransferEvents() {
+        Harness harness = new Harness(1, ReplacementStrategy.FIFO);
+        List<String> events = new ArrayList<>();
+        harness.handler.addStatisticsListener(
+                new PageFaultHandler.StatisticsListener() {
+                    @Override
+                    public void onPageIn(int cr3, int virtualPage, int frame,
+                            int swapSlot, long logicalTime) {
+                        events.add("in:" + virtualPage + ":" + frame + ":"
+                                + swapSlot);
+                    }
+
+                    @Override
+                    public void onPageOut(int cr3, int virtualPage, int frame,
+                            int swapSlot, long logicalTime) {
+                        events.add("out:" + virtualPage + ":" + frame + ":"
+                                + swapSlot);
+                    }
+                });
+
+        harness.access(1);
+        harness.access(2);
+
+        assertEquals(List.of(
+                "in:1:" + POOL + ":0",
+                "out:1:" + POOL + ":0",
+                "in:2:" + POOL + ":1"), events);
+    }
+
+    @Test
     void statisticsListenerSnapshotSurvivesRegistrationChanges() {
         Harness harness = new Harness(2, ReplacementStrategy.FIFO);
         int[] calls = {0, 0};

@@ -60,9 +60,25 @@ Rules:
 
 `last_access` and `loaded_at` are knowledge of the simulator that real hardware does not provide (needed for exact LRU). The documentation must state this.
 
-## 4. Machine model (EDU32 profile, binding)
+## 4. Machine model (Teneon T386-SX profile, binding)
 
-EDU32 is a simplified profile oriented towards the 80386. A correctly simulated 80386 is a later expansion stage and is **not** implemented now. Preparation for it: the CPU lies behind the `machine.cpu.Cpu` interface; where possible, the names, bit positions, and vector numbers of the 80386 apply; every deviation is documented in `docs/ISA.md`.
+The processor family is **Teneon**. Model numbers follow their historical
+real-world counterparts (for example T86, T286 and T386). The `-SX` suffix
+denotes a reduced/simplified variant; `-DX` denotes a full/realistic variant.
+The current implementation is **Teneon T386-SX**, a simplified educational
+80386-class teaching machine, not an original Intel product.
+
+Teneon T386-SX is a simplified profile oriented towards the 80386. A correctly
+simulated 80386 is a later expansion stage and is **not** implemented now.
+Preparation for it: the CPU lies behind the `machine.cpu.Cpu` interface; where
+possible, the names, bit positions, and vector numbers of the 80386 apply;
+every deviation is documented in `docs/ISA.md`.
+
+The original Intel 80386 source manuals are kept under `references/`, both as
+PDF and as automatically extracted plain text (`*.txt`; page markers refer to
+PDF page numbers): `80386_Programmers_Reference_Manual_1986` and
+`80386_Hardware_Reference_Manual_1986`. Consult them when deciding ISA
+details; this file and `docs/ISA.md` remain the binding T386-SX profile.
 
 ### 4.1 Registers
 
@@ -72,7 +88,7 @@ EDU32 is a simplified profile oriented towards the 80386. A correctly simulated 
 - `ksp`: kernel stack pointer for the transition from ring 3 to ring 0 (deviation: replaces the TSS)
 - CPL: 0 or 3
 
-There is no segmentation and no GDT. `esi` and `edi` are not part of EDU32.
+There is no segmentation and no GDT. `esi` and `edi` are not part of Teneon T386-SX.
 
 ### 4.2 Instructions
 
@@ -100,8 +116,8 @@ There is no segmentation and no GDT. `esi` and `edi` are not part of EDU32.
 
 - IDT with 256 entries of 8 bytes each: handler address (4), flags (4: bit 0 present, bits 1–2 DPL). Deviation from the 80386 gate format.
 - Vectors: 0–31 exceptions (0 #DE, 6 #UD, 8 #DF, 13 #GP, 14 #PF), 32–47 devices (32 timer), 0x80 syscall (DPL 3).
-- Trap frame like the 80386. On a ring transition: `ss`, `esp`, `eflags`, `cs`, `eip`; without a ring transition: `eflags`, `cs`, `eip`. `cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23).
-- Error code only for 8, 13, and 14. #PF: bit 0 protection violation (otherwise not present), bit 1 write access, bit 2 from ring 3. #GP: 0; for IDT-related errors `vector*8+2`.
+- Trap frame like the 80386. On a ring transition: `ss`, `esp`, `eflags`, `cs`, `eip`; without a ring transition: `eflags`, `cs`, `eip`. The error code is pushed last, so it sits below `eip` and `esp` points at it on handler entry. `cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23).
+- Error code only for 8, 13, and 14. Like the 80386, `iret` ignores it: a guest handler discards it with `add esp, 4` before `iret` (the SysC compiler emits this for `__interrupt` handlers of these vectors); a Java delivery resumes `esp` behind the whole frame. #PF: bit 0 protection violation (otherwise not present), bit 1 write access, bit 2 from ring 3. #GP: 0; for IDT-related errors `vector*8+2`.
 - Every entry clears IF; `iret` restores `eflags`.
 - Exceptions are precise: the triggering instruction leaves no partial changes, `eip` points to it, and after `iret` it is repeated. For `int`, `eip` points to the following instruction.
 - If delivery of an exception fails, #DF follows; if that also fails, the machine is "crashed".

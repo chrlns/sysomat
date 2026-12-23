@@ -40,6 +40,16 @@ class PageFaultExportTest {
     }
 
     @Test
+    void exportExtensionIsAddedOnlyWhenMissing() {
+        assertEquals(directory.resolve("stats.csv"),
+                PageFaultExport.withExtension(directory.resolve("stats"), "csv"));
+        assertEquals(directory.resolve("stats.CSV"),
+                PageFaultExport.withExtension(directory.resolve("stats.CSV"), "csv"));
+        assertEquals(directory.resolve("chart.png"),
+                PageFaultExport.withExtension(directory.resolve("chart"), "png"));
+    }
+
+    @Test
     void pngIsWrittenAsReadableImage() throws Exception {
         Path file = directory.resolve("chart.png");
         BufferedImage image = new BufferedImage(7, 5,

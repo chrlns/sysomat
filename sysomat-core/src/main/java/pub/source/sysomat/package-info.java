@@ -19,7 +19,7 @@
  *
  * <p>The packages form the following layers:</p>
  * <ul>
- * <li>{@code machine}: physical memory, the EDU32 CPU, paging and TLB,
+ * <li>{@code machine}: physical memory, the Teneon T386-SX CPU, paging and TLB,
  * devices, interrupts, and the ordered event log.</li>
  * <li>{@code kernel}: the default Java operating system, process contexts,
  * the frame pool, page-fault handling, and validated guest upcalls.</li>

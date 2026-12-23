@@ -160,6 +160,11 @@ public final class MemoryLabModel {
         refreshCount++;
     }
 
+    /** Returns the machine currently inspected by this model. */
+    Loader getLoader() {
+        return loader;
+    }
+
     /**
      * Returns the snapshot published by the last {@link #refresh()}.
      *

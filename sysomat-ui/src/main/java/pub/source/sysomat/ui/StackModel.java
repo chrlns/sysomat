@@ -10,6 +10,8 @@
  */
 package pub.source.sysomat.ui;
 
+import java.util.Locale;
+
 import pub.source.sysomat.lang.Loader;
 
 /**
@@ -26,6 +28,7 @@ public final class StackModel {
     private final MemoryReader reader;
     private final int[] dword = new int[4];
 
+    private Messages messages = Messages.forLocale(Locale.ENGLISH);
     private int entryCount;
 
     /**
@@ -36,6 +39,14 @@ public final class StackModel {
     public StackModel(Loader loader) {
         this.loader = loader;
         this.reader = new MemoryReader(loader);
+    }
+
+    /** Sets the messages used for localized view markers. */
+    void setMessages(Messages messages) {
+        if (messages == null) {
+            throw new IllegalArgumentException("messages must not be null");
+        }
+        this.messages = messages;
     }
 
     /**
@@ -91,7 +102,7 @@ public final class StackModel {
         line.append(String.format("%08X", address));
         line.append(":  ");
         if (dword[0] < 0) {
-            line.append("--------  <unmapped>");
+            line.append("--------  ").append(messages.get("view.unmapped"));
         } else {
             int value = dword[0] | (dword[1] << 8) | (dword[2] << 16)
                     | (dword[3] << 24);

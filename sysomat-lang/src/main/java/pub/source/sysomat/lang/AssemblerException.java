@@ -23,9 +23,9 @@ public class AssemblerException extends Exception {
     public enum Reason {
         /** A token appeared where the grammar expects something else. */
         UNEXPECTED_TOKEN,
-        /** The mnemonic is not an EDU32 instruction or directive. */
+        /** The mnemonic is not a Teneon T386-SX instruction or directive. */
         UNKNOWN_MNEMONIC,
-        /** The name is not a register of the EDU32. */
+        /** The name is not a Teneon T386-SX register. */
         UNKNOWN_REGISTER,
         /** A label or constant was used before it exists. */
         UNKNOWN_SYMBOL,

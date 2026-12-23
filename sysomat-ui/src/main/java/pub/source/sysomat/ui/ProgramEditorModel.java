@@ -20,7 +20,7 @@ public final class ProgramEditorModel {
 
     /** Source languages supported by the editor. */
     public enum Language {
-        /** Assembler source for the EDU32 machine. */
+        /** Assembler source for the Teneon T386-SX machine. */
         ASSEMBLER,
         /** SysC stage-1 source. */
         SYSC

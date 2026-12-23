@@ -9,7 +9,7 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 /**
- * Simulated physical memory, CPU, MMU and devices of the EDU32 profile
+ * Simulated physical memory, CPU, MMU and devices of the Teneon T386-SX profile
  * (AGENTS.md section 4).
  *
  * <p>The memory access path between CPU and RAM is defined by {@link
