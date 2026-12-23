@@ -32,7 +32,7 @@ class PageFramePanelTest {
     @DisplayName("the frame map is a localized subtab next to the TLB")
     void frameMapIsAdjacentAndLocalized() {
         Loader loader = TestMachines.sampleLoader();
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         MemoryLabPanel panel = new MemoryLabPanel(app,
                 new MemoryLabModel(loader));
         JTabbedPane tabs = SwingTestSupport.find(panel, JTabbedPane.class).get(0);
@@ -55,7 +55,7 @@ class PageFramePanelTest {
     @DisplayName("the rectangle grid paints without a display")
     void gridPaintsHeadlessly() {
         Loader loader = TestMachines.sampleLoader();
-        AppModel app = new AppModel(Locale.ENGLISH, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
         PageFramePanel panel = new PageFramePanel(app,
                 new PageFrameMapModel(loader));
         JComponent grid = SwingTestSupport.find(panel, JComponent.class)

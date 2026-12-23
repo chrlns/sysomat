@@ -41,7 +41,7 @@ class MemoryLabPanelTest {
     @DisplayName("entry bits and TLB flush invoke the locked action handler")
     void editingActionsAreWired() {
         Loader loader = TestMachines.sampleLoader();
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         MemoryLabModel model = new MemoryLabModel(loader);
         MemoryLabPanel panel = new MemoryLabPanel(app, model);
         RecordingHandler handler = new RecordingHandler();
@@ -83,7 +83,7 @@ class MemoryLabPanelTest {
     void poolApplyRequiresRetainedPrograms() {
         Loader restored = MachineSnapshot.restore(
                 MachineSnapshot.save(TestMachines.sampleLoader()));
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, restored);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, restored);
         MemoryLabPanel panel = new MemoryLabPanel(app,
                 new MemoryLabModel(restored));
         panel.setActionHandler(new RecordingHandler());
@@ -100,7 +100,7 @@ class MemoryLabPanelTest {
     @DisplayName("a terminated process shows its concrete fault cause")
     void faultCauseIsVisible() {
         Loader loader = TestMachines.sampleLoader();
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         MemoryLabPanel panel = new MemoryLabPanel(app,
                 new MemoryLabModel(loader));
         loader.getKernel().terminate(loader.getKernel().getRunning(), 4, 14);

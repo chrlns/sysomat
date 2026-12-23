@@ -183,11 +183,23 @@ public final class SessionStore {
         out.writeInt(SESSION_MAGIC);
         out.writeInt(version);
         out.writeUTF(locale == null ? "en" : locale.getLanguage());
-        out.writeUTF((theme == null ? Theme.LIGHT : theme).name());
+        out.writeUTF((theme == null ? Theme.WORKBENCH : theme).name());
         if (version >= SESSION_VERSION_VARIANT) {
             out.writeUTF((variant == null ? UiVariant.NORMAL
                     : variant).name());
         }
+    }
+
+    /** Reads current theme names and maps the pre-#48 LIGHT/DARK names. */
+    private static Theme readTheme(DataInputStream in) throws IOException {
+        String name = in.readUTF();
+        if ("LIGHT".equals(name)) {
+            return Theme.WORKBENCH;
+        }
+        if ("DARK".equals(name)) {
+            return Theme.PHOSPHOR;
+        }
+        return Theme.valueOf(name);
     }
 
     private static void writeBytes(DataOutputStream out, byte[] value)
@@ -228,7 +240,7 @@ public final class SessionStore {
                                 + " version=" + version);
             }
             Locale locale = Locale.forLanguageTag(in.readUTF());
-            Theme theme = Theme.valueOf(in.readUTF());
+            Theme theme = readTheme(in);
             UiVariant variant = version >= SESSION_VERSION_VARIANT
                     ? UiVariant.valueOf(in.readUTF()) : UiVariant.NORMAL;
             byte[] snapshot = readBytes(in, MAX_SNAPSHOT_BYTES);

@@ -87,10 +87,10 @@ public class MainWindow extends JFrame {
     private JRadioButtonMenuItem germanItem;
     /** Language radio button selecting English texts. */
     private JRadioButtonMenuItem englishItem;
-    /** Theme radio button selecting the light colour theme. */
-    private JRadioButtonMenuItem lightItem;
-    /** Theme radio button selecting the dark colour theme. */
-    private JRadioButtonMenuItem darkItem;
+    /** Theme radio button selecting the Workbench colour theme. */
+    private JRadioButtonMenuItem workbenchItem;
+    /** Theme radio button selecting the Phosphor colour theme. */
+    private JRadioButtonMenuItem phosphorItem;
     /** Variant radio button selecting the normal visual variant. */
     private JRadioButtonMenuItem normalVariantItem;
     /** Variant radio button selecting the retro visual variant. */
@@ -202,12 +202,12 @@ public class MainWindow extends JFrame {
         languageMenu.add(germanItem);
         languageMenu.add(englishItem);
         themeMenu = new JMenu();
-        lightItem = new JRadioButtonMenuItem();
-        darkItem = new JRadioButtonMenuItem();
-        themeGroup.add(lightItem);
-        themeGroup.add(darkItem);
-        themeMenu.add(lightItem);
-        themeMenu.add(darkItem);
+        workbenchItem = new JRadioButtonMenuItem();
+        phosphorItem = new JRadioButtonMenuItem();
+        themeGroup.add(workbenchItem);
+        themeGroup.add(phosphorItem);
+        themeMenu.add(workbenchItem);
+        themeMenu.add(phosphorItem);
 
         variantMenu = new JMenu();
         normalVariantItem = new JRadioButtonMenuItem();
@@ -247,8 +247,8 @@ public class MainWindow extends JFrame {
         exitItem.addActionListener(e -> dispose());
         germanItem.addActionListener(e -> model.setLocale(Locale.GERMAN));
         englishItem.addActionListener(e -> model.setLocale(Locale.ENGLISH));
-        lightItem.addActionListener(e -> model.setTheme(Theme.LIGHT));
-        darkItem.addActionListener(e -> model.setTheme(Theme.DARK));
+        workbenchItem.addActionListener(e -> model.setTheme(Theme.WORKBENCH));
+        phosphorItem.addActionListener(e -> model.setTheme(Theme.PHOSPHOR));
         normalVariantItem.addActionListener(
                 e -> model.setVariant(UiVariant.NORMAL));
         retroVariantItem.addActionListener(
@@ -541,8 +541,8 @@ public class MainWindow extends JFrame {
         exitItem.setText(messages.get("file.exit"));
         germanItem.setText(messages.get("view.language.de"));
         englishItem.setText(messages.get("view.language.en"));
-        lightItem.setText(messages.get("view.theme.light"));
-        darkItem.setText(messages.get("view.theme.dark"));
+        workbenchItem.setText(messages.get("view.theme.workbench"));
+        phosphorItem.setText(messages.get("view.theme.phosphor"));
         normalVariantItem.setText(messages.get("view.variant.normal"));
         retroVariantItem.setText(messages.get("view.variant.retro"));
         crtVariantItem.setText(messages.get("view.variant.crt"));
@@ -550,8 +550,8 @@ public class MainWindow extends JFrame {
         boolean german = Locale.GERMAN.equals(model.getLocale());
         germanItem.setSelected(german);
         englishItem.setSelected(!german);
-        lightItem.setSelected(model.getTheme() == Theme.LIGHT);
-        darkItem.setSelected(model.getTheme() == Theme.DARK);
+        workbenchItem.setSelected(model.getTheme() == Theme.WORKBENCH);
+        phosphorItem.setSelected(model.getTheme() == Theme.PHOSPHOR);
         normalVariantItem.setSelected(model.getVariant() == UiVariant.NORMAL);
         retroVariantItem.setSelected(model.getVariant() == UiVariant.RETRO);
         crtVariantItem.setSelected(model.getVariant() == UiVariant.CRT);
@@ -563,8 +563,8 @@ public class MainWindow extends JFrame {
 
     /** Reapplies the current variant and optionally the colour theme. */
     private void applyVariant(boolean installTheme) {
-        lightItem.setSelected(model.getTheme() == Theme.LIGHT);
-        darkItem.setSelected(model.getTheme() == Theme.DARK);
+        workbenchItem.setSelected(model.getTheme() == Theme.WORKBENCH);
+        phosphorItem.setSelected(model.getTheme() == Theme.PHOSPHOR);
         normalVariantItem.setSelected(
                 model.getVariant() == UiVariant.NORMAL);
         retroVariantItem.setSelected(

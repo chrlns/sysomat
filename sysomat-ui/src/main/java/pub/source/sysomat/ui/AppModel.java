@@ -99,7 +99,7 @@ public class AppModel {
      * a fresh machine.
      */
     public AppModel() {
-        this(Locale.getDefault(), Theme.LIGHT, null);
+        this(Locale.getDefault(), Theme.WORKBENCH, null);
     }
 
     /**
@@ -108,7 +108,7 @@ public class AppModel {
      * @param locale the preferred interface language, normalised by
      *        {@link Messages#normalize(Locale)}
      * @param theme  the initial colour theme, {@code null} selects
-     *        {@link Theme#LIGHT}
+     *        {@link Theme#WORKBENCH}
      */
     public AppModel(Locale locale, Theme theme) {
         this(locale, theme, null);
@@ -120,13 +120,13 @@ public class AppModel {
      *
      * @param locale the preferred interface language, normalised
      * @param theme  the initial colour theme, {@code null} selects
-     *        {@link Theme#LIGHT}
+     *        {@link Theme#WORKBENCH}
      * @param loader the machine of the first session, {@code null}
      *        creates a fresh default loader
      */
     public AppModel(Locale locale, Theme theme, Loader loader) {
         this.messages = Messages.forLocale(locale);
-        this.theme = theme == null ? Theme.LIGHT : theme;
+        this.theme = theme == null ? Theme.WORKBENCH : theme;
         this.loader = loader == null ? createDefaultLoader() : loader;
         this.projectModel = new ProjectModel(
                 this.messages.get("project.initialProgram"));
@@ -208,10 +208,10 @@ public class AppModel {
      * theme actually changes.
      *
      * @param theme the new theme, {@code null} selects
-     *        {@link Theme#LIGHT}
+     *        {@link Theme#WORKBENCH}
      */
     public void setTheme(Theme theme) {
-        Theme next = theme == null ? Theme.LIGHT : theme;
+        Theme next = theme == null ? Theme.WORKBENCH : theme;
         Theme previous = this.theme;
         if (previous == next) {
             return;

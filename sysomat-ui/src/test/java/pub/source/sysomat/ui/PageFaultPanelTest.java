@@ -39,7 +39,7 @@ class PageFaultPanelTest {
         stats.onPageAccess(cr3, 4, 50);
         stats.onPageFault(cr3, 4, 50);
         loader.getCpu().setLogicalTime(100);
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         PageFaultPanel panel = new PageFaultPanel(app, stats);
         panel.refresh();
         Messages messages = app.getMessages();
@@ -88,7 +88,7 @@ class PageFaultPanelTest {
     @Test
     void strategySelectorUsesTheLockedMemoryLabAction() {
         Loader loader = TestMachines.sampleLoader();
-        AppModel app = new AppModel(Locale.ENGLISH, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
         PageFaultPanel panel = new PageFaultPanel(app,
                 new PageFaultStatsModel(loader));
         RecordingHandler handler = new RecordingHandler();

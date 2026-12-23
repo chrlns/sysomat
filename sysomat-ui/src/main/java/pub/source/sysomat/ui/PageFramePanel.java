@@ -327,7 +327,7 @@ final class PageFramePanel extends JPanel {
     }
 
     private boolean darkColors() {
-        return app.getTheme() == Theme.DARK
+        return app.getTheme() == Theme.PHOSPHOR
                 || app.getVariant() != UiVariant.NORMAL;
     }
 

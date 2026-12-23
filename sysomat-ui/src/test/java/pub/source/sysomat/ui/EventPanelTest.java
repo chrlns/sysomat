@@ -30,7 +30,7 @@ class EventPanelTest {
     @Test
     @DisplayName("filters, rows and selection stay in sync with the model")
     void filtersAndSelection() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         EventListModel events = new EventListModel();
         events.append(0, EventLog.Entry.Kind.REGISTER_WRITE, "reg EAX");
@@ -78,7 +78,7 @@ class EventPanelTest {
     @Test
     @DisplayName("paint keeps one snapshot when a filtered ring shrinks")
     void paintUsesStableSnapshot() {
-        AppModel model = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         EventListModel events = new EventListModel(2);
         EventPanel panel = new EventPanel(model, events);
@@ -105,7 +105,7 @@ class EventPanelTest {
     @Test
     @DisplayName("an unchanged timer refresh fires no list event")
     void unchangedRefreshIsQuiet() {
-        AppModel model = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         EventListModel events = new EventListModel();
         events.append(0, EventLog.Entry.Kind.STATE_CHANGE, "state");

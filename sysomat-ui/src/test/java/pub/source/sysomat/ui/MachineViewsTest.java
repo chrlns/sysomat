@@ -58,7 +58,7 @@ import pub.source.sysomat.machine.cpu.Decoder;
 class MachineViewsTest {
 
     private static MachineViews germanViews() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         return new MachineViews(model);
     }
@@ -125,7 +125,7 @@ class MachineViewsTest {
     @Test
     @DisplayName("painting uses snapshots until the next locked refresh")
     void paintingUsesSnapshots() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         MachineViews views = new MachineViews(model);
         List<JList> lists = SwingTestSupport.find(views, JList.class);
@@ -149,7 +149,7 @@ class MachineViewsTest {
     void livePanelSurvivesSessionRebinding() throws Exception {
         Loader initial = new Loader(2 * 1024 * 1024);
         initial.load(new Assembler().assemble(TestMachines.SAMPLE));
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, initial);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, initial);
         MachineViews views = new MachineViews(model);
         PageFaultPanel panel = SwingTestSupport.find(views,
                 PageFaultPanel.class).get(0);
@@ -413,7 +413,7 @@ class MachineViewsTest {
             source.append("    nop\n");
         }
         Loader loader = TestMachines.loader(source.toString());
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         MachineViews views = new MachineViews(model);
         for (int index = 0; index < 30; index++) {
             loader.getCpu().step();
@@ -475,7 +475,7 @@ class MachineViewsTest {
     @Test
     @DisplayName("locale changes localize the stack marker after refresh")
     void localeChangeLocalizesStackMarker() {
-        AppModel model = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         MachineViews views = new MachineViews(model);
         model.setLocale(Locale.GERMAN);

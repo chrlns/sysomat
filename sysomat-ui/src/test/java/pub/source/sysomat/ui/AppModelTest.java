@@ -51,17 +51,27 @@ class AppModelTest {
     @Test
     @DisplayName("a fresh model has a machine, language and theme")
     void freshModel() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         assertNotNull(model.getLoader());
         assertEquals(Locale.GERMAN, model.getLocale());
-        assertEquals(Theme.LIGHT, model.getTheme());
+        assertEquals(Theme.WORKBENCH, model.getTheme());
         assertNotNull(model.getMessages());
+    }
+
+    @Test
+    @DisplayName("a null theme selects the Workbench default")
+    void nullThemeSelectsWorkbench() {
+        AppModel model = model(Locale.GERMAN, null);
+        assertEquals(Theme.WORKBENCH, model.getTheme());
+        model.setTheme(Theme.PHOSPHOR);
+        model.setTheme(null);
+        assertEquals(Theme.WORKBENCH, model.getTheme());
     }
 
     @Test
     @DisplayName("setLocale switches language and fires one event")
     void setLocaleFires() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         List<String> events = recordEvents(model);
         model.setLocale(Locale.ENGLISH);
         assertEquals(Locale.ENGLISH, model.getLocale());
@@ -71,7 +81,7 @@ class AppModelTest {
     @Test
     @DisplayName("setLocale to the same normalised language fires nothing")
     void setLocaleSameFiresNothing() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         List<String> events = recordEvents(model);
         model.setLocale(Locale.forLanguageTag("de-AT"));
         assertTrue(events.isEmpty(), "no event expected");
@@ -81,26 +91,26 @@ class AppModelTest {
     @Test
     @DisplayName("setTheme switches theme and fires one event")
     void setThemeFires() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         List<String> events = recordEvents(model);
-        model.setTheme(Theme.DARK);
-        assertEquals(Theme.DARK, model.getTheme());
+        model.setTheme(Theme.PHOSPHOR);
+        assertEquals(Theme.PHOSPHOR, model.getTheme());
         assertEquals(List.of(AppModel.PROP_THEME), events);
     }
 
     @Test
     @DisplayName("setTheme to the same theme fires nothing")
     void setThemeSameFiresNothing() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         List<String> events = recordEvents(model);
-        model.setTheme(Theme.LIGHT);
+        model.setTheme(Theme.WORKBENCH);
         assertTrue(events.isEmpty(), "no event expected");
     }
 
     @Test
     @DisplayName("newSession replaces the machine and fires one event")
     void newSessionReplacesMachine() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         Loader before = model.getLoader();
         List<String> events = recordEvents(model);
         model.newSession();
@@ -111,23 +121,23 @@ class AppModelTest {
     @Test
     @DisplayName("a session round-trips machine, language and theme")
     void sessionRoundTrip() {
-        AppModel model = model(Locale.GERMAN, Theme.DARK);
+        AppModel model = model(Locale.GERMAN, Theme.PHOSPHOR);
         byte[] session = model.saveSession();
         model.setLocale(Locale.ENGLISH);
-        model.setTheme(Theme.LIGHT);
+        model.setTheme(Theme.WORKBENCH);
         model.loadSession(session);
         assertEquals(Locale.GERMAN, model.getLocale());
-        assertEquals(Theme.DARK, model.getTheme());
+        assertEquals(Theme.PHOSPHOR, model.getTheme());
         assertNotNull(model.getLoader());
     }
 
     @Test
     @DisplayName("loadSession fires theme, locale and session events")
     void loadSessionFiresEvents() {
-        AppModel model = model(Locale.GERMAN, Theme.DARK);
+        AppModel model = model(Locale.GERMAN, Theme.PHOSPHOR);
         byte[] session = model.saveSession();
         model.setLocale(Locale.ENGLISH);
-        model.setTheme(Theme.LIGHT);
+        model.setTheme(Theme.WORKBENCH);
         List<String> events = recordEvents(model);
         model.loadSession(session);
         assertTrue(events.contains(AppModel.PROP_LOCALE), "locale event");
@@ -138,7 +148,7 @@ class AppModelTest {
     @Test
     @DisplayName("malformed session data is refused and the model stays usable")
     void malformedSessionRefused() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         assertThrows(IllegalArgumentException.class,
                 () -> model.loadSession(new byte[] {9, 9, 9, 9}));
         assertNotNull(model.getLoader(), "model must stay usable");
@@ -147,7 +157,7 @@ class AppModelTest {
     @Test
     @DisplayName("reset restores the machine but keeps view and breakpoint settings")
     void resetRestoresInitialMachine() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         Loader initial = model.getLoader();
         for (int i = 0; i < 5; i++) {
@@ -156,7 +166,7 @@ class AppModelTest {
         assertEquals(25, new MemoryReader(model.getLoader())
                 .readWord(TestMachines.TOTAL_VA));
         model.setLocale(Locale.ENGLISH);
-        model.setTheme(Theme.DARK);
+        model.setTheme(Theme.PHOSPHOR);
         model.getLoader().getCpu().addBreakpoint(Loader.TEXT_VA + 16);
         List<String> events = recordEvents(model);
 
@@ -168,7 +178,7 @@ class AppModelTest {
         assertEquals(0, new MemoryReader(model.getLoader())
                 .readWord(TestMachines.TOTAL_VA));
         assertEquals(Locale.ENGLISH, model.getLocale());
-        assertEquals(Theme.DARK, model.getTheme());
+        assertEquals(Theme.PHOSPHOR, model.getTheme());
         assertEquals(List.of(Loader.TEXT_VA + 16),
                 model.getLoader().getCpu().getBreakpoints(),
                 "reset preserves the user's breakpoints");
@@ -181,7 +191,7 @@ class AppModelTest {
         Loader loader = new Loader(2 * 1024 * 1024, 1024,
                 BootInfo.DEFAULT_MAX_PROCESSES, 2 * Mmu.PAGE_SIZE);
         loader.load(new Assembler().assemble(AppModel.SAMPLE_SOURCE));
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         model.getLoader().getCpu().addBreakpoint(Loader.TEXT_VA + 16);
         List<String> events = recordEvents(model);
 
@@ -216,7 +226,7 @@ class AppModelTest {
     void resetReplacesSnapshotBreakpoints() {
         Loader initial = TestMachines.sampleLoader();
         initial.getCpu().addBreakpoint(Loader.TEXT_VA);
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, initial);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, initial);
         model.getLoader().getCpu().removeBreakpoint(Loader.TEXT_VA);
         model.getLoader().getCpu().addBreakpoint(Loader.TEXT_VA + 16);
 
@@ -229,7 +239,7 @@ class AppModelTest {
     @Test
     @DisplayName("visual variant switches and fires one event")
     void setVariantFires() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         assertEquals(UiVariant.NORMAL, model.getVariant());
         List<String> events = recordEvents(model);
         model.setVariant(UiVariant.CRT);
@@ -243,7 +253,7 @@ class AppModelTest {
     @Test
     @DisplayName("session round-trip preserves the visual variant")
     void sessionRoundTripPreservesVariant() {
-        AppModel model = model(Locale.GERMAN, Theme.DARK);
+        AppModel model = model(Locale.GERMAN, Theme.PHOSPHOR);
         model.setVariant(UiVariant.RETRO);
         byte[] session = model.saveSession();
         model.setVariant(UiVariant.NORMAL);
@@ -254,7 +264,7 @@ class AppModelTest {
     @Test
     @DisplayName("reset preserves the visual variant")
     void resetPreservesVariant() {
-        AppModel model = model(Locale.GERMAN, Theme.LIGHT);
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
         model.setVariant(UiVariant.CRT);
         model.resetMachine();
         assertEquals(UiVariant.CRT, model.getVariant());

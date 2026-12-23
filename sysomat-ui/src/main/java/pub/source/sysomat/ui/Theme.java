@@ -11,15 +11,15 @@
 package pub.source.sysomat.ui;
 
 /**
- * The two colour themes of the main window (task T7.1). The mapping
+ * The two retro colour themes of the main window (issue #48). The mapping
  * from a theme to the actual look-and-feel settings lives in the Swing
  * layer ({@link Themes}); this enum stays headless so the view model
  * and its tests never touch Swing (AGENTS.md section 7: UI logic lives
  * in testable view models).
  */
 public enum Theme {
-    /** Bright background with dark text. */
-    LIGHT,
-    /** Dark background with bright text. */
-    DARK
+    /** Beige 1980s workbench aesthetic; the default theme. */
+    WORKBENCH,
+    /** Dark green-phosphor CRT terminal aesthetic. */
+    PHOSPHOR
 }

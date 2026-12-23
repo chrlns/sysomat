@@ -28,7 +28,7 @@ class MachineControlsTest {
     @Test
     @DisplayName("buttons, tempo, micro-step and reset invoke their models")
     void controlsInvokeModels() throws Exception {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         Loader initial = model.getLoader();
         try (MachineController controller = new MachineController(
@@ -82,7 +82,7 @@ class MachineControlsTest {
     @Test
     @DisplayName("run and pause update button enablement")
     void runPauseEnablement() throws Exception {
-        AppModel model = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         try (MachineController controller = new MachineController(
                 model.getLoader())) {
@@ -107,7 +107,7 @@ class MachineControlsTest {
     @Test
     @DisplayName("reset during run pauses and rebinds the initial machine")
     void resetDuringRun() throws Exception {
-        AppModel model = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         Loader initial = model.getLoader();
         try (MachineController controller = new MachineController(

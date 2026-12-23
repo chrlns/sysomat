@@ -94,7 +94,7 @@ data. An invalid or foreign file is rejected with an error message.
 
 - **Language:** German or English; switching takes effect at runtime without
   a restart. Other system locales fall back to English.
-- **Theme:** light or dark color scheme; also without a restart.
+- **Theme:** Workbench (beige 1980s workbench, default) or Phosphor (dark green CRT color scheme); switching also takes effect at runtime without a restart. Older sessions stored as “light” or “dark” remain readable.
 - **Interface style:** Normal, Retro, or CRT; switching also takes effect
   at runtime without a restart.
 

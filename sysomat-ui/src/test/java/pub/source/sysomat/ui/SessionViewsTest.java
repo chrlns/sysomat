@@ -23,7 +23,7 @@ class SessionViewsTest {
 
     @Test
     void loadAndNewRebindTheProjectTreeAndEditor() {
-        AppModel model = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         MachineViews views = new MachineViews(model);
         ProjectModel project = views.getProjectModel();
@@ -51,7 +51,7 @@ class SessionViewsTest {
 
     @Test
     void loadAnotherLocaleRebindsBeforeRetexting() {
-        AppModel english = new AppModel(Locale.ENGLISH, Theme.LIGHT,
+        AppModel english = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         MachineViews englishViews = new MachineViews(english);
         ProjectModel.Document document = englishViews.getProjectModel()
@@ -62,7 +62,7 @@ class SessionViewsTest {
         englishViews.setLoader(english.getLoader());
         byte[] saved = english.saveSession();
 
-        AppModel german = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel german = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         MachineViews germanViews = new MachineViews(german);
         german.addPropertyChangeListener(event -> {

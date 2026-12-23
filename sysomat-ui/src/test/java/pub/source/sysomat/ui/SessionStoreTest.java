@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
@@ -36,10 +38,10 @@ class SessionStoreTest {
     @DisplayName("save/load round-trips locale, theme and snapshot")
     void roundTrip() {
         byte[] data =
-                SessionStore.save(Locale.GERMAN, Theme.DARK, SNAPSHOT);
+                SessionStore.save(Locale.GERMAN, Theme.PHOSPHOR, SNAPSHOT);
         SessionStore.SessionData restored = SessionStore.load(data);
         assertEquals("de", restored.getLocale().getLanguage());
-        assertEquals(Theme.DARK, restored.getTheme());
+        assertEquals(Theme.PHOSPHOR, restored.getTheme());
         assertArrayEquals(SNAPSHOT, restored.getSnapshot());
     }
 
@@ -47,17 +49,17 @@ class SessionStoreTest {
     @DisplayName("the English language survives the round trip")
     void englishLanguageSurvives() {
         byte[] data =
-                SessionStore.save(Locale.ENGLISH, Theme.LIGHT, SNAPSHOT);
+                SessionStore.save(Locale.ENGLISH, Theme.WORKBENCH, SNAPSHOT);
         SessionStore.SessionData restored = SessionStore.load(data);
         assertEquals("en", restored.getLocale().getLanguage());
-        assertEquals(Theme.LIGHT, restored.getTheme());
+        assertEquals(Theme.WORKBENCH, restored.getTheme());
     }
 
     @Test
     @DisplayName("a wrong magic is refused")
     void wrongMagicRefused() {
         byte[] data =
-                SessionStore.save(Locale.GERMAN, Theme.LIGHT, SNAPSHOT);
+                SessionStore.save(Locale.GERMAN, Theme.WORKBENCH, SNAPSHOT);
         data[0] = (byte) 0x00;
         assertThrows(IllegalArgumentException.class,
                 () -> SessionStore.load(data));
@@ -67,7 +69,7 @@ class SessionStoreTest {
     @DisplayName("truncated data is refused")
     void truncatedRefused() {
         byte[] data =
-                SessionStore.save(Locale.GERMAN, Theme.LIGHT, SNAPSHOT);
+                SessionStore.save(Locale.GERMAN, Theme.WORKBENCH, SNAPSHOT);
         byte[] truncated = new byte[data.length / 2];
         System.arraycopy(data, 0, truncated, 0, truncated.length);
         assertThrows(IllegalArgumentException.class,
@@ -78,7 +80,7 @@ class SessionStoreTest {
     @DisplayName("a null snapshot is refused")
     void nullSnapshotRefused() {
         assertThrows(IllegalArgumentException.class,
-                () -> SessionStore.save(Locale.GERMAN, Theme.LIGHT, null));
+                () -> SessionStore.save(Locale.GERMAN, Theme.WORKBENCH, null));
     }
 
     @Test
@@ -92,7 +94,7 @@ class SessionStoreTest {
     @DisplayName("file write and read round-trip")
     void fileRoundTrip(@TempDir File dir) throws IOException {
         byte[] data =
-                SessionStore.save(Locale.GERMAN, Theme.DARK, SNAPSHOT);
+                SessionStore.save(Locale.GERMAN, Theme.PHOSPHOR, SNAPSHOT);
         File file = new File(dir, "test.sysomat");
         SessionStore.write(file, data);
         assertTrue(file.exists(), "file was not written");
@@ -103,10 +105,10 @@ class SessionStoreTest {
     @DisplayName("version 2 round-trips the visual variant")
     void variantRoundTrip() {
         byte[] data = SessionStore.saveWithVariant(Locale.ENGLISH,
-                Theme.DARK, UiVariant.CRT, SNAPSHOT);
+                Theme.PHOSPHOR, UiVariant.CRT, SNAPSHOT);
         SessionStore.SessionData restored = SessionStore.load(data);
         assertEquals(UiVariant.CRT, restored.getVariant());
-        assertEquals(Theme.DARK, restored.getTheme());
+        assertEquals(Theme.PHOSPHOR, restored.getTheme());
         assertArrayEquals(SNAPSHOT, restored.getSnapshot());
     }
 
@@ -114,7 +116,7 @@ class SessionStoreTest {
     @DisplayName("version 1 sessions default to the normal variant")
     void versionOneDefaultsToNormal() {
         SessionStore.SessionData restored = SessionStore.load(
-                SessionStore.save(Locale.GERMAN, Theme.LIGHT, SNAPSHOT));
+                SessionStore.save(Locale.GERMAN, Theme.WORKBENCH, SNAPSHOT));
         assertEquals(UiVariant.NORMAL, restored.getVariant());
     }
 
@@ -122,8 +124,29 @@ class SessionStoreTest {
     @DisplayName("a null variant is stored as normal")
     void nullVariantDefaultsToNormal() {
         SessionStore.SessionData restored = SessionStore.load(
-                SessionStore.saveWithVariant(Locale.GERMAN, Theme.LIGHT,
+                SessionStore.saveWithVariant(Locale.GERMAN, Theme.WORKBENCH,
                         null, SNAPSHOT));
         assertEquals(UiVariant.NORMAL, restored.getVariant());
+    }
+
+    @Test
+    @DisplayName("legacy Light and Dark theme names remain readable")
+    void legacyThemeNamesAreMapped() throws IOException {
+        assertEquals(Theme.WORKBENCH,
+                SessionStore.load(legacySession("LIGHT")).getTheme());
+        assertEquals(Theme.PHOSPHOR,
+                SessionStore.load(legacySession("DARK")).getTheme());
+    }
+
+    private static byte[] legacySession(String theme) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(SessionStore.SESSION_MAGIC);
+        out.writeInt(SessionStore.SESSION_VERSION);
+        out.writeUTF("en");
+        out.writeUTF(theme);
+        out.writeInt(SNAPSHOT.length);
+        out.write(SNAPSHOT);
+        return bytes.toByteArray();
     }
 }

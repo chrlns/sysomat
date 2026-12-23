@@ -36,7 +36,7 @@ class MemoryLabActionsTest {
     void strategyAndPoolActionsRebindController() throws Exception {
         Loader loader = new Loader(2 * 1024 * 1024);
         loader.load(new Assembler().assemble(AppModel.SAMPLE_SOURCE));
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         try (MachineController controller = new MachineController(loader)) {
             app.addPropertyChangeListener(event -> {
                 if (AppModel.PROP_SESSION.equals(event.getPropertyName())) {
@@ -91,7 +91,7 @@ class MemoryLabActionsTest {
 
         try (MachineController controller = new MachineController(loader)) {
             MemoryLabActions actions = new MemoryLabActions(controller,
-                    new AppModel(java.util.Locale.GERMAN, Theme.LIGHT, loader));
+                    new AppModel(java.util.Locale.GERMAN, Theme.WORKBENCH, loader));
             long flushes = loader.getMmu().getTlb().getFlushCount();
             actions.setEntryBit(data.getPhysicalAddress(),
                     Mmu.ENTRY_PRESENT, false);

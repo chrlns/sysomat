@@ -97,7 +97,7 @@ Datei wird mit einer Fehlermeldung abgelehnt.
 
 - **Sprache / Language:** Deutsch oder Englisch; der Wechsel erfolgt zur
   Laufzeit ohne Neustart. Andere Systemsprachen fallen auf Englisch zurück.
-- **Theme / Theme:** helles oder dunkles Farbschema; ebenfalls ohne Neustart.
+- **Theme / Theme:** Workbench (beiger 1980er-Arbeitsplatz, Standard) oder Phosphor (dunkles grünes CRT-Farbschema); der Wechsel erfolgt zur Laufzeit ohne Neustart. Ältere Sitzungen mit „hell“ oder „dunkel“ bleiben lesbar.
 - **Oberflächenstil / Interface style:** Normal, Retro oder CRT; auch dieser
   Wechsel erfolgt zur Laufzeit ohne Neustart.
 

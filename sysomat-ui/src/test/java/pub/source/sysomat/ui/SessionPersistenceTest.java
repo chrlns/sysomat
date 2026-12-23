@@ -36,7 +36,7 @@ import pub.source.sysomat.machine.mmu.Mmu;
 class SessionPersistenceTest {
 
     private static AppModel model(Loader loader) {
-        return new AppModel(Locale.ENGLISH, Theme.LIGHT, loader);
+        return new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
     }
 
     @Test
@@ -218,7 +218,7 @@ class SessionPersistenceTest {
                 ProgramEditorModel.Language.ASSEMBLER, source);
         project.select(document);
 
-        byte[] data = SessionStore.saveProject(Locale.GERMAN, Theme.DARK,
+        byte[] data = SessionStore.saveProject(Locale.GERMAN, Theme.PHOSPHOR,
                 UiVariant.RETRO,
                 MachineSnapshot.saveForSession(TestMachines.sampleLoader()),
                 project, List.of());

@@ -39,7 +39,7 @@ class EditorBuildManagerTest {
     @DisplayName("a successful build replaces the machine and clears build demand")
     void successfulBuildReplacesMachine() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER, "old");
         List<ProgramBuildException> errors = new ArrayList<>();
@@ -74,7 +74,7 @@ class EditorBuildManagerTest {
     @DisplayName("check compiles without replacing or loading the current machine")
     void checkDoesNotReplaceMachine() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER, "old");
         editor.setSource("section .text\nstart: nop\n");
@@ -100,7 +100,7 @@ class EditorBuildManagerTest {
         Loader old = TestMachines.sampleLoader();
         old.getCpu().step();
         long oldTime = old.getCpu().getLogicalTime();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER, "old");
         List<ProgramBuildException> errors = new ArrayList<>();
@@ -130,7 +130,7 @@ class EditorBuildManagerTest {
     @DisplayName("an OS component document is never loaded as a user program")
     void nonProgramDocumentIsNotLoaded() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.SYSC, "int main() { return 0; }");
         editor.requestBuild();
@@ -155,7 +155,7 @@ class EditorBuildManagerTest {
     @DisplayName("the supplier builds the currently selected project document")
     void supplierFollowsSelectedDocument() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel first = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER, "old");
         ProgramEditorModel second = new ProgramEditorModel(
@@ -186,7 +186,7 @@ class EditorBuildManagerTest {
     @DisplayName("check accepts a valid scheduler module that has no main function")
     void checkAcceptsSchedulerModuleWithoutMain() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.SYSC, String.join("\n",
                         "__kernel int sched_pick(int current, int* ready, int n) {",
@@ -211,7 +211,7 @@ class EditorBuildManagerTest {
     @DisplayName("check accepts a valid page-replacement module without main")
     void checkAcceptsVictimModuleWithoutMain() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.SYSC, String.join("\n",
                         "__kernel int page_victim(int n, int* page, int* loaded_at,",
@@ -234,7 +234,7 @@ class EditorBuildManagerTest {
     @DisplayName("check accepts a valid assembler trap-handler module")
     void checkAcceptsTrapModule() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
                         "section .text", "org 0xE0000000",
@@ -255,7 +255,7 @@ class EditorBuildManagerTest {
     @DisplayName("check reports a missing sched_pick function as a positioned error")
     void checkReportsMissingSchedulerFunction() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.SYSC,
                 "int other(int x) { return x; }");
@@ -279,7 +279,7 @@ class EditorBuildManagerTest {
     @DisplayName("check reports a missing page_victim function as a positioned error")
     void checkReportsMissingVictimFunction() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.SYSC,
                 "int other(int x) { return x; }");
@@ -302,7 +302,7 @@ class EditorBuildManagerTest {
     @DisplayName("check reports missing interrupt labels as a positioned error")
     void checkReportsMissingTrapLabels() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER,
                 "section .text\nstart:\n    nop\n");
@@ -325,7 +325,7 @@ class EditorBuildManagerTest {
     @DisplayName("check keeps the generic program build for program documents")
     void checkRoutesProgramDocumentsToProgramBuilder() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER,
                 "section .text\nstart:\n    mov eax, missing\n");
@@ -347,7 +347,7 @@ class EditorBuildManagerTest {
     @DisplayName("check rejects unsupported module languages with a localized document-wide error")
     void checkRejectsUnsupportedModuleLanguages() throws Exception {
         Loader old = TestMachines.sampleLoader();
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT, old);
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER,
                 "section .text\nstart: nop\n");

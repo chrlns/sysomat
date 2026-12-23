@@ -231,7 +231,7 @@ class ProjectTreePanelTest {
     }
 
     private static AppModel germanModel() {
-        return new AppModel(Locale.GERMAN, Theme.LIGHT,
+        return new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
     }
 

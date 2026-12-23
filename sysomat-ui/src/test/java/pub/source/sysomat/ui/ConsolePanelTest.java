@@ -43,7 +43,7 @@ class ConsolePanelTest {
                 ExampleSources.read("01-hello.asm"),
                 ProgramBuilder.configurationOf(TestMachines.sampleLoader()));
         built.getCpu().run(1000);
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, built);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, built);
 
         ConsolePanel panel = new ConsolePanel(app, new ConsoleModel(built));
 
@@ -56,7 +56,7 @@ class ConsolePanelTest {
     void textsFollowLocale() {
         Loader loader = TestMachines.sampleLoader();
         write(loader, 'H', 'i');
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         ConsolePanel panel = new ConsolePanel(app, new ConsoleModel(loader));
         assertTrue(labels(panel).stream().anyMatch(label ->
                 "Konsolenausgabe".equals(label.getText())));
@@ -74,7 +74,7 @@ class ConsolePanelTest {
     void encodingSelectorCoversBothCharsets() {
         Loader loader = TestMachines.sampleLoader();
         loader.getConsole().restoreOutput(List.of(0xC3, 0xA4));
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         ConsolePanel panel = new ConsolePanel(app, new ConsoleModel(loader));
         JComboBox<?> encoding = SwingTestSupport.find(panel, JComboBox.class)
                 .get(0);
@@ -98,7 +98,7 @@ class ConsolePanelTest {
     void machineViewsRebindAndClearConsole() {
         Loader initial = TestMachines.sampleLoader();
         write(initial, 'A');
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, initial);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, initial);
         MachineViews views = new MachineViews(app);
         ConsolePanel panel = SwingTestSupport.find(views, ConsolePanel.class)
                 .get(0);
@@ -126,7 +126,7 @@ class ConsolePanelTest {
         for (int index = 0; index < 5_000; index++) {
             write(loader, 'x');
         }
-        AppModel app = new AppModel(Locale.GERMAN, Theme.LIGHT, loader);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         ConsolePanel panel = new ConsolePanel(app, new ConsoleModel(loader));
         panel.refresh();
         assertEquals(5_000, outputArea(panel).getText().length());

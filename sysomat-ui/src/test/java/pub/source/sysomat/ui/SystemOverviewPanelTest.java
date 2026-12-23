@@ -40,7 +40,7 @@ class SystemOverviewPanelTest {
     @Test
     @DisplayName("the overview is read-only and follows the selected language")
     void rendersReadOnlyTextsInBothLanguages() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
 
@@ -62,7 +62,7 @@ class SystemOverviewPanelTest {
     @Test
     @DisplayName("each detail button requests its documented destination")
     void detailButtonsRequestDestinations() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
         List<SystemOverviewPanel.Detail> requested = new ArrayList<>();
@@ -85,7 +85,7 @@ class SystemOverviewPanelTest {
     @Test
     @DisplayName("normal, retro and CRT styling leave the overview usable")
     void supportsAllVisualVariants() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
         VariantSupport support = new VariantSupport();
@@ -108,7 +108,7 @@ class SystemOverviewPanelTest {
     @Test
     @DisplayName("CPU and memory hardware diagrams paint without a display")
     void hardwareDiagramsPaintWithoutDisplay() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
         List<HardwarePanel> diagrams = SwingTestSupport.find(panel,
@@ -123,7 +123,7 @@ class SystemOverviewPanelTest {
     @Test
     @DisplayName("the process card takes no extra vertical weight so OS and devices stay visible")
     void processCardHasNoExtraVerticalWeight() {
-        AppModel model = new AppModel(Locale.GERMAN, Theme.LIGHT,
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
 
