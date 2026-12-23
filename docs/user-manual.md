@@ -15,7 +15,7 @@ Fehlern und Seitentabellen bleiben in beiden Sprachen unverändert.
 - [2. Fenster, Menü und Sitzung](#sec-window)
 - [3. Ausführung steuern](#sec-execution)
 - [4. Ansichten](#sec-views)
-- [5. Maschinenmodell EDU32](#sec-machine)
+- [5. Maschinenmodell Teneon T386-SX](#sec-machine)
 - [6. Assembler-Referenz](#sec-assembler)
 - [Einzelne Assemblerinstruktionen](#sec-instructions)
 - [7. SysC-Referenz](#sec-sysc)
@@ -209,11 +209,28 @@ Der Tab **Speicher-Labor** enthält:
 - einen Baum der Seitenverzeichnis- und Seitentabelleneinträge;
 - einen Bit-Editor für P, R/W, U/S, A, D und SW;
 - eine TLB-Tabelle mit Kapazität, Treffern, Fehlzugriffen, Trefferquote,
-  Flushes und Verdrängungen.
+  Flushes und Verdrängungen;
+- einen Subtab **Seitenrahmen** neben **TLB** mit einem Rechteck pro physischem
+  4-KiB-Rahmen, Details zu virtuellen Zuordnungen und PIDs, einer Swap-Tabelle
+  sowie Page-in/Page-out-Markierungen mit logischer Zeit.
 
 Das Ändern von Bits ist eine manuelle Maschineneingriffsmöglichkeit. Ein
 automatischer TLB-Flush erfolgt durch den Bit-Editor nicht; bei Bedarf muss
 **TLB leeren** verwendet werden.
+
+In **Seitenrahmen** zeigt ein Klick auf ein Rechteck Rahmennummer, physische
+Adresse, Zustand und virtuelle Zuordnungen. Ein Tooltip enthält dieselben
+Ownership-Informationen. Die erste Version kombiniert alle Adressräume; PID
+und CR3 identifizieren den Eigentümer jeder Zuordnung. Geladene, freie und
+reservierte/belegte Rahmen unterscheiden sich farblich. Die Kernel-Direktabbildung wird als Alias
+ausgewiesen und nicht als Belegung gezählt, da sie designbedingt jeden
+RAM-Rahmen aliasiert. Ausgelagerte Seiten besitzen keinen physischen Rahmen
+und stehen deshalb in der separaten Swap-Tabelle mit PID, virtueller Adresse,
+CR3 und Swap-Slot. Blaue und rote Rahmen markieren aktuelle Page-in- und
+Page-out-Übertragungen; der Text über dem Raster hält die letzten Markierungen
+mit logischen Zeitstempeln fest. Übertragungen des Java-Handlers werden exakt
+gemeldet, Änderungen durch Gast-Handler zwischen gesperrten View-Aktualisierungen
+beobachtet und können innerhalb eines Run-Batches zusammenfallen.
 
 ![Speicher-Labor](images/de-memory-lab.png)
 
@@ -266,11 +283,16 @@ Ereignisse begrenzt; die Anzeige zeigt Anzahl und ausgewählte Details.
 
 <a id="sec-machine"></a>
 
-## 5. Maschinenmodell EDU32
+## 5. Maschinenmodell Teneon T386-SX
 
-EDU32 ist ein vereinfachtes, am 80386 orientiertes Profil. Es hat keine
+Teneon T386-SX ist ein vereinfachtes, am 80386 orientiertes Profil. Es hat keine
 Segmentierung, kein GDT und keine Register `esi`/`edi`. Instruktionen sind
 16 Byte lang und 16-Byte-ausgerichtet.
+
+Die Prozessorfamilie ist **Teneon**. Modellnummern folgen historischen
+Vorbildern; `-SX` kennzeichnet eine reduzierte/vereinfachte Variante und `-DX`
+eine vollständige/realistische Variante. Teneon T386-SX ist eine Lehrmaschine,
+kein originales Intel-Produkt.
 
 ### Register
 

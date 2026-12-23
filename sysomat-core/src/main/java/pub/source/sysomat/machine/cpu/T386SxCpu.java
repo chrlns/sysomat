@@ -24,8 +24,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The EDU32 CPU: an 80386-inspired profile with fixed-length instructions
- * and no segmenting (AGENTS.md section 4). This version implements the
+ * The Teneon T386-SX CPU: an 80386-inspired profile with fixed-length
+ * instructions and no segmenting (AGENTS.md section 4). This version implements the
  * instruction set of tasks T1.3 and T1.4, the exception, interrupt and
  * IDT machinery of task T2.1 (trap frames, ring switches, Java and guest
  * handlers), the timer with port I/O of task T2.2 and the #PF fault of
@@ -40,7 +40,7 @@ import java.util.TreeSet;
  * at the faulting instruction; the machine then delivers the exception
  * through the IDT (guest handler, Java handler or double fault).</p>
  */
-public class Edu32Cpu implements Cpu {
+public class T386SxCpu implements Cpu {
 
     /** The double-fault vector, delivered when exception delivery fails. */
     private static final int DF_VECTOR = 8;
@@ -67,7 +67,7 @@ public class Edu32Cpu implements Cpu {
      * @param bus the memory bus this CPU fetches and accesses data
      *            through; never {@code null}
      */
-    public Edu32Cpu(MemoryBus bus) {
+    public T386SxCpu(MemoryBus bus) {
         this(bus, new DeviceSpace());
     }
 
@@ -82,7 +82,7 @@ public class Edu32Cpu implements Cpu {
      *                    once per executed instruction; never
      *                    {@code null}
      */
-    public Edu32Cpu(MemoryBus bus, DeviceSpace deviceSpace) {
+    public T386SxCpu(MemoryBus bus, DeviceSpace deviceSpace) {
         this(bus, deviceSpace, new Registers());
     }
 
@@ -98,7 +98,7 @@ public class Edu32Cpu implements Cpu {
      * @param registers   the register file the CPU and the bus chain
      *                    share; never {@code null}
      */
-    public Edu32Cpu(MemoryBus bus, DeviceSpace deviceSpace, Registers registers) {
+    public T386SxCpu(MemoryBus bus, DeviceSpace deviceSpace, Registers registers) {
         if (bus == null) {
             throw new IllegalArgumentException("memory bus must not be null");
         }
@@ -677,8 +677,6 @@ public class Edu32Cpu implements Cpu {
                 throw new InvalidOpcodeFault("internal: unexpected alu opcode");
         }
 
-        setFlags(result, cf, of);
-
         if (opcode != OpCodes.CMP && opcode != OpCodes.TEST) {
             if (ins.isDirFlag()) {
                 writeReg32(ins.getReg(), result);
@@ -686,6 +684,10 @@ public class Edu32Cpu implements Cpu {
                 writeRm(ins, 4, result);
             }
         }
+        // Flags commit only after the write-back succeeded: a faulting
+        // memory destination delivers the entry flags, not
+        // post-instruction ones (precise exceptions, issue #6).
+        setFlags(result, cf, of);
         return nextEip();
     }
 
@@ -707,8 +709,10 @@ public class Edu32Cpu implements Cpu {
         if (result == 0) {
             eflags |= Registers.FLAG_ZF;
         }
-        writeRegister(RegisterId.EFLAGS, eflags);
+        // The operand write precedes the flag commit so that a faulting
+        // write-back leaves the entry flags untouched (issue #6).
         writeSingleOperand(ins, 4, result);
+        writeRegister(RegisterId.EFLAGS, eflags);
         return nextEip();
     }
 
@@ -718,8 +722,8 @@ public class Edu32Cpu implements Cpu {
         }
         int x = readSingleOperand(ins, 4);
         int result = -x;
-        setFlags(result, x != 0, x == Integer.MIN_VALUE);
         writeSingleOperand(ins, 4, result);
+        setFlags(result, x != 0, x == Integer.MIN_VALUE);
         return nextEip();
     }
 
@@ -857,8 +861,10 @@ public class Edu32Cpu implements Cpu {
                 eflags |= Registers.FLAG_ZF;
             }
         }
-        writeRegister(RegisterId.EFLAGS, eflags);
+        // The operand write precedes the flag commit so that a faulting
+        // write-back leaves the entry flags untouched (issue #6).
         writeSingleOperand(ins, 4, result);
+        writeRegister(RegisterId.EFLAGS, eflags);
         return nextEip();
     }
 
@@ -909,8 +915,12 @@ public class Edu32Cpu implements Cpu {
 
     private void pushValue(int value) {
         int newEsp = registers.getEsp() - 4;
-        writeRegister(RegisterId.ESP, newEsp);
+        // Write first, commit esp only after the write succeeded: a
+        // faulting stack write must leave no partial state, so the
+        // instruction can be restarted after iret (precise exceptions,
+        // AGENTS.md section 4.3, issue #6).
         writeMem(newEsp, 4, value);
+        writeRegister(RegisterId.ESP, newEsp);
     }
 
     private int executePush(DecodedInstruction ins) {
@@ -1026,9 +1036,13 @@ public class Edu32Cpu implements Cpu {
                             + " DPL 3, gate has DPL " + dpl);
         }
         if (!deliver(n, -1, registers.getEip() + Decoder.LENGTH)) {
-            // Defensive: gateDpl() just saw a gate, so this cannot happen.
-            throw new GeneralProtectionFault(n * 8 + 2,
-                    "int 0x" + Integer.toHexString(n) + " has no handler");
+            // The gate existed, but the delivery itself failed (for
+            // example the frame could not be built on an unmapped
+            // stack). A failed delivery cascades to #DF like any other
+            // (ISA.md section 5.3); #GP would be wrong here because the
+            // int itself was allowed (issue #6).
+            throw new DoubleFaultException("int 0x"
+                    + Integer.toHexString(n) + " delivery failed");
         }
         // A guest handler entered with eip at the handler; a Java handler
         // already restored eip to the return address. Either way the eip
@@ -1040,7 +1054,7 @@ public class Edu32Cpu implements Cpu {
      * Executes {@code iret}: restores {@code eflags} and {@code eip} from
      * the trap frame at {@code esp} and, when the frame's code selector
      * names ring 3, the saved user stack pointer. The saved stack segment
-     * is discarded (EDU32 has no {@code ss} register).
+     * is discarded (Teneon T386-SX has no {@code ss} register).
      */
     private int executeIret() {
         requireKernelMode("iret");
@@ -1077,7 +1091,7 @@ public class Edu32Cpu implements Cpu {
 
     /**
      * Executes {@code lidt}: loads the interrupt descriptor table
-     * register from the memory operand. EDU32 has no 6-byte descriptor
+     * register from the memory operand. Teneon T386-SX has no 6-byte descriptor
      * ({@code docs/ISA.md} section 5), so the operand is the table base
      * directly.
      */
@@ -1208,21 +1222,22 @@ public class Edu32Cpu implements Cpu {
             // 80386 order: the ring switch precedes the frame pushes,
             // so the kernel stack may live in kernel-only pages.
             registers.setCpl(0);
-            if (errorCode >= 0) {
-                pushValue(errorCode);
-            }
             pushValue(Registers.USER_SS);
             pushValue(userEsp);
             pushValue(entryEflags);
             pushValue(Registers.USER_CS);
             pushValue(returnEip);
         } else {
-            if (errorCode >= 0) {
-                pushValue(errorCode);
-            }
             pushValue(entryEflags);
             pushValue(Registers.KERNEL_CS);
             pushValue(returnEip);
+        }
+        // 80386 order (Programmer's Reference Manual, figure 9-5): the
+        // error code is pushed last, so it sits below eip and the frame
+        // base (esp) points at it. A guest handler discards it with
+        // add esp, 4 before iret; iret itself ignores it.
+        if (errorCode >= 0) {
+            pushValue(errorCode);
         }
         writeRegister(RegisterId.EFLAGS, entryEflags & ~Registers.FLAG_IF);
         return registers.getEsp();
@@ -1250,7 +1265,10 @@ public class Edu32Cpu implements Cpu {
 
     /**
      * Restores {@code eip}, {@code eflags}, the CPL from the frame's code
-     * selector and, on a ring switch, the user stack pointer.
+     * selector and the stack pointer: on a ring switch the saved user
+     * stack pointer, on a same-ring delivery the {@code esp} behind the
+     * whole frame including the error code (the Java equivalent of a
+     * guest handler that discarded the error code before {@code iret}).
      */
     private void restoreFromFrame(TrapFrame frame, boolean ringSwitch) {
         writeRegister(RegisterId.EIP, frame.getEip());
@@ -1265,6 +1283,8 @@ public class Edu32Cpu implements Cpu {
         }
         if (ringSwitch) {
             writeRegister(RegisterId.ESP, frame.getSavedEsp());
+        } else {
+            writeRegister(RegisterId.ESP, frame.getEspAfterSameRingFrame());
         }
         registers.setCpl(newCpl);
     }

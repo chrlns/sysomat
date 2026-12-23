@@ -14,6 +14,7 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +28,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
 import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.ui.PageFaultStatsModel.ProcessStats;
@@ -258,39 +260,48 @@ final class PageFaultPanel extends JPanel {
     }
 
     private void exportCsv() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle(app.getMessages().get("pagefault.export.csv"));
+        JFileChooser chooser = exportChooser("pagefault.export.csv", "csv");
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
         try {
-            PageFaultExport.writeCsv(chooser.getSelectedFile().toPath(),
-                    stats.toCsv());
+            Path target = PageFaultExport.withExtension(
+                    chooser.getSelectedFile().toPath(), "csv");
+            PageFaultExport.writeCsv(target, stats.toCsv());
             JOptionPane.showMessageDialog(this, app.getMessages().get(
                     "pagefault.export.success",
-                    chooser.getSelectedFile().getAbsolutePath()));
+                    target.toAbsolutePath().toString()));
         } catch (IOException failure) {
             showExportFailure(failure);
         }
     }
 
     private void exportPng() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle(app.getMessages().get("pagefault.export.png"));
+        JFileChooser chooser = exportChooser("pagefault.export.png", "png");
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
         try {
             int width = Math.max(640, chart.getWidth());
             int height = Math.max(480, chart.getHeight());
-            PageFaultExport.writePng(chooser.getSelectedFile().toPath(),
-                    chart.render(width, height));
+            Path target = PageFaultExport.withExtension(
+                    chooser.getSelectedFile().toPath(), "png");
+            PageFaultExport.writePng(target, chart.render(width, height));
             JOptionPane.showMessageDialog(this, app.getMessages().get(
                     "pagefault.export.success",
-                    chooser.getSelectedFile().getAbsolutePath()));
+                    target.toAbsolutePath().toString()));
         } catch (IOException failure) {
             showExportFailure(failure);
         }
+    }
+
+    private JFileChooser exportChooser(String titleKey, String extension) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(app.getMessages().get(titleKey));
+        chooser.setAcceptAllFileFilterUsed(false);
+        chooser.setFileFilter(new FileNameExtensionFilter(
+                app.getMessages().get(titleKey), extension));
+        return chooser;
     }
 
     private void showExportFailure(IOException failure) {

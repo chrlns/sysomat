@@ -46,8 +46,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.ADD).reg(EAX).mode(0).base(EBX).dirFlag().build());
         assertEquals(1, cpu.getRegisters().getEax());
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_CF));
-        assertEvents("reg EFLAGS 00000000 -> 00000001", "reg EAX FFFFFFFF -> 00000001",
-                EIP_ADVANCE);
+        assertEvents("reg EAX FFFFFFFF -> 00000001",
+                "reg EFLAGS 00000000 -> 00000001", EIP_ADVANCE);
     }
 
     @Test
@@ -100,8 +100,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(-5, cpu.getRegisters().getEax());
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_CF));
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_SF));
-        assertEvents("reg EFLAGS 00000000 -> 00000081", "reg EAX 00000005 -> FFFFFFFB",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 00000005 -> FFFFFFFB",
+                "reg EFLAGS 00000000 -> 00000081", EIP_ADVANCE);
     }
 
     @Test
@@ -134,8 +134,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(0, cpu.getRegisters().getEax());
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_ZF));
         assertEquals(false, cpu.getRegisters().getFlag(Registers.FLAG_CF));
-        assertEvents("reg EFLAGS 00000000 -> 00000040", "reg EAX DEADBEEF -> 00000000",
-                EIP_ADVANCE);
+        assertEvents("reg EAX DEADBEEF -> 00000000",
+                "reg EFLAGS 00000000 -> 00000040", EIP_ADVANCE);
     }
 
     @Test
@@ -157,8 +157,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(0x30, cpu.getRegisters().getEax());
         assertEquals(false, cpu.getRegisters().getFlag(Registers.FLAG_CF));
         assertEquals(false, cpu.getRegisters().getFlag(Registers.FLAG_OF));
-        assertEvents("reg EFLAGS 00000801 -> 00000000", "reg EAX 000000F0 -> 00000030",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 000000F0 -> 00000030",
+                "reg EFLAGS 00000801 -> 00000000", EIP_ADVANCE);
     }
 
     @Test
@@ -171,8 +171,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(false, cpu.getRegisters().getFlag(Registers.FLAG_CF),
                 "or clears CF");
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_SF));
-        assertEvents("reg EFLAGS 00000001 -> 00000080", "reg EAX 80000000 -> C0000000",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 80000000 -> C0000000",
+                "reg EFLAGS 00000001 -> 00000080", EIP_ADVANCE);
     }
 
     // --- inc, dec, neg, not ---
@@ -184,8 +184,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(0x80000000, cpu.getRegisters().getEax());
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_OF));
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_SF));
-        assertEvents("reg EFLAGS 00000000 -> 00000880", "reg EAX 7FFFFFFF -> 80000000",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 7FFFFFFF -> 80000000",
+                "reg EFLAGS 00000000 -> 00000880", EIP_ADVANCE);
     }
 
     @Test
@@ -206,8 +206,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_SF));
         assertEquals(false, cpu.getRegisters().getFlag(Registers.FLAG_OF),
                 "0 - 1 does not overflow");
-        assertEvents("reg EFLAGS 00000000 -> 00000080", "reg EAX 00000000 -> FFFFFFFF",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 00000000 -> FFFFFFFF",
+                "reg EFLAGS 00000000 -> 00000080", EIP_ADVANCE);
     }
 
     @Test
@@ -216,8 +216,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.DEC).reg(EAX).build());
         assertEquals(0x7FFFFFFF, cpu.getRegisters().getEax());
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_OF));
-        assertEvents("reg EFLAGS 00000000 -> 00000800", "reg EAX 80000000 -> 7FFFFFFF",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 80000000 -> 7FFFFFFF",
+                "reg EFLAGS 00000000 -> 00000800", EIP_ADVANCE);
     }
 
     @Test
@@ -226,8 +226,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.NEG).reg(EAX).build());
         assertEquals(-5, cpu.getRegisters().getEax());
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_CF));
-        assertEvents("reg EFLAGS 00000000 -> 00000081", "reg EAX 00000005 -> FFFFFFFB",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 00000005 -> FFFFFFFB",
+                "reg EFLAGS 00000000 -> 00000081", EIP_ADVANCE);
     }
 
     @Test
@@ -249,8 +249,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.NEG).mode(2).base(EBX).build());
         assertEquals(-5, memory.readWord(DATA));
         assertEvents("read [00002000] size=4 value=00000005",
-                "reg EFLAGS 00000000 -> 00000081",
-                "write [00002000] size=4 00000005 -> FFFFFFFB", EIP_ADVANCE);
+                "write [00002000] size=4 00000005 -> FFFFFFFB",
+                "reg EFLAGS 00000000 -> 00000081", EIP_ADVANCE);
     }
 
     @Test
@@ -377,8 +377,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_CF));
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_OF));
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_ZF));
-        assertEvents("reg EFLAGS 00000000 -> 00000841", "reg EAX 80000000 -> 00000000",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 80000000 -> 00000000",
+                "reg EFLAGS 00000000 -> 00000841", EIP_ADVANCE);
     }
 
     @Test
@@ -388,8 +388,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(0x40000000, cpu.getRegisters().getEax());
         assertEquals(false, cpu.getRegisters().getFlag(Registers.FLAG_CF));
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_OF));
-        assertEvents("reg EFLAGS 00000000 -> 00000800", "reg EAX 80000000 -> 40000000",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 80000000 -> 40000000",
+                "reg EFLAGS 00000000 -> 00000800", EIP_ADVANCE);
     }
 
     @Test
@@ -399,8 +399,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(0xC0000000, cpu.getRegisters().getEax());
         assertEquals(false, cpu.getRegisters().getFlag(Registers.FLAG_OF));
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_SF));
-        assertEvents("reg EFLAGS 00000000 -> 00000080", "reg EAX 80000000 -> C0000000",
-                EIP_ADVANCE);
+        assertEvents("reg EAX 80000000 -> C0000000",
+                "reg EFLAGS 00000000 -> 00000080", EIP_ADVANCE);
     }
 
     @Test
@@ -435,8 +435,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.SHL).mode(2).base(EBX).imm(1).build());
         assertEquals(0, memory.readWord(DATA));
         assertEvents("read [00002000] size=4 value=80000000",
-                "reg EFLAGS 00000000 -> 00000841",
-                "write [00002000] size=4 80000000 -> 00000000", EIP_ADVANCE);
+                "write [00002000] size=4 80000000 -> 00000000",
+                "reg EFLAGS 00000000 -> 00000841", EIP_ADVANCE);
     }
 
 }

@@ -46,8 +46,8 @@ class ControlFlowGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.PUSH).reg(EAX).build());
         assertEquals(STACK - 4, cpu.getRegisters().getEsp());
         assertEquals(0x1234, memory.readWord(STACK - 4));
-        assertEvents("reg ESP 00003000 -> 00002FFC",
-                "write [00002FFC] size=4 00000000 -> 00001234", NEXT);
+        assertEvents("write [00002FFC] size=4 00000000 -> 00001234",
+                "reg ESP 00003000 -> 00002FFC", NEXT);
     }
 
     @Test
@@ -58,8 +58,8 @@ class ControlFlowGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.PUSH).mode(2).base(EBX).build());
         assertEquals(0x5678, memory.readWord(STACK - 4));
         assertEvents("read [00002000] size=4 value=00005678",
-                "reg ESP 00003000 -> 00002FFC",
-                "write [00002FFC] size=4 00000000 -> 00005678", NEXT);
+                "write [00002FFC] size=4 00000000 -> 00005678",
+                "reg ESP 00003000 -> 00002FFC", NEXT);
     }
 
     @Test
@@ -234,8 +234,8 @@ class ControlFlowGoldenTest extends GoldenTestBase {
         assertEquals(CODE + 0x30, cpu.getRegisters().getEip());
         assertEquals(STACK - 4, cpu.getRegisters().getEsp());
         assertEquals(CODE + 0x10, memory.readWord(STACK - 4));
-        assertEvents("reg ESP 00003000 -> 00002FFC",
-                "write [00002FFC] size=4 00000000 -> 00001010",
+        assertEvents("write [00002FFC] size=4 00000000 -> 00001010",
+                "reg ESP 00003000 -> 00002FFC",
                 "reg EIP 00001000 -> 00001030");
     }
 
@@ -247,8 +247,8 @@ class ControlFlowGoldenTest extends GoldenTestBase {
         execute(InstrBuilder.of(OpCodes.CALL).mode(2).base(EBX).build());
         assertEquals(0x4000, cpu.getRegisters().getEip());
         assertEvents("read [00002000] size=4 value=00004000",
-                "reg ESP 00003000 -> 00002FFC",
                 "write [00002FFC] size=4 00000000 -> 00001010",
+                "reg ESP 00003000 -> 00002FFC",
                 "reg EIP 00001000 -> 00004000");
     }
 

@@ -37,7 +37,7 @@ class ConsoleGoldenTest extends GoldenTestBase {
         DeviceSpace deviceSpace = new DeviceSpace();
         console = new ConsoleDevice();
         deviceSpace.addDevice(console);
-        cpu = new Edu32Cpu(new DeviceBus(memory, deviceSpace), deviceSpace);
+        cpu = new T386SxCpu(new DeviceBus(memory, deviceSpace), deviceSpace);
         cpu.addCpuListener(event -> events.add(event.describe()));
     }
 

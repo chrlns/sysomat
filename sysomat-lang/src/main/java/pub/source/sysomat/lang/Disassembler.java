@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * The disassembler of task T4.1 (AGENTS.md section 5): EDU32 machine
+ * The disassembler of task T4.1 (AGENTS.md section 5): Teneon T386-SX machine
  * code back to assembly text. The output uses the same surface syntax
  * as the {@link Assembler} accepts, so a disassembled code segment
  * assembles back to the same bytes (round trip).

@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
  * 0x00402000 (physical 0x5000), the IDT at 0x00403000 (physical
  * 0x6000) and the kernel stack at 0xC0002000 (physical 0x7000). The
  * page directory sits at physical 0x3000, the page table at physical
- * 0x4000. The IDT page is mapped user-accessible: EDU32 reads gate
+ * 0x4000. The IDT page is mapped user-accessible: Teneon T386-SX reads gate
  * entries at the current privilege level (see {@code docs/ISA.md}).</p>
  */
 class PagingGoldenTest extends GoldenTestBase {
@@ -82,7 +82,7 @@ class PagingGoldenTest extends GoldenTestBase {
         Registers registers = new Registers();
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
         mmuBus = new MmuBus(deviceBus, registers);
-        cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
+        cpu = new T386SxCpu(mmuBus, deviceSpace, registers);
         cpu.addCpuListener(event -> events.add(event.describe()));
     }
 
@@ -580,6 +580,86 @@ class PagingGoldenTest extends GoldenTestBase {
         cpu.step();
         assertEquals(CpuState.CRASHED, cpu.getState(),
                 "the nested fault cascades to #DF and crashes");
+    }
+
+    // --- precise exceptions on faulting writes (issue #6) ---
+
+    @Test
+    void faultingPushLeavesNoPartialStateAndRestarts() {
+        // A ring-3 push onto an unmapped user stack page faults. The
+        // frame goes to the mapped kernel stack; the handler demands
+        // the user stack page. esp must not have moved, so the
+        // restarted push writes to the correct address (issue #6).
+        mapPage(CODE_V, 0x1000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(IDT_V, 0x6000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPageIn(KSTACK_V, 0x7000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW, PT2);
+        // STACK_V stays unmapped: the user stack page is demanded
+        enablePaging(PD);
+        cpu.getRegisters().setIdtr(IDT_V);
+        cpu.getRegisters().setKsp(KSTACK_TOP);
+        cpu.getRegisters().setCpl(3);
+        cpu.getRegisters().setEsp(STACK_TOP);
+        cpu.getRegisters().setEax(0x1234);
+        cpu.getRegisters().setEip(CODE_V);
+        load(0x1000, InstrBuilder.of(OpCodes.PUSH).reg(EAX).build());
+        load(0x1010, InstrBuilder.of(OpCodes.NOP).build());
+
+        List<Integer> faultAddresses = new ArrayList<>();
+        cpu.registerInterruptHandler(14, 0, (vector, frame, registers) -> {
+            faultAddresses.add(registers.getCr2());
+            // Serve the fault: map the demanded page, leave the frame
+            // untouched so the push restarts.
+            mapPage(STACK_V, 0x5000,
+                    Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        });
+
+        cpu.step();
+        assertEquals(List.of(STACK_TOP - 4), faultAddresses,
+                "cr2 names the faulting stack write");
+        assertEquals(STACK_TOP, cpu.getRegisters().getEsp(),
+                "esp is not committed by the faulting push");
+        assertEquals(CODE_V, cpu.getRegisters().getEip(), "eip points at the push");
+        assertEquals(3, cpu.getRegisters().getCpl());
+
+        cpu.step(); // the restarted push now succeeds
+        assertEquals(STACK_TOP - 4, cpu.getRegisters().getEsp());
+        assertEquals(0x1234, memory.readWord(0x5000 + (STACK_TOP - 4 - STACK_V)),
+                "the restarted push writes to the correct address");
+        assertEquals(CODE_V + 0x10, cpu.getRegisters().getEip());
+    }
+
+    @Test
+    void faultingAluWriteBackKeepsEntryFlags() {
+        // add [DATA_V], eax on a read-only user page: the read
+        // succeeds, the write-back faults. The flags must still show
+        // the entry values, not post-instruction ones (issue #6).
+        mapPage(CODE_V, 0x1000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPage(DATA_V, 0x2000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_US);
+        mapPage(IDT_V, 0x6000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapPageIn(KSTACK_V, 0x7000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW, PT2);
+        memory.writeWord(0x2000, 5);
+        enablePaging(PD);
+        cpu.getRegisters().setIdtr(IDT_V);
+        cpu.getRegisters().setKsp(KSTACK_TOP);
+        cpu.getRegisters().setCpl(3);
+        cpu.getRegisters().setEsp(STACK_TOP);
+        cpu.getRegisters().setEax(7);
+        cpu.getRegisters().setEflags(Registers.FLAG_ZF);
+        cpu.getRegisters().setEip(CODE_V);
+        load(0x1000, InstrBuilder.of(OpCodes.ADD).reg(EAX).mode(1)
+                .disp(DATA_V).build());
+
+        List<Integer> errorCodes = new ArrayList<>();
+        cpu.registerInterruptHandler(14, 0, (vector, frame, registers) ->
+                errorCodes.add(frame.getErrorCode()));
+
+        cpu.step();
+        assertEquals(List.of(7), errorCodes, "protection, write, ring 3");
+        assertEquals(DATA_V, cpu.getRegisters().getCr2());
+        assertEquals(Registers.FLAG_ZF, cpu.getRegisters().getEflags(),
+                "the entry flags survive the faulting write-back");
+        assertEquals(CODE_V, cpu.getRegisters().getEip(), "eip points at the add");
+        assertEquals(5, memory.readWord(0x2000), "the destination is unchanged");
     }
 
     // --- helpers ---

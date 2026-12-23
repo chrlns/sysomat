@@ -12,8 +12,8 @@ package pub.source.sysomat.machine.cpu;
 
 /**
  * The contract every simulated processor fulfils, whatever its profile.
- * EDU32 (see AGENTS.md section 4) is the first implementation; a faithful
- * 80386 profile may follow as a second implementation without changes to
+ * Teneon T386-SX (see AGENTS.md section 4) is the first implementation; a
+ * faithful 80386 profile may follow as a second implementation without changes to
  * the rest of the system.
  */
 public interface Cpu {

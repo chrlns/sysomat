@@ -12,6 +12,7 @@ package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
@@ -25,6 +26,7 @@ import java.util.function.IntFunction;
 
 import javax.swing.AbstractListModel;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -33,6 +35,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.ListModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.table.AbstractTableModel;
@@ -92,9 +95,13 @@ public final class MachineViews extends JPanel {
     private CpuView cpu;
     /** Model behind the virtualised hexdump tab. */
     private HexdumpModel hexdump;
+    /** Address navigation controls of the hexdump tab. */
+    private AddressNavigation hexNavigation;
     /** Model behind the disassembly tab with breakpoints and the
      *  running instruction marked. */
     private DisassemblyModel disasm;
+    /** Address navigation controls of the disassembly tab. */
+    private AddressNavigation disasmNavigation;
     /** Model behind the stack tab. */
     private StackModel stack;
     /** Model of the page-table/TLB memory laboratory tab. */
@@ -222,7 +229,17 @@ public final class MachineViews extends JPanel {
         disasm = new DisassemblyModel(loader);
         disasm.setStartAddress(Loader.TEXT_VA);
         disasm.setCount(DEFAULT_DISASM_COUNT);
+        if (hexNavigation == null) {
+            hexNavigation = new AddressNavigation("hexdump",
+                    address -> hexdump.setBaseAddress(address));
+            disasmNavigation = new AddressNavigation("disassembly",
+                    address -> disasm.setStartAddress(address));
+        }
+        hexNavigation.setAddress(hexdump.getBaseAddress());
+        disasmNavigation.setAddress(disasm.getStartAddress());
         stack = new StackModel(loader);
+        stack.setMessages(model.getMessages());
+        disasm.setMessages(model.getMessages());
         stack.setEntryCount(DEFAULT_STACK_ENTRIES);
         memoryLab = new MemoryLabModel(loader);
         if (memoryPanel != null) {
@@ -429,7 +446,10 @@ public final class MachineViews extends JPanel {
     private JPanel buildHexdumpTab() {
         hexModel = new RowListModel();
         hexList = monoList(hexModel);
-        return scrollOf(hexList);
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.add(hexNavigation.controls(), BorderLayout.NORTH);
+        panel.add(scrollOf(hexList), BorderLayout.CENTER);
+        return panel;
     }
 
     private JPanel buildDisassemblyTab() {
@@ -451,7 +471,10 @@ public final class MachineViews extends JPanel {
                         + index * Decoder.LENGTH);
             }
         });
-        return scrollOf(disasmList);
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.add(disasmNavigation.controls(), BorderLayout.NORTH);
+        panel.add(scrollOf(disasmList), BorderLayout.CENTER);
+        return panel;
     }
 
     private JPanel buildStackTab() {
@@ -549,6 +572,16 @@ public final class MachineViews extends JPanel {
         return projectModel.getSelected().getModel();
     }
 
+    /** Returns the hexdump model for focused navigation tests. */
+    HexdumpModel getHexdumpModel() {
+        return hexdump;
+    }
+
+    /** Returns the disassembly model for focused navigation tests. */
+    DisassemblyModel getDisassemblyModel() {
+        return disasm;
+    }
+
     /** Returns the currently selected project document. */
     ProjectModel.Document getSelectedDocument() {
         return projectModel.getSelected();
@@ -579,11 +612,16 @@ public final class MachineViews extends JPanel {
         if (editorPanel != null) {
             editorPanel.applyVariant();
         }
+        if (memoryPanel != null) {
+            memoryPanel.applyVariant();
+        }
     }
 
     /** Re-reads every visible string from the current messages. */
     public void applyTexts() {
         Messages messages = model.getMessages();
+        disasm.setMessages(messages);
+        stack.setMessages(messages);
         updateSystemDocuments(model.getLoader());
         tabs.setTitleAt(0, messages.get("view.tab.overview"));
         tabs.setTitleAt(1, messages.get("view.tab.register"));
@@ -597,6 +635,8 @@ public final class MachineViews extends JPanel {
         overviewPanel.applyTexts();
         projectTreePanel.applyTexts();
         editorPanel.applyTexts();
+        hexNavigation.applyTexts(messages);
+        disasmNavigation.applyTexts(messages);
         memoryPanel.applyTexts();
         pageFaultPanel.applyTexts();
         consolePanel.applyTexts();
@@ -617,6 +657,16 @@ public final class MachineViews extends JPanel {
         overviewModel.refresh();
         overviewPanel.refresh();
         cpu.refresh();
+        if (hexNavigation.isFollowSelected()) {
+            int eip = model.getLoader().getRegisters().getEip();
+            hexdump.setBaseAddress(eip);
+            hexNavigation.setAddress(eip);
+        }
+        if (disasmNavigation.isFollowSelected()) {
+            int eip = model.getLoader().getRegisters().getEip();
+            disasm.setStartAddress(eip);
+            disasmNavigation.setAddress(eip);
+        }
         hexdump.refresh();
         disasm.refresh();
         stack.refresh();
@@ -653,6 +703,90 @@ public final class MachineViews extends JPanel {
             rows.add(formatter.apply(index));
         }
         return List.copyOf(rows);
+    }
+
+    /**
+     * Address navigation and optional EIP following for one memory view.
+     * The outer refresh method remains the only place that reads the machine.
+     */
+    private final class AddressNavigation {
+
+        private final JCheckBox follow = new JCheckBox();
+        private final JLabel addressLabel = new JLabel();
+        private final JTextField address = new JTextField(10);
+        private final JButton go = new JButton();
+        private final JLabel error = new JLabel(" ");
+        private final IntConsumer handler;
+        private boolean invalid;
+
+        AddressNavigation(String name, IntConsumer handler) {
+            this.handler = handler;
+            follow.setName(name + ".followEip");
+            address.setName(name + ".address");
+            go.setName(name + ".go");
+            error.setName(name + ".error");
+            addressLabel.setLabelFor(address);
+            go.addActionListener(event -> navigate());
+            address.addActionListener(event -> navigate());
+            follow.addActionListener(event -> {
+                if (follow.isSelected()) {
+                    refresh();
+                }
+            });
+        }
+
+        JPanel controls() {
+            JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+            panel.add(follow);
+            panel.add(addressLabel);
+            panel.add(address);
+            panel.add(go);
+            panel.add(error);
+            return panel;
+        }
+
+        void applyTexts(Messages messages) {
+            follow.setText(messages.get("view.followEip"));
+            addressLabel.setText(messages.get("view.address"));
+            go.setText(messages.get("view.go"));
+            error.setText(invalid ? messages.get("view.invalidAddress") : " ");
+        }
+
+        boolean isFollowSelected() {
+            return follow.isSelected();
+        }
+
+        void setAddress(int value) {
+            address.setText(String.format(Locale.ROOT, "0x%08X", value));
+            invalid = false;
+            error.setText(" ");
+        }
+
+        private void navigate() {
+            Integer value = parseAddress(address.getText());
+            if (value == null) {
+                invalid = true;
+                error.setText(model.getMessages().get("view.invalidAddress"));
+                return;
+            }
+            invalid = false;
+            error.setText(" ");
+            follow.setSelected(false);
+            handler.accept(value);
+            setAddress(value);
+            refresh();
+        }
+
+        private static Integer parseAddress(String text) {
+            String value = text.trim();
+            if (value.startsWith("0x") || value.startsWith("0X")) {
+                value = value.substring(2);
+            }
+            if (!value.matches("[0-9a-fA-F]{1,8}")) {
+                return null;
+            }
+            return (int) Long.parseLong(value, 16);
+        }
     }
 
     /** A list model that publishes immutable rows only on the EDT. */

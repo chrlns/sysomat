@@ -1,4 +1,4 @@
-# Guest Upcalls and Replaceable Kernel Parts (EDU32)
+# Guest Upcalls and Replaceable Kernel Parts (Teneon T386-SX)
 
 Status: binding for the SysC upcall contract (AGENTS.md section 3.3). The
 kernel of `sysomat-core` is Java code that runs outside the simulated CPU
@@ -27,7 +27,8 @@ handler (AGENTS.md section 3.3, "Dispatch").
 
 ## 2. Upcall calling convention
 
-The kernel calls the guest function like a normal EDU32 call, with the
+The kernel calls the guest function like a normal call on the Teneon T386-SX,
+with the
 additions below. The guest function is ordinary SysC code marked
 `__kernel`.
 
@@ -174,8 +175,8 @@ A guest handler that manages the frame pool itself must:
   (`0x70` slot, `0x71` frame, `0x72` command, `0x73` status; AGENTS.md
   section 4.5), which act synchronously with the register write;
 - **flush the TLB** after changing a mapping by writing `cr3` (there is
-  no `invlpg` on EDU32; AGENTS.md section 4.4). Any write to `cr3`
-  flushes the TLB under the EDU32 TLB contract.
+  no `invlpg` on Teneon T386-SX; AGENTS.md section 4.4). Any write to `cr3`
+  flushes the TLB under the Teneon T386-SX TLB contract.
 
 A guest handler is guest code: it trusts its own bookkeeping. The machine
 does not repair a handler that evicts the wrong page or forgets a TLB

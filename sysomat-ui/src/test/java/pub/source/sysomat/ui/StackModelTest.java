@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -67,6 +69,15 @@ class StackModelTest {
                 () -> assertTrue(row0.contains("<unmapped>"), row0),
                 () -> assertTrue(row1.startsWith("  "), "other rows plain"),
                 () -> assertTrue(row1.contains("BFFFF004"), row1));
+    }
+
+    @Test
+    @DisplayName("the unmapped marker follows the selected language")
+    void localizedUnmappedMarker() {
+        StackModel stack = new StackModel(TestMachines.sampleLoader());
+        stack.setEntryCount(1);
+        stack.setMessages(Messages.forLocale(Locale.GERMAN));
+        assertTrue(stack.getRow(0).contains("<nicht abgebildet>"));
     }
 
     @Test

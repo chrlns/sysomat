@@ -11,7 +11,7 @@
 package pub.source.sysomat.machine.cpu;
 
 /**
- * The EDU32 opcode numbers, the single source of truth for the opcode
+ * The Teneon T386-SX opcode numbers, the single source of truth for the opcode
  * table in {@code docs/ISA.md} section 3. The assembler in
  * {@code sysomat-lang} encodes with these constants, the disassembler and
  * the interpreter decode with them.

@@ -496,7 +496,7 @@ public final class SystemOverviewModel {
         }
 
         /**
-         * Returns the captured value of one EDU32 register.
+         * Returns the captured value of one Teneon T386-SX register.
          *
          * @param id the register identifier, not {@code null}
          * @return the register value from this snapshot

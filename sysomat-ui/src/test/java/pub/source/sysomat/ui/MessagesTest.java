@@ -22,6 +22,8 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import pub.source.sysomat.machine.cpu.CpuModel;
+
 /**
  * Tests for {@link Messages}: the two bundles must expose the same
  * keys, the texts must resolve (including the German umlauts, which
@@ -64,6 +66,14 @@ class MessagesTest {
         assertEquals("Language", en.get("view.language"));
         assertEquals("Interface style", en.get("view.variant"));
         assertEquals("Sys-O-Mat", en.get("app.title"));
+    }
+
+    @Test
+    @DisplayName("the CPU title uses the central model name")
+    void cpuTitleUsesCentralModelName() {
+        Messages en = Messages.forLocale(Locale.ENGLISH);
+        assertEquals("CPU · Teneon T386-SX", en.get(
+                "overview.hardware.cpu.title", CpuModel.CPU_MODEL));
     }
 
     @Test

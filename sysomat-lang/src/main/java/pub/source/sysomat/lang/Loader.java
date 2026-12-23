@@ -17,7 +17,7 @@ import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessContext;
 import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.machine.PhysicalMemory;
-import pub.source.sysomat.machine.cpu.Edu32Cpu;
+import pub.source.sysomat.machine.cpu.T386SxCpu;
 import pub.source.sysomat.machine.cpu.Registers;
 import pub.source.sysomat.machine.devices.ConsoleDevice;
 import pub.source.sysomat.machine.devices.Device;
@@ -119,7 +119,7 @@ public class Loader {
     private final SwapDevice swap;
     private final Registers registers;
     private final MmuBus mmuBus;
-    private final Edu32Cpu cpu;
+    private final T386SxCpu cpu;
     private final Kernel kernel;
     private final int ramSize;
     private final int stackPages;
@@ -261,7 +261,7 @@ public class Loader {
         this.registers = new Registers();
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
         this.mmuBus = new MmuBus(deviceBus, registers);
-        this.cpu = new Edu32Cpu(mmuBus, deviceSpace, registers);
+        this.cpu = new T386SxCpu(mmuBus, deviceSpace, registers);
         // An 80386 flushes the TLB on any write of cr3 (AGENTS.md 4.4);
         // guest code has no other invalidation path, so the CPU needs
         // the TLB (task T6.6).
@@ -567,7 +567,7 @@ public class Loader {
      *
      * @return the simulated CPU
      */
-    public Edu32Cpu getCpu() {
+    public T386SxCpu getCpu() {
         return cpu;
     }
 

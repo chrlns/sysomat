@@ -16,6 +16,14 @@ The software is a didactic playground. Guided exercises are created outside
 the software on worksheets by the instructors; the software itself provides
 no exercise or grading features.
 
+### Simulated processor
+
+The current teaching CPU is **Teneon T386-SX**, a simplified educational
+80386-class machine, not an original Intel product. The processor family is
+**Teneon**; model numbers follow historical counterparts (T86, T286, T386).
+The `-SX` suffix marks a reduced/simplified variant, while `-DX` marks a
+full/realistic variant for future models.
+
 ### Modules
 
 | Module | Content |
@@ -61,7 +69,7 @@ model, assembler, and SysC:
 The following ideas are intentionally postponed and require requester
 confirmation before implementation:
 
-- **I386 profile:** a correctly simulated 80386 as a second `Cpu`
+- **Teneon T386-DX:** a correctly simulated 80386 as a second `Cpu`
   implementation, including its original instruction encoding,
   segmentation, GDT, TSS, gate format, `esi`/`edi`, and complete registers
   and flags.

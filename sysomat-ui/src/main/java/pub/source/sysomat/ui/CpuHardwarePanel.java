@@ -15,9 +15,10 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.util.Locale;
 
+import pub.source.sysomat.machine.cpu.CpuModel;
 import pub.source.sysomat.machine.cpu.RegisterId;
 
-/** Draws the EDU32 CPU as a chip with its register file inside. */
+/** Draws the Teneon T386-SX CPU as a chip with its register file inside. */
 final class CpuHardwarePanel extends HardwarePanel {
 
     private static final long serialVersionUID = 1L;
@@ -44,7 +45,8 @@ final class CpuHardwarePanel extends HardwarePanel {
         Font titleFont = font(Font.BOLD, 14);
         Font smallFont = font(Font.PLAIN, 10);
         Font registerFont = font(Font.PLAIN, 11);
-        drawText(g, messages().get("overview.hardware.cpu.title"),
+        drawText(g, messages().get("overview.hardware.cpu.title",
+                        CpuModel.CPU_MODEL),
                 x + 14, y + 23, titleFont, foreground());
         drawRightAligned(g, cpuState(snapshot().getCpuState()),
                 x + chipWidth - 14, y + 23, smallFont, accent());

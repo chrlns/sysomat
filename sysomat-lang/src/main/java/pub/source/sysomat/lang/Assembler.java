@@ -22,7 +22,7 @@ import java.util.Set;
 
 /**
  * The two-pass assembler of task T4.1 (AGENTS.md section 5): source
- * text in the EDU32 assembly language in, a {@link Program} with
+ * text in the Teneon T386-SX assembly language in, a {@link Program} with
  * segments, symbol table and symbolic listing out.
  *
  * <p>Pass one assigns virtual addresses to labels and directives, pass

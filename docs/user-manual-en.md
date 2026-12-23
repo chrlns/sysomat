@@ -15,7 +15,7 @@ languages.
 - [2. Window, menu, and session](#sec-window)
 - [3. Controlling execution](#sec-execution)
 - [4. Views](#sec-views)
-- [5. EDU32 machine model](#sec-machine)
+- [5. Teneon T386-SX machine model](#sec-machine)
 - [6. Assembler reference](#sec-assembler)
 - [Individual assembler instructions](#sec-instructions)
 - [7. SysC reference](#sec-sysc)
@@ -202,10 +202,26 @@ The **Memory lab** tab contains:
 - the frame count and **Apply/reset**;
 - a tree of page-directory and page-table entries;
 - a bit editor for P, R/W, U/S, A, D, and SW;
-- a TLB table with capacity, hits, misses, hit rate, flushes, and evictions.
+- a TLB table with capacity, hits, misses, hit rate, flushes, and evictions;
+- a **Page frames** subtab next to **TLB** with one rectangle per physical
+  4 KiB frame, virtual-mapping and PID details, a swap-page table, and
+  logical-time page-in/page-out markers.
 
 Changing bits is a manual machine-intervention mechanism. The bit editor does
 not flush the TLB automatically; use **Flush TLB** when needed.
+
+In **Page frames**, click a rectangle to inspect its frame number, physical
+address, state, and virtual mappings. Hovering shows the same ownership
+information as a tooltip. Address spaces are combined in this first version;
+PID and CR3 identify the owner of each mapping. Loaded, free, and
+reserved/allocated frames use different colors. The kernel direct map is shown as an alias and is not
+counted as occupancy, since it aliases every RAM frame by design. Swapped-out
+pages have no physical frame and are therefore listed in the separate swap
+table with PID, virtual address, CR3, and swap slot. Blue and red outlines
+mark recent page-in and page-out transfers; the text above the grid retains
+the latest few markers with their logical timestamps. Java-handler transfers
+are reported exactly, while guest-handler mapping changes are observed between
+locked view refreshes and can be coalesced within one run batch.
 
 ![Memory lab](images/en-memory-lab.png)
 
@@ -255,11 +271,16 @@ count and selected details.
 
 <a id="sec-machine"></a>
 
-## 5. EDU32 machine model
+## 5. Teneon T386-SX machine model
 
-EDU32 is a simplified, 80386-oriented profile. It has no segmentation, no
-GDT, and no `esi`/`edi` registers. Instructions are 16 bytes long and
+Teneon T386-SX is a simplified, 80386-oriented profile. It has no segmentation,
+no GDT, and no `esi`/`edi` registers. Instructions are 16 bytes long and
 16-byte aligned.
+
+The processor family is **Teneon**. Model numbers follow historical
+counterparts; `-SX` denotes a reduced/simplified variant and `-DX` a
+full/realistic variant. Teneon T386-SX is a teaching machine, not an original
+Intel product.
 
 ### Registers
 

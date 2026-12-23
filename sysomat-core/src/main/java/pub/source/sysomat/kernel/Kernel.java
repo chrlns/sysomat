@@ -14,7 +14,7 @@ import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.MemoryRangeException;
 import pub.source.sysomat.machine.PhysicalMemory;
 import pub.source.sysomat.machine.cpu.CpuState;
-import pub.source.sysomat.machine.cpu.Edu32Cpu;
+import pub.source.sysomat.machine.cpu.T386SxCpu;
 import pub.source.sysomat.machine.cpu.InterruptHandler;
 import pub.source.sysomat.machine.cpu.PageFaultException;
 import pub.source.sysomat.machine.cpu.Registers;
@@ -102,7 +102,7 @@ public class Kernel implements UpcallGateway {
     private final Registers registers;
     private final PhysicalMemory memory;
     private final Mmu mmu;
-    private final Edu32Cpu cpu;
+    private final T386SxCpu cpu;
     private final ConsoleDevice console;
     private final Tlb tlb;
     private final BootInfo bootInfo;
@@ -169,7 +169,7 @@ public class Kernel implements UpcallGateway {
      *                   {@link BootInfo#MAX_PROCESS_LIMIT}
      */
     public Kernel(Registers registers, PhysicalMemory memory, Mmu mmu,
-            Edu32Cpu cpu, ConsoleDevice console, Scheduler scheduler,
+            T386SxCpu cpu, ConsoleDevice console, Scheduler scheduler,
             int poolStart, int poolSize, int swapSlots, int maxProcesses) {
         if (registers == null || memory == null || mmu == null || cpu == null
                 || console == null || scheduler == null) {

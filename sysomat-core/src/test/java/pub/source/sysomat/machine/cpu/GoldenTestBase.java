@@ -31,13 +31,13 @@ abstract class GoldenTestBase {
     static final int DATA = 0x2000;
 
     PhysicalMemory memory;
-    Edu32Cpu cpu;
+    T386SxCpu cpu;
     List<String> events;
 
     @BeforeEach
     void setUpMachine() {
         memory = new PhysicalMemory(64 * 1024);
-        cpu = new Edu32Cpu(memory);
+        cpu = new T386SxCpu(memory);
         events = new ArrayList<>();
         cpu.addCpuListener(event -> events.add(event.describe()));
     }

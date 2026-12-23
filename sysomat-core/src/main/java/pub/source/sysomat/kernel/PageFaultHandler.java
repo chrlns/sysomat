@@ -72,8 +72,9 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     public static final int PAGE_FAULT_VECTOR = 14;
 
     /**
-     * Receives logical-time access and fault events for live statistics
-     * (task T8.3). Implementations must be cheap and must not throw.
+     * Receives logical-time access, fault and page-transfer events for
+     * live statistics and memory visualizations (tasks T8.3 and #43).
+     * Implementations must be cheap and must not throw.
      * Registration changes are safe during a notification; each
      * notification uses a stable listener snapshot. Guest IDT handlers
      * bypass these events.
@@ -97,6 +98,32 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
          * @param logicalTime the simulator logical time of the fault
          */
         default void onPageFault(int cr3, int virtualPage, long logicalTime) {
+        }
+
+        /**
+         * A swapped page was loaded into a physical frame successfully.
+         *
+         * @param cr3         the page-directory base of the address space
+         * @param virtualPage the virtual page number that was loaded
+         * @param frame       the physical frame base that received the page
+         * @param swapSlot    the swap slot the page came from
+         * @param logicalTime the simulator logical time of the transfer
+         */
+        default void onPageIn(int cr3, int virtualPage, int frame,
+                int swapSlot, long logicalTime) {
+        }
+
+        /**
+         * A loaded page was evicted from a physical frame successfully.
+         *
+         * @param cr3         the page-directory base of the address space
+         * @param virtualPage the virtual page number that was evicted
+         * @param frame       the physical frame base that was released
+         * @param swapSlot    the swap slot now holding the page
+         * @param logicalTime the simulator logical time of the transfer
+         */
+        default void onPageOut(int cr3, int virtualPage, int frame,
+                int swapSlot, long logicalTime) {
         }
     }
 
@@ -658,6 +685,25 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         if (evicted) {
             tlb.flush();
         }
+        notifyPageIn(key, targetFrame, slot, now);
+    }
+
+    /** Reports a completed page-in after the handler state is consistent. */
+    private void notifyPageIn(PageKey key, int frame, int swapSlot,
+            long logicalTime) {
+        for (StatisticsListener listener : statisticsListeners) {
+            listener.onPageIn(key.cr3, key.virtualPage, frame, swapSlot,
+                    logicalTime);
+        }
+    }
+
+    /** Reports a completed page-out after the handler state is consistent. */
+    private void notifyPageOut(PageKey key, int frame, int swapSlot,
+            long logicalTime) {
+        for (StatisticsListener listener : statisticsListeners) {
+            listener.onPageOut(key.cr3, key.virtualPage, frame, swapSlot,
+                    logicalTime);
+        }
     }
 
     /** Evicts through FIFO, LRU or the guest selector. */
@@ -829,6 +875,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         loadTimes.remove(key);
         accessTimes.remove(key);
         evictions++;
+        notifyPageOut(key, freed, victim.swapSlot, clock.getAsLong());
         return freed;
     }
 

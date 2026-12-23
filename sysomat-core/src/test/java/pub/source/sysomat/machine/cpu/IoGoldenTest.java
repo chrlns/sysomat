@@ -47,7 +47,7 @@ class IoGoldenTest extends GoldenTestBase {
         deviceSpace = new DeviceSpace();
         timer = new TimerDevice();
         deviceSpace.addDevice(timer);
-        cpu = new Edu32Cpu(new DeviceBus(memory, deviceSpace), deviceSpace);
+        cpu = new T386SxCpu(new DeviceBus(memory, deviceSpace), deviceSpace);
         cpu.addCpuListener(event -> events.add(event.describe()));
     }
 
