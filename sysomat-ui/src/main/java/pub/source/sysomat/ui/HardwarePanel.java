@@ -38,7 +38,7 @@ abstract class HardwarePanel extends JComponent {
     /** Creates a hardware illustration with a useful initial size. */
     HardwarePanel() {
         setOpaque(true);
-        setPreferredSize(new Dimension(420, 290));
+        setPreferredSize(new Dimension(340, 290));
         setMinimumSize(new Dimension(240, 240));
         setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
     }
