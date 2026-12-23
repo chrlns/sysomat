@@ -27,19 +27,19 @@ import javax.swing.JTextArea;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Tests for the reusable LCD machine-state styling (issue #48, part A.3). */
-class LcdLabelTest {
+/** Tests for the reusable CRT machine-state styling (issue #48, part A.4). */
+class CrtLabelTest {
 
     @Test
-    @DisplayName("the label uses the central Workbench LCD palette")
+    @DisplayName("the label uses the central Workbench CRT palette")
     void workbenchLabelUsesCentralPalette() {
-        LcdLabel label = new LcdLabel("0x00400000");
+        CrtLabel label = new CrtLabel("0x00400000");
         RetroPalette palette = RetroPalette.WORKBENCH;
 
         assertAll(
-                () -> assertEquals(palette.lcdBackground(),
+                () -> assertEquals(palette.crtBackground(),
                         label.getBackground()),
-                () -> assertEquals(palette.lcdForeground(),
+                () -> assertEquals(palette.crtForeground(),
                         label.getForeground()),
                 () -> assertEquals(Font.MONOSPACED,
                         label.getFont().getName()),
@@ -47,11 +47,11 @@ class LcdLabelTest {
     }
 
     @Test
-    @DisplayName("the default list and table renderers inherit LCD colours")
-    void defaultRenderersInheritLcdColours() {
+    @DisplayName("the default list and table renderers inherit CRT colours")
+    void defaultRenderersInheritCrtColours() {
         RetroPalette palette = RetroPalette.PHOSPHOR;
         JList<String> list = new JList<>(new String[] {"0x00400000"});
-        LcdLabel.applyTo(list, Theme.PHOSPHOR);
+        CrtLabel.applyTo(list, Theme.PHOSPHOR);
         Component listCell = list.getCellRenderer()
                 .getListCellRendererComponent(list, "0x00400000", 0,
                         false, false);
@@ -59,18 +59,18 @@ class LcdLabelTest {
         JTable table = new JTable(
                 new Object[][] {{"eax", "0x00000000", "0"}},
                 new Object[] {"Register", "Hex", "Decimal"});
-        LcdLabel.applyTo(table, Theme.PHOSPHOR);
+        CrtLabel.applyTo(table, Theme.PHOSPHOR);
         Component tableCell = table.prepareRenderer(
                 table.getCellRenderer(0, 1), 0, 1);
 
         assertAll(
-                () -> assertEquals(palette.lcdBackground(),
+                () -> assertEquals(palette.crtBackground(),
                         listCell.getBackground()),
-                () -> assertEquals(palette.lcdForeground(),
+                () -> assertEquals(palette.crtForeground(),
                         listCell.getForeground()),
-                () -> assertEquals(palette.lcdBackground(),
+                () -> assertEquals(palette.crtBackground(),
                         tableCell.getBackground()),
-                () -> assertEquals(palette.lcdForeground(),
+                () -> assertEquals(palette.crtForeground(),
                         tableCell.getForeground()),
                 () -> assertEquals(palette.accent(),
                         list.getSelectionBackground()),
@@ -79,7 +79,7 @@ class LcdLabelTest {
     }
 
     @Test
-    @DisplayName("machine views reapply the selected theme to every LCD view")
+    @DisplayName("machine views reapply the selected theme to every CRT view")
     void machineViewsReapplySelectedTheme() {
         AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
@@ -97,44 +97,44 @@ class LcdLabelTest {
 
         RetroPalette phosphor = RetroPalette.PHOSPHOR;
         assertAll(
-                () -> assertEquals(phosphor.lcdBackground(),
+                () -> assertEquals(phosphor.crtBackground(),
                         registers.getBackground()),
-                () -> assertEquals(phosphor.lcdBackground(),
+                () -> assertEquals(phosphor.crtBackground(),
                         output.getBackground()),
-                () -> assertEquals(phosphor.lcdForeground(),
+                () -> assertEquals(phosphor.crtForeground(),
                         output.getForeground()));
         for (JList<?> list : lists) {
-            assertEquals(phosphor.lcdBackground(), list.getBackground());
-            assertEquals(phosphor.lcdForeground(), list.getForeground());
+            assertEquals(phosphor.crtBackground(), list.getBackground());
+            assertEquals(phosphor.crtForeground(), list.getForeground());
         }
 
         model.setTheme(Theme.WORKBENCH);
         views.applyVariant();
-        assertEquals(RetroPalette.WORKBENCH.lcdBackground(),
+        assertEquals(RetroPalette.WORKBENCH.crtBackground(),
                 registers.getBackground());
-        assertEquals(RetroPalette.WORKBENCH.lcdBackground(),
+        assertEquals(RetroPalette.WORKBENCH.crtBackground(),
                 output.getBackground());
     }
 
     @Test
-    @DisplayName("the console output and its status use the LCD palette")
-    void consoleUsesLcdPalette() {
+    @DisplayName("the console output and its status use the CRT palette")
+    void consoleUsesCrtPalette() {
         AppModel model = new AppModel(Locale.GERMAN, Theme.PHOSPHOR,
                 TestMachines.sampleLoader());
         ConsolePanel panel = new ConsolePanel(model,
                 new ConsoleModel(model.getLoader()));
         JTextArea output = SwingTestSupport.find(panel, JTextArea.class)
                 .get(0);
-        LcdLabel status = SwingTestSupport.find(panel, LcdLabel.class).get(0);
+        CrtLabel status = SwingTestSupport.find(panel, CrtLabel.class).get(0);
 
         assertAll(
-                () -> assertEquals(RetroPalette.PHOSPHOR.lcdBackground(),
+                () -> assertEquals(RetroPalette.PHOSPHOR.crtBackground(),
                         output.getBackground()),
-                () -> assertEquals(RetroPalette.PHOSPHOR.lcdForeground(),
+                () -> assertEquals(RetroPalette.PHOSPHOR.crtForeground(),
                         output.getForeground()),
-                () -> assertEquals(RetroPalette.PHOSPHOR.lcdBackground(),
+                () -> assertEquals(RetroPalette.PHOSPHOR.crtBackground(),
                         status.getBackground()),
-                () -> assertEquals(RetroPalette.PHOSPHOR.lcdForeground(),
+                () -> assertEquals(RetroPalette.PHOSPHOR.crtForeground(),
                         status.getForeground()));
     }
 }

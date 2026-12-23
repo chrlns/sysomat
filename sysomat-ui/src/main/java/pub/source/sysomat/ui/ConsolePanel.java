@@ -47,7 +47,7 @@ final class ConsolePanel extends JPanel {
     private final JLabel encodingLabel = new JLabel();
     private final JComboBox<String> encodingCombo = new JComboBox<>();
     private final JTextArea outputArea = new JTextArea();
-    private final LcdLabel statusLabel = new LcdLabel();
+    private final CrtLabel statusLabel = new CrtLabel();
     private JScrollPane scroll;
     private boolean updating;
 
@@ -65,7 +65,7 @@ final class ConsolePanel extends JPanel {
         setLayout(new BorderLayout(4, 4));
         buildContent();
         applyTexts();
-        applyLcdTheme();
+        applyCrtTheme();
     }
 
     private void buildContent() {
@@ -126,11 +126,11 @@ final class ConsolePanel extends JPanel {
         updateView();
     }
 
-    /** Reapplies the LCD palette after a theme or visual-variant switch. */
-    void applyLcdTheme() {
+    /** Reapplies the CRT palette after a theme or visual-variant switch. */
+    void applyCrtTheme() {
         Theme theme = app.getTheme();
-        LcdLabel.applyTo(outputArea, theme);
-        LcdLabel.applyTo(scroll, theme);
+        CrtLabel.applyTo(outputArea, theme);
+        CrtLabel.applyTo(scroll, theme);
         statusLabel.applyTheme(theme);
     }
 
