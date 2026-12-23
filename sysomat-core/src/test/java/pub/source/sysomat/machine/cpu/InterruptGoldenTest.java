@@ -236,6 +236,26 @@ class InterruptGoldenTest extends GoldenTestBase {
     }
 
     @Test
+    void javaHandlerReadsErrorCodeFromFrameMemory() {
+        // A missing gate for int 0x80 delivers #GP on the same ring.
+        cpu.getRegisters().setIdtr(IDT);
+        cpu.getRegisters().setEsp(USTACK);
+        List<Integer> codes = new ArrayList<>();
+        cpu.registerInterruptHandler(13, 0, (vector, frame, registers) -> {
+            codes.add(frame.getErrorCode());
+            frame.setErrorCode(42);
+            codes.add(frame.getErrorCode());
+            memory.writeWord(registers.getEsp(), 7);
+            codes.add(frame.getErrorCode());
+        });
+
+        execute(intInstruction(0x80));
+
+        assertEquals(List.of(0x80 * 8 + 2, 42, 7), codes);
+        assertEquals(CODE, cpu.getRegisters().getEip());
+    }
+
+    @Test
     void sameRingJavaDeliveryResumesEspBehindWholeFrame() {
         // int 0x80 without any gate from ring 0 raises #GP (error code
         // 0x80 * 8 + 2) on the same ring. The Java delivery restores

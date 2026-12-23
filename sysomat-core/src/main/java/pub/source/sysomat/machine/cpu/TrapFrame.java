@@ -39,7 +39,7 @@ public class TrapFrame {
     private final int base;
     private final int vector;
     private final boolean ringSwitch;
-    private final int errorCode;
+    private final boolean hasErrorCode;
 
     /**
      * Creates a view of a trap frame stored in memory.
@@ -57,7 +57,7 @@ public class TrapFrame {
         this.base = base;
         this.vector = vector;
         this.ringSwitch = ringSwitch;
-        this.errorCode = errorCode;
+        this.hasErrorCode = errorCode >= 0;
     }
 
     /**
@@ -85,7 +85,7 @@ public class TrapFrame {
      * @return true when this vector carries an error code (8, 13, 14)
      */
     public boolean hasErrorCode() {
-        return errorCode >= 0;
+        return hasErrorCode;
     }
 
     /**
@@ -96,7 +96,7 @@ public class TrapFrame {
      */
     public int getErrorCode() {
         requireErrorCode();
-        return errorCode;
+        return bus.readWord(errorCodeOffset());
     }
 
     /**
