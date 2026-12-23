@@ -14,9 +14,11 @@ import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.MemoryRangeException;
 import pub.source.sysomat.machine.PhysicalMemory;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.cpu.DoubleFaultException;
 import pub.source.sysomat.machine.cpu.T386SxCpu;
 import pub.source.sysomat.machine.cpu.InterruptHandler;
 import pub.source.sysomat.machine.cpu.PageFaultException;
+import pub.source.sysomat.machine.cpu.SyntheticPageFaultException;
 import pub.source.sysomat.machine.cpu.Registers;
 import pub.source.sysomat.machine.cpu.TrapFrame;
 import pub.source.sysomat.machine.devices.ConsoleDevice;
@@ -117,6 +119,13 @@ public class Kernel implements UpcallGateway {
      * and the Java strategy decides.
      */
     public static final int UPCALL_BUDGET = 100_000;
+
+    /**
+     * Maximum number of page-fault retries while translating one upcall
+     * stack range. A handler that continually evicts a page needed by the
+     * same range must not keep the Java kernel in an endless loop.
+     */
+    private static final int MAX_STACK_FAULT_RETRIES = 64;
 
     /**
      * The sentinel return address of an upcall: the runner pushes it as
@@ -388,17 +397,174 @@ public class Kernel implements UpcallGateway {
             return;
         }
         try {
-            int physical = mmu.translateAddress(addr, 3, registers.getCr3(),
-                    false);
-            for (int i = 0; i < len; i++) {
-                console.writeRegister(ConsoleDevice.REG_DATA,
-                        memory.readByte(physical + i));
+            // Translate and check the complete buffer before producing
+            // output. The second pass uses the saved physical frames, so
+            // a later page cannot make the first bytes appear from an
+            // unrelated physical frame.
+            TranslatedRange range = translateRange(addr, len, 3, false);
+            int currentAddress = addr;
+            int remaining = len;
+            while (remaining > 0) {
+                int offset = currentAddress & Mmu.OFFSET_MASK;
+                int chunk = Math.min(remaining, Mmu.PAGE_SIZE - offset);
+                int physical = range.physicalAddress(currentAddress);
+                for (int i = 0; i < chunk; i++) {
+                    console.writeRegister(ConsoleDevice.REG_DATA,
+                            memory.readByte(physical + i));
+                }
+                currentAddress += chunk;
+                remaining -= chunk;
             }
-        } catch (PageFaultException | MemoryRangeException e) {
-            // The address is not valid user memory: the process ends
-            // with a visible cause, like a page fault.
-            terminate(current, 0xFF, 14);
-            dispatchNext(frame);
+        } catch (PageFaultException fault) {
+            // A Java syscall handler runs outside the interpreter. Ask
+            // the CPU to deliver an ordinary #PF and retry the int after
+            // the handler has served the page.
+            throw new SyntheticPageFaultException(fault,
+                    (vector, faultFrame, regs) ->
+                            onSyntheticWriteFault(current, faultFrame, regs));
+        } catch (MemoryRangeException e) {
+            throw physicalFailure("write()", e);
+        }
+    }
+
+    /**
+     * Java fallback for a synthetic #PF raised by {@code write()}. A
+     * configured Java page-fault strategy gets the same opportunity as
+     * for a hardware fault. If it cannot serve the access, the syscall
+     * retains its historical visible failure: exit code {@code 0xFF}
+     * with vector 14.
+     */
+    private void onSyntheticWriteFault(Process current, TrapFrame frame,
+            Registers regs) {
+        if (pageFaultHandler != null) {
+            try {
+                pageFaultHandler.handle(PageFaultHandler.PAGE_FAULT_VECTOR,
+                        frame, regs);
+                reportVictimFallback();
+                return;
+            } catch (UnservedPageFaultException e) {
+                reportVictimFallback();
+            }
+        }
+        terminate(current, 0xFF, 14);
+        dispatchNext(frame);
+    }
+
+    private static DoubleFaultException physicalFailure(String operation,
+            MemoryRangeException cause) {
+        return new DoubleFaultException(operation
+                + " physical memory access failed: " + cause.getMessage(),
+                cause);
+    }
+
+    /**
+     * Translates every virtual page of a range and checks its complete
+     * physical chunk before returning. The returned object retains the
+     * frame numbers for the second, non-translating access pass.
+     */
+    private TranslatedRange translateRange(int virtualAddress, int length,
+            int cpl, boolean write) {
+        if (length <= 0) {
+            throw new IllegalArgumentException("length must be positive");
+        }
+        long pageCount = ((long) (virtualAddress & Mmu.OFFSET_MASK) + length
+                + Mmu.PAGE_SIZE - 1) / Mmu.PAGE_SIZE;
+        int[] frames = new int[(int) pageCount];
+        int current = virtualAddress;
+        int remaining = length;
+        int page = 0;
+        while (remaining > 0) {
+            int offset = current & Mmu.OFFSET_MASK;
+            int chunk = Math.min(remaining, Mmu.PAGE_SIZE - offset);
+            int physical = mmu.translateAddress(current, cpl,
+                    registers.getCr3(), write);
+            memory.checkAccess(physical, chunk, write);
+            frames[page++] = physical & Mmu.FRAME_MASK;
+            current += chunk;
+            remaining -= chunk;
+        }
+        return new TranslatedRange(virtualAddress, length, frames);
+    }
+
+    /**
+     * Translates an upcall stack range, serving missing pages directly
+     * through the Java page-fault strategy. Unlike a CPU-delivered #PF,
+     * this setup path deliberately has no guest IDT dispatch: the guest
+     * function has not been entered yet. Retries are bounded because a
+     * pathological eviction policy could otherwise keep invalidating the
+     * range forever.
+     */
+    private TranslatedRange translateKernelStack(int virtualAddress,
+            int length) {
+        int retries = 0;
+        while (true) {
+            try {
+                return translateRange(virtualAddress, length, 0, true);
+            } catch (PageFaultException fault) {
+                if (pageFaultHandler == null
+                        || retries >= MAX_STACK_FAULT_RETRIES) {
+                    throw new UpcallFailedException(
+                            UpcallFailedException.Reason.KERNEL_STACK);
+                }
+                retries++;
+                registers.setCr2(fault.getFaultAddress());
+                try {
+                    pageFaultHandler.handleKernelFault(fault.getErrorCode(),
+                            registers);
+                } catch (UnservedPageFaultException e) {
+                    reportVictimFallback();
+                    throw new UpcallFailedException(
+                            UpcallFailedException.Reason.KERNEL_STACK);
+                }
+                reportVictimFallback();
+            } catch (MemoryRangeException e) {
+                throw physicalFailure("upcall kernel stack", e);
+            }
+        }
+    }
+
+    /** Writes one word through an already translated range. */
+    private void writeTranslatedWord(TranslatedRange range, int virtualAddress,
+            int value) {
+        try {
+            if ((virtualAddress & Mmu.OFFSET_MASK) <= Mmu.PAGE_SIZE - 4) {
+                memory.writeWord(range.physicalAddress(virtualAddress), value);
+                return;
+            }
+            // A word may straddle two virtual pages. All bytes were
+            // preflighted, but their physical frames can differ.
+            for (int i = 0; i < 4; i++) {
+                memory.writeByte(range.physicalAddress(virtualAddress + i),
+                        value >>> (i * 8));
+            }
+        } catch (MemoryRangeException e) {
+            throw physicalFailure("upcall kernel stack write", e);
+        }
+    }
+
+    /** The saved physical frame of each page in a translated range. */
+    private static final class TranslatedRange {
+        private final int virtualStart;
+        private final int length;
+        private final int[] frames;
+
+        private TranslatedRange(int virtualStart, int length, int[] frames) {
+            this.virtualStart = virtualStart;
+            this.length = length;
+            this.frames = frames;
+        }
+
+        private int physicalAddress(int virtualAddress) {
+            // Unsigned subtraction also gives the right relative offset
+            // if a 32-bit virtual range wraps at 0xFFFFFFFF.
+            long delta = Integer.toUnsignedLong(virtualAddress - virtualStart);
+            if (delta >= Integer.toUnsignedLong(length)) {
+                throw new IllegalArgumentException(
+                        "address outside translated range");
+            }
+            long page = (delta + (virtualStart & Mmu.OFFSET_MASK))
+                    / Mmu.PAGE_SIZE;
+            return frames[(int) page] + (virtualAddress & Mmu.OFFSET_MASK);
         }
     }
 
@@ -811,17 +977,15 @@ public class Kernel implements UpcallGateway {
                 offset += arrays[k].length;
             }
             // The arguments and the sentinel go on the kernel stack,
-            // below the trap frame of the interrupted delivery.
+            // below the trap frame of the interrupted delivery. Preflight
+            // the complete range before the first write: a stack may cross
+            // a page boundary and its pages need not be physically
+            // contiguous.
             int esp0 = registers.getEsp();
-            int physEsp0;
-            try {
-                physEsp0 = mmu.translateAddress(esp0, 0,
-                        registers.getCr3(), true);
-            } catch (PageFaultException | MemoryRangeException e) {
-                throw new UpcallFailedException(
-                        UpcallFailedException.Reason.KERNEL_STACK);
-            }
-            int sp = esp0;
+            int stackBytes = 4 * (argValues.length + 1);
+            int sp = esp0 - stackBytes;
+            TranslatedRange stack = translateKernelStack(sp, stackBytes);
+            int writeAddress = esp0;
             for (int i = argValues.length - 1; i >= 0; i--) {
                 int value = argValues[i];
                 if (argArrayRefs[i] >= 0) {
@@ -830,11 +994,11 @@ public class Kernel implements UpcallGateway {
                     value = upcallScratchVa
                             + 4 * arrayOffsets[argArrayRefs[i]];
                 }
-                sp -= 4;
-                memory.writeWord(physEsp0 + (sp - esp0), value);
+                writeAddress -= 4;
+                writeTranslatedWord(stack, writeAddress, value);
             }
-            sp -= 4;
-            memory.writeWord(physEsp0 + (sp - esp0), UPCALL_SENTINEL);
+            writeAddress -= 4;
+            writeTranslatedWord(stack, writeAddress, UPCALL_SENTINEL);
             registers.setEsp(sp);
             registers.setEip(functionAddress);
             registers.setFlag(Registers.FLAG_IF, false);

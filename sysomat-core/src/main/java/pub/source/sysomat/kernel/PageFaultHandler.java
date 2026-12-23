@@ -502,10 +502,28 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                     "page fault handler serves vector " + PAGE_FAULT_VECTOR
                             + ", not " + vector);
         }
+        handleFault(frame.getErrorCode(), registers);
+    }
+
+    /**
+     * Serves a fault detected by Java kernel setup code without building a
+     * CPU trap frame. The caller has already written {@code cr2} and supplies
+     * the error code. This path deliberately bypasses IDT/guest dispatch; it
+     * is used for the upcall-setup contract documented in {@code upcalls.md}.
+     *
+     * @param errorCode the #PF error code of the detected access
+     * @param registers the live register file, including {@code cr2} and
+     *                  {@code cr3}
+     * @throws UnservedPageFaultException if the fault cannot be served
+     */
+    void handleKernelFault(int errorCode, Registers registers) {
+        handleFault(errorCode, registers);
+    }
+
+    private void handleFault(int errorCode, Registers registers) {
         int cr3 = normalizeCr3(registers.getCr3());
         totalFaults++;
         faultCounts.merge(cr3, 1L, Long::sum);
-        int errorCode = frame.getErrorCode();
         int faultAddress = registers.getCr2();
         int virtualPage = faultAddress >>> 12;
         List<StatisticsListener> listeners = statisticsListeners;

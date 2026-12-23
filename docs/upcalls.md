@@ -58,6 +58,16 @@ The register file of the interrupted context is saved and restored on
 every upcall path, so a successful or failed upcall is invisible to the
 interrupted code.
 
+Before the arguments and sentinel are written, the kernel preflights the
+complete stack range and translates every virtual page independently.
+The writes use the saved physical frames, including words that straddle
+a page boundary; the stack is not assumed to be physically contiguous.
+A missing setup page is served directly by the Java `PageFaultHandler`
+without IDT/guest dispatch, because the guest function has not been
+entered yet. Translation is then retried with a bounded retry count.
+Faults during the guest function itself retain the masked-vector fallback
+of section 5.
+
 ## 3. Validity of the result
 
 The kernel validates a guest decision and falls back to the Java
@@ -107,7 +117,7 @@ happens (`UpcallFailedException.Reason`):
 | Reason | Cause |
 |---|---|
 | `NO_SCRATCH` | no scratch page registered |
-| `KERNEL_STACK` | the kernel stack pointer does not translate |
+| `KERNEL_STACK` | the kernel stack range cannot be translated or served, or the bounded setup retry count is exhausted |
 | `STACK_SPACE` | the arrays do not fit in one page |
 | `GUEST_EXCEPTION` | a masked fault fired inside the guest (vector in the exception) |
 | `MACHINE_STOPPED` | the machine stopped or crashed mid-upcall |
@@ -123,6 +133,10 @@ happens (`UpcallFailedException.Reason`):
   fault inside the guest can never reach a guest handler (that would
   recurse); it is recorded and turned into a `GUEST_EXCEPTION` fallback.
   The mask is lifted on every path, including failure.
+- **Setup retries:** serving a missing stack page directly through the
+  Java handler is limited to 64 retries per stack range. This prevents a
+  pathological eviction policy from keeping setup in an endless loop;
+  exhaustion becomes `KERNEL_STACK`.
 - **Protection scope:** the kernel checks the *decision* (section 3), not
   the guest's memory safety. Ring-0 guest code that corrupts memory
   beyond its frame makes the machine behave visibly wrong or crash; the

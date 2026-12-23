@@ -1040,14 +1040,26 @@ public class T386SxCpu implements Cpu {
                     "int 0x" + Integer.toHexString(n) + " from ring 3 requires"
                             + " DPL 3, gate has DPL " + dpl);
         }
-        if (!deliver(n, -1, registers.getEip() + Decoder.LENGTH)) {
-            // The gate existed, but the delivery itself failed (for
-            // example the frame could not be built on an unmapped
-            // stack). A failed delivery cascades to #DF like any other
-            // (ISA.md section 5.3); #GP would be wrong here because the
-            // int itself was allowed (issue #6).
-            throw new DoubleFaultException("int 0x"
-                    + Integer.toHexString(n) + " delivery failed");
+        int returnEip = registers.getEip() + Decoder.LENGTH;
+        try {
+            if (!deliver(n, -1, returnEip)) {
+                // The gate existed, but the delivery itself failed (for
+                // example the frame could not be built on an unmapped
+                // stack). A failed delivery cascades to #DF like any other
+                // (ISA.md section 5.3); #GP would be wrong here because the
+                // int itself was allowed (issue #6).
+                throw new DoubleFaultException("int 0x"
+                        + Integer.toHexString(n) + " delivery failed");
+            }
+        } catch (SyntheticPageFaultException request) {
+            // A Java handler detected a kernel-mediated memory fault. Its
+            // interrupted context has already been restored by deliverToJava;
+            // deliver #PF as though the int instruction itself had faulted,
+            // so a successful handler makes the next step repeat the int.
+            PageFaultException fault = request.getFault();
+            writeRegister(RegisterId.CR2, fault.getFaultAddress());
+            deliverWithCascade(fault.getVector(), fault.getErrorCode(),
+                    returnEip - Decoder.LENGTH, request.getHandler());
         }
         // A guest handler entered with eip at the handler; a Java handler
         // already restored eip to the return address. Either way the eip
@@ -1172,6 +1184,11 @@ public class T386SxCpu implements Cpu {
      * @return true when a handler accepted the delivery
      */
     private boolean deliver(int vector, int errorCode, int returnEip) {
+        return deliver(vector, errorCode, returnEip, null);
+    }
+
+    private boolean deliver(int vector, int errorCode, int returnEip,
+            InterruptHandler syntheticHandler) {
         if (vector >= 0 && vector <= LAST_EXCEPTION_VECTOR) {
             // Reported when the delivery starts, before the trap frame
             // is built, so a failed delivery and the resulting #DF
@@ -1190,7 +1207,9 @@ public class T386SxCpu implements Cpu {
                 }
                 return true;
             }
-            HandlerRegistration registration = javaHandlers.get(vector);
+            HandlerRegistration registration = syntheticHandler != null
+                    ? new HandlerRegistration(0, syntheticHandler)
+                    : javaHandlers.get(vector);
             if (registration != null) {
                 deliverToJava(vector, errorCode, returnEip, registration.handler);
                 return true;
@@ -1211,7 +1230,12 @@ public class T386SxCpu implements Cpu {
      * machine crashed.
      */
     private void deliverWithCascade(int vector, int errorCode, int returnEip) {
-        if (!deliver(vector, errorCode, returnEip)) {
+        deliverWithCascade(vector, errorCode, returnEip, null);
+    }
+
+    private void deliverWithCascade(int vector, int errorCode, int returnEip,
+            InterruptHandler syntheticHandler) {
+        if (!deliver(vector, errorCode, returnEip, syntheticHandler)) {
             if (!deliver(DF_VECTOR, 0, registers.getEip())) {
                 setState(CpuState.CRASHED);
             }

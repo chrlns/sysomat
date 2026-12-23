@@ -519,6 +519,16 @@ before the first byte is read or written, so a translation or physical
 bus fault leaves no partial effect. Fixed-length instructions never cross
 a page boundary themselves.
 
+Kernel-mediated accesses use the same page-aware rule. The Java
+`write` syscall preflights its complete buffer before console output; a
+page fault found there is delivered as a synthetic #PF with `eip` at the
+`int 0x80`, and the syscall is retried after the handler serves the page.
+If no handler can serve it, the syscall keeps its invalid-address result
+(exit `0xFF`, vector 14). Upcall setup preflights the complete argument
+and sentinel range before stack writes. Missing setup pages are served
+directly by the Java page-fault handler without guest IDT dispatch, with
+a bounded retry; physical backing failures remain #DF.
+
 ### 7.4 Control registers
 
 `cr0` (PG), `cr2` (fault address), `cr3` (page directory base) and
