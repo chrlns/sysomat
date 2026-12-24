@@ -50,13 +50,32 @@ class HardwareOverviewTest {
     }
 
     @Test
-    @DisplayName("the hardware split starts approximately half and half")
-    void hardwareSplitStartsHalfAndHalf() {
+    @DisplayName("a narrow hardware split gives the mainboard more width")
+    void hardwareSplitGivesMainboardMoreWidthWhenNeeded() {
         AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = new SystemOverviewPanel(app,
                 new SystemOverviewModel(app.getLoader()));
         panel.setSize(1200, 800);
+        layout(panel);
+        JSplitPane split = SwingTestSupport.find(panel, JSplitPane.class)
+                .get(0);
+
+        int left = split.getLeftComponent().getWidth();
+        int right = split.getRightComponent().getWidth();
+        assertTrue(left < right);
+        assertTrue(right >= 760,
+                "the mainboard must retain its two-column width");
+    }
+
+    @Test
+    @DisplayName("a wide hardware split starts approximately half and half")
+    void hardwareSplitStartsHalfAndHalfOnWideScreens() {
+        AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = new SystemOverviewPanel(app,
+                new SystemOverviewModel(app.getLoader()));
+        panel.setSize(1800, 800);
         layout(panel);
         JSplitPane split = SwingTestSupport.find(panel, JSplitPane.class)
                 .get(0);

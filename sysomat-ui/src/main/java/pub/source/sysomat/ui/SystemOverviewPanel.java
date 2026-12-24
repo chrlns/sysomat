@@ -242,10 +242,17 @@ public final class SystemOverviewPanel extends JPanel {
         add(hardwareSplit, BorderLayout.CENTER);
     }
 
-    /** Sets the initial half-and-half split once the pane has a real width. */
+    /**
+     * Gives the mainboard enough initial width for two columns before
+     * shrinking the monitor. Once both sides have comfortable space, the
+     * split starts half-and-half and remains manually adjustable.
+     */
     private static final class HardwareSplitPane extends JSplitPane {
 
         private static final long serialVersionUID = 1L;
+        private static final int MAINBOARD_WIDTH = 780;
+        private static final int MIN_MONITOR_WIDTH = 240;
+
         private boolean initialLayout = true;
 
         HardwareSplitPane(JComponent left, JComponent right) {
@@ -255,10 +262,16 @@ public final class SystemOverviewPanel extends JPanel {
         @Override
         public void doLayout() {
             if (initialLayout && getWidth() > 0) {
-                setDividerLocation(getWidth() / 2);
+                setDividerLocation(dividerForWidth(getWidth()));
                 initialLayout = false;
             }
             super.doLayout();
+        }
+
+        private int dividerForWidth(int width) {
+            int monitor = Math.min(width / 2,
+                    width - getDividerSize() - MAINBOARD_WIDTH);
+            return Math.max(MIN_MONITOR_WIDTH, monitor);
         }
     }
 
