@@ -121,6 +121,8 @@ public final class MachineViews extends JPanel {
     private ConsolePanel consolePanel;
     /** Headless model of the read-only system overview. */
     private SystemOverviewModel overviewModel;
+    /** Shared event model for the hardware bus strip. */
+    private EventListModel eventModel;
     /** Panel of the read-only system overview start page. */
     private SystemOverviewPanel overviewPanel;
     /** Headless project model of the GUI-4 editor documents. */
@@ -181,7 +183,18 @@ public final class MachineViews extends JPanel {
      *        messages, not {@code null}
      */
     public MachineViews(AppModel model) {
+        this(model, null);
+    }
+
+    /**
+     * Creates the views with a shared event model for hardware statistics.
+     *
+     * @param model the application model, not {@code null}
+     * @param eventModel shared event model, or {@code null} for an empty strip
+     */
+    MachineViews(AppModel model, EventListModel eventModel) {
         this.model = model;
+        this.eventModel = eventModel;
         projectModel = model.getProjectModel();
         createSystemDocuments(model.getLoader());
         setLayout(new BorderLayout());
@@ -373,7 +386,7 @@ public final class MachineViews extends JPanel {
     private void buildTabs() {
         tabs = new JTabbedPane();
         overviewPanel = new SystemOverviewPanel(model, overviewModel,
-                consoleModel);
+                consoleModel, eventModel);
         overviewPanel.setDetailHandler(this::openDetail);
         tabs.addTab(null, overviewPanel);
         tabs.addTab(null, buildRegisterTab());

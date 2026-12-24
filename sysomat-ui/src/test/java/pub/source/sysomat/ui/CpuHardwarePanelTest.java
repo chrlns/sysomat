@@ -11,11 +11,16 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Point;
+import java.util.Locale;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import pub.source.sysomat.lang.Loader;
 
 /** Tests for the CPU pins used by the PCB connections. */
 class CpuHardwarePanelTest {
@@ -44,5 +49,21 @@ class CpuHardwarePanelTest {
         cpu.setSize(200, 150);
 
         assertEquals(0, cpu.connectionPins().length);
+    }
+
+    @Test
+    @DisplayName("the run-state LED follows the captured CPU state")
+    void runLedFollowsCpuState() {
+        Loader loader = TestMachines.sampleLoader();
+        SystemOverviewModel model = new SystemOverviewModel(loader);
+        CpuHardwarePanel cpu = new CpuHardwarePanel();
+        cpu.setMessages(Messages.forLocale(Locale.ENGLISH));
+        cpu.setSnapshot(model.getSnapshot());
+        assertTrue(cpu.runLedLit());
+
+        loader.getCpu().stop();
+        cpu.setSnapshot(model.refresh());
+
+        assertFalse(cpu.runLedLit());
     }
 }

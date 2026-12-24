@@ -25,6 +25,7 @@ import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.RegisterId;
 import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.devices.ConsoleDevice;
 import pub.source.sysomat.machine.mmu.Tlb;
 import pub.source.sysomat.lang.Loader;
 
@@ -127,8 +128,12 @@ public final class SystemOverviewModel {
                 handler == null ? 0 : handler.getPageFaultCount(),
                 loader.getTimer().isEnabled(),
                 loader.getTimer().getReload(),
+                loader.getTimer().getCounter(),
                 loader.getConsole().getOutput().size(),
+                loader.getConsole().readRegister(ConsoleDevice.REG_STATUS),
                 loader.getSwap().getStatus(),
+                loader.getSwap().getSlot(),
+                loader.getSwap().getFrame(),
                 processes, registerValues);
     }
 
@@ -246,8 +251,12 @@ public final class SystemOverviewModel {
         private final long pageFaultCount;
         private final boolean timerEnabled;
         private final int timerReload;
+        private final int timerCounter;
         private final int consoleOutputCount;
+        private final int consoleStatus;
         private final int swapStatus;
+        private final int swapSlot;
+        private final int swapFrame;
         private final List<ProcessSnapshot> processes;
         private final Map<RegisterId, Integer> registers;
 
@@ -257,8 +266,9 @@ public final class SystemOverviewModel {
                 int framePoolCapacity, int framePoolFree, int swapSlots,
                 int maxProcesses, String schedulerName,
                 String pageFaultHandlerName, long pageFaultCount,
-                boolean timerEnabled, int timerReload,
-                int consoleOutputCount, int swapStatus,
+                boolean timerEnabled, int timerReload, int timerCounter,
+                int consoleOutputCount, int consoleStatus, int swapStatus,
+                int swapSlot, int swapFrame,
                 List<ProcessSnapshot> processes,
                 Map<RegisterId, Integer> registers) {
             this.cpuState = cpuState;
@@ -281,8 +291,12 @@ public final class SystemOverviewModel {
             this.pageFaultCount = pageFaultCount;
             this.timerEnabled = timerEnabled;
             this.timerReload = timerReload;
+            this.timerCounter = timerCounter;
             this.consoleOutputCount = consoleOutputCount;
+            this.consoleStatus = consoleStatus;
             this.swapStatus = swapStatus;
+            this.swapSlot = swapSlot;
+            this.swapFrame = swapFrame;
             this.processes = List.copyOf(processes);
             this.registers = Collections.unmodifiableMap(
                     new EnumMap<>(registers));
@@ -469,6 +483,15 @@ public final class SystemOverviewModel {
         }
 
         /**
+         * Returns the timer's raw remaining counter
+         *
+         * @return the counter value from this snapshot
+         */
+        public int getTimerCounter() {
+            return timerCounter;
+        }
+
+        /**
          * Returns the number of characters in the console backlog
          *
          * @return the number of characters in the console backlog
@@ -478,12 +501,39 @@ public final class SystemOverviewModel {
         }
 
         /**
+         * Returns the console status register
+         *
+         * @return the status value from this snapshot
+         */
+        public int getConsoleStatus() {
+            return consoleStatus;
+        }
+
+        /**
          * Returns the swap device's status register
          *
          * @return the swap device's status register
          */
         public int getSwapStatus() {
             return swapStatus;
+        }
+
+        /**
+         * Returns the swap slot register
+         *
+         * @return the selected slot from this snapshot
+         */
+        public int getSwapSlot() {
+            return swapSlot;
+        }
+
+        /**
+         * Returns the swap physical-frame register
+         *
+         * @return the selected frame address from this snapshot
+         */
+        public int getSwapFrame() {
+            return swapFrame;
         }
 
         /**

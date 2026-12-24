@@ -28,7 +28,9 @@ import java.util.Locale;
  *
  * <p>The class is headless and safe for one writer and concurrent
  * readers. All mutable ring state is guarded by this object's monitor;
- * row readers use the volatile immutable {@link #visible} snapshot.</p>
+ * row readers use the volatile immutable {@link #visible} snapshot.
+ * Cumulative data-access statistics are retained independently of the ring so
+ * the hardware overview can show values even after old rows are evicted.</p>
  */
 public final class EventListModel {
 
@@ -111,6 +113,8 @@ public final class EventListModel {
     private final ArrayDeque<Record> ring = new ArrayDeque<>();
 
     private long nextSequence = 1;
+    private long memoryAccessCount;
+    private Record lastMemoryAccess;
     private EventLog.Entry.Kind filterKind;
     private String filterText = "";
 
@@ -190,7 +194,13 @@ public final class EventListModel {
             throw new IllegalArgumentException(
                     "kind and text must not be null");
         }
-        ring.addLast(new Record(nextSequence++, logicalTime, kind, text));
+        Record record = new Record(nextSequence++, logicalTime, kind, text);
+        ring.addLast(record);
+        if (kind == EventLog.Entry.Kind.MEMORY_READ
+                || kind == EventLog.Entry.Kind.MEMORY_WRITE) {
+            memoryAccessCount++;
+            lastMemoryAccess = record;
+        }
         while (ring.size() > capacity) {
             ring.removeFirst();
         }
@@ -338,6 +348,27 @@ public final class EventListModel {
     }
 
     /**
+     * Returns the number of data-memory access events since the model was
+     * cleared. Unlike the ring size, this counter also includes events that
+     * have already been evicted from the bounded display.
+     *
+     * @return the cumulative number of memory read and write events
+     */
+    public synchronized long getMemoryAccessCount() {
+        return memoryAccessCount;
+    }
+
+    /**
+     * Returns the newest data-memory access event, including one that has
+     * already been evicted from the bounded display.
+     *
+     * @return the last memory event, or {@code null} before the first one
+     */
+    public synchronized Record getLastMemoryAccess() {
+        return lastMemoryAccess;
+    }
+
+    /**
      * Returns retained events newer than a sequence number, without
      * applying the display filter. The controller uses this to collect
      * the events of one instruction for micro-stepping.
@@ -424,6 +455,8 @@ public final class EventListModel {
     public synchronized void clear() {
         ring.clear();
         nextSequence = 1;
+        memoryAccessCount = 0;
+        lastMemoryAccess = null;
         clearSelectionLocked();
         rebuildVisibleLocked();
     }

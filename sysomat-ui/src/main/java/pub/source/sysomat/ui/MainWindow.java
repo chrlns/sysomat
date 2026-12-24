@@ -237,7 +237,7 @@ public class MainWindow extends JFrame {
 
     private void buildContent() {
         controls = new MachineControls(model, controller);
-        machineViews = new MachineViews(model);
+        machineViews = new MachineViews(model, controller.getEventModel());
         machineViews.setBreakpointHandler(controller::toggleBreakpoint);
         machineViews.setMemoryLabActionHandler(
                 new MemoryLabActions(controller, model));

@@ -177,6 +177,14 @@ abstract class HardwarePanel extends JComponent {
         g.drawRoundRect(x, y, width, height, 7, 7);
     }
 
+    /** Draws a small theme-aware state LED. */
+    final void drawLed(Graphics2D g, int centerX, int centerY, boolean lit) {
+        g.setColor(lit ? accent() : muted());
+        g.fillOval(centerX - 4, centerY - 4, 8, 8);
+        g.setColor(foreground());
+        g.drawOval(centerX - 4, centerY - 4, 8, 8);
+    }
+
     /** Draws left-aligned text. */
     final void drawText(Graphics2D g, String text, int x, int baseline,
             Font font, Color color) {

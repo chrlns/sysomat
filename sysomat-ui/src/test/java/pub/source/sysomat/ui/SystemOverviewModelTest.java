@@ -47,7 +47,15 @@ class SystemOverviewModelTest {
                 () -> assertEquals("RoundRobinScheduler",
                         snapshot.getSchedulerName()),
                 () -> assertEquals("", snapshot.getPageFaultHandlerName()),
-                () -> assertEquals(0, snapshot.getFramePoolCapacity()));
+                () -> assertEquals(0, snapshot.getFramePoolCapacity()),
+                () -> assertEquals(loader.getTimer().getCounter(),
+                        snapshot.getTimerCounter()),
+                () -> assertEquals(loader.getConsole().getOutput().size(),
+                        snapshot.getConsoleOutputCount()),
+                () -> assertEquals(loader.getSwap().getSlot(),
+                        snapshot.getSwapSlot()),
+                () -> assertEquals(loader.getSwap().getFrame(),
+                        snapshot.getSwapFrame()));
         for (RegisterId id : RegisterId.values()) {
             assertEquals(loader.getRegisters().get(id), snapshot.getRegister(id),
                     id.name());
