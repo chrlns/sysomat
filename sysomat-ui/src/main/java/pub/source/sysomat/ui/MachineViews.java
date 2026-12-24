@@ -372,7 +372,8 @@ public final class MachineViews extends JPanel {
 
     private void buildTabs() {
         tabs = new JTabbedPane();
-        overviewPanel = new SystemOverviewPanel(model, overviewModel);
+        overviewPanel = new SystemOverviewPanel(model, overviewModel,
+                consoleModel);
         overviewPanel.setDetailHandler(this::openDetail);
         tabs.addTab(null, overviewPanel);
         tabs.addTab(null, buildRegisterTab());
@@ -614,6 +615,9 @@ public final class MachineViews extends JPanel {
 
     /** Reapplies view-specific colours after a variant or theme change. */
     public void applyVariant() {
+        if (overviewPanel != null) {
+            overviewPanel.applyVariant();
+        }
         if (editorPanel != null) {
             editorPanel.applyVariant();
         }

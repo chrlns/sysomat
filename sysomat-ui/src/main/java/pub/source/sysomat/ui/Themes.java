@@ -100,6 +100,10 @@ final class Themes {
         putColor("Crt.foreground", palette.crtForeground());
         putColor("Crt.border", palette.crtBorder());
         putFont("Crt.font", palette.machineFont());
+        putColor("Pcb.background", palette.pcbBackground());
+        putColor("Pcb.trace", palette.pcbTrace());
+        putColor("Pcb.pad", palette.pcbPad());
+        putColor("Pcb.silk", palette.pcbSilk());
 
         putColor("TextComponent.background", palette.panelRecessed());
         putColor("TextComponent.foreground", palette.ink());

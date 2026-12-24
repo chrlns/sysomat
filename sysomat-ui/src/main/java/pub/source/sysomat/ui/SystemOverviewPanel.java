@@ -11,9 +11,9 @@
 package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
@@ -27,6 +27,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 
 import pub.source.sysomat.kernel.ProcessState;
@@ -34,10 +35,12 @@ import pub.source.sysomat.kernel.ProcessState;
 /**
  * Read-only start page of GUI phase 1. The panel displays consistent
  * snapshots from {@link SystemOverviewModel}; it never changes the machine.
- * CPU and memory are drawn as hardware illustrations, with the register file
- * inside the CPU package and RAM/TLB boards for the memory subsystem. Its
- * buttons only ask the containing {@link MachineViews} to select an existing
- * detail tab, leaving the central execution controls untouched.
+ * A 4:3 CRT monitor with the shared console output stands on the left, while
+ * a PCB-style mainboard on the right contains the existing CPU, memory,
+ * process, operating-system and device cards. Its buttons only ask the
+ * containing {@link MachineViews} to select an existing detail tab, leaving
+ * the central execution controls untouched. The separate console tab remains
+ * available; removing it is a later UI decision.
  */
 public final class SystemOverviewPanel extends JPanel {
 
@@ -63,6 +66,14 @@ public final class SystemOverviewPanel extends JPanel {
     private final AppModel appModel;
     /** Headless model supplying the overview snapshots. */
     private final SystemOverviewModel overviewModel;
+    /** Shared console model for the monitor and the existing console tab. */
+    private final ConsoleModel consoleModel;
+    /** CRT monitor on the left of the start-page hardware layout. */
+    private CrtMonitorPanel monitor;
+    /** Green PCB mainboard on the right of the start-page layout. */
+    private MainboardPanel mainboard;
+    /** Read-only console text displayed inside the monitor. */
+    private JTextArea consoleOutput;
     /** Cards whose titles and buttons are retexted on language changes. */
     private final List<Card> cards = new ArrayList<>();
     /** Heading of the overview start page. */
@@ -94,15 +105,30 @@ public final class SystemOverviewPanel extends JPanel {
      */
     public SystemOverviewPanel(AppModel appModel,
             SystemOverviewModel overviewModel) {
+        this(appModel, overviewModel, null);
+    }
+
+    /**
+     * Creates the overview with a shared console model.
+     *
+     * @param appModel supplies the current messages, not {@code null}
+     * @param overviewModel supplies immutable machine snapshots, not {@code null}
+     * @param consoleModel shared console model, or {@code null} to create one
+     */
+    SystemOverviewPanel(AppModel appModel, SystemOverviewModel overviewModel,
+            ConsoleModel consoleModel) {
         if (appModel == null || overviewModel == null) {
             throw new IllegalArgumentException("models must not be null");
         }
         this.appModel = appModel;
         this.overviewModel = overviewModel;
+        this.consoleModel = consoleModel == null
+                ? new ConsoleModel(appModel.getLoader()) : consoleModel;
         setLayout(new BorderLayout(8, 8));
         buildContent();
         applyTexts();
         refresh();
+        applyVariant();
     }
 
     /**
@@ -128,9 +154,50 @@ public final class SystemOverviewPanel extends JPanel {
         render();
     }
 
-    /** Publishes the latest model snapshot without reading the machine. */
+    /** Refreshes the shared console snapshot and publishes all current views. */
     public void refresh() {
+        consoleModel.refresh();
         render();
+    }
+
+    /** Reapplies the hardware palettes after a theme or variant change. */
+    void applyVariant() {
+        if (monitor != null) {
+            monitor.applyTheme(appModel.getTheme());
+        }
+        if (mainboard != null) {
+            mainboard.applyTheme(appModel.getTheme());
+        }
+        styleCards();
+    }
+
+    private void styleCards() {
+        RetroPalette palette = RetroPalette.forTheme(appModel.getTheme());
+        Color cardForeground;
+        if (appModel.getTheme() == Theme.WORKBENCH
+                && appModel.getVariant() == UiVariant.NORMAL) {
+            // Keep the normal Workbench text colour and its established
+            // contrast on the light-green solder mask.
+            cardForeground = getForeground();
+        } else {
+            cardForeground = appModel.getTheme() == Theme.WORKBENCH
+                    ? palette.ink() : palette.pcbSilk();
+        }
+        for (Card card : cards) {
+            card.panel.setOpaque(false);
+            card.title.setForeground(cardForeground);
+            if (card.content instanceof HardwarePanel diagram) {
+                diagram.setBackground(appModel.getTheme() == Theme.PHOSPHOR
+                        ? palette.background() : palette.panel());
+                diagram.setForeground(palette.ink());
+            }
+            if (card.text != null) {
+                card.text.setOpaque(false);
+                card.text.setForeground(cardForeground);
+                card.scroll.setOpaque(false);
+                card.scroll.getViewport().setOpaque(false);
+            }
+        }
     }
 
     private Messages messages() {
@@ -159,16 +226,53 @@ public final class SystemOverviewPanel extends JPanel {
         devicesCard = new Card("overview.card.devices",
                 "overview.detail.devices", Detail.DEVICES, 4);
 
-        JPanel grid = new JPanel(new GridBagLayout());
-        grid.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-        addCard(grid, cpuCard, 0, 0, 1, 1.0);
-        addCard(grid, memoryCard, 1, 0, 1, 1.0);
-        addCard(grid, processesCard, 0, 1, 2, 0.0);
-        addCard(grid, operatingSystemCard, 0, 2, 1, 1.0);
-        addCard(grid, devicesCard, 1, 2, 1, 1.0);
-        JScrollPane scroll = new JScrollPane(grid);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        add(scroll, BorderLayout.CENTER);
+        mainboard = new MainboardPanel();
+        mainboard.applyTheme(appModel.getTheme());
+        mainboard.setDiagrams(cpuDiagram, memoryDiagram);
+        mainboard.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        addCard(mainboard, cpuCard, 0, 0, 1, 1.0);
+        addCard(mainboard, memoryCard, 1, 0, 1, 1.0);
+        addCard(mainboard, processesCard, 0, 1, 2, 0.0);
+        addCard(mainboard, operatingSystemCard, 0, 2, 1, 1.0);
+        addCard(mainboard, devicesCard, 1, 2, 1, 1.0);
+        JScrollPane boardScroll = new JScrollPane(mainboard);
+        boardScroll.setBorder(BorderFactory.createEmptyBorder());
+
+        consoleOutput = new JTextArea(18, 42);
+        consoleOutput.setEditable(false);
+        consoleOutput.setLineWrap(true);
+        consoleOutput.setWrapStyleWord(true);
+        consoleOutput.setMargin(new Insets(8, 8, 8, 8));
+        JScrollPane consoleScroll = new JScrollPane(consoleOutput);
+        consoleScroll.setBorder(BorderFactory.createEmptyBorder());
+        monitor = new CrtMonitorPanel(consoleScroll, true);
+        monitor.applyTheme(appModel.getTheme());
+
+        JSplitPane hardwareSplit = new HardwareSplitPane(monitor, boardScroll);
+        hardwareSplit.setResizeWeight(0.5);
+        hardwareSplit.setContinuousLayout(true);
+        hardwareSplit.setBorder(BorderFactory.createEmptyBorder());
+        add(hardwareSplit, BorderLayout.CENTER);
+    }
+
+    /** Sets the initial half-and-half split once the pane has a real width. */
+    private static final class HardwareSplitPane extends JSplitPane {
+
+        private static final long serialVersionUID = 1L;
+        private boolean initialLayout = true;
+
+        HardwareSplitPane(JComponent left, JComponent right) {
+            super(HORIZONTAL_SPLIT, left, right);
+        }
+
+        @Override
+        public void doLayout() {
+            if (initialLayout && getWidth() > 0) {
+                setDividerLocation(getWidth() / 2);
+                initialLayout = false;
+            }
+            super.doLayout();
+        }
     }
 
     private static void addCard(JPanel grid, Card card, int x, int y,
@@ -185,12 +289,21 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void render() {
+        renderConsole();
         SystemOverviewModel.Snapshot snapshot = overviewModel.getSnapshot();
         renderCpu(snapshot);
         renderMemory(snapshot);
         renderProcesses(snapshot);
         renderOperatingSystem(snapshot);
         renderDevices(snapshot);
+    }
+
+    private void renderConsole() {
+        String text = consoleModel.getText();
+        if (!consoleOutput.getText().equals(text)) {
+            consoleOutput.setText(text);
+            consoleOutput.setCaretPosition(text.length());
+        }
     }
 
     private void renderCpu(SystemOverviewModel.Snapshot snapshot) {
@@ -295,10 +408,14 @@ public final class SystemOverviewPanel extends JPanel {
     private final class Card {
 
         private final JPanel panel;
+        /** Optional hardware illustration mounted on the card. */
+        private final JComponent content;
         /** Card heading, styled together with the rest of the variant. */
         private final JLabel title;
         /** Text content, or {@code null} for a graphics card. */
         private final JTextArea text;
+        /** Scroll pane around text content, or {@code null} for graphics. */
+        private final JScrollPane scroll;
         private final JButton button;
         private final String titleKey;
         private final String buttonKey;
@@ -317,6 +434,7 @@ public final class SystemOverviewPanel extends JPanel {
                 JComponent content, int rows) {
             this.titleKey = titleKey;
             this.buttonKey = buttonKey;
+            this.content = content;
             panel = new JPanel(new BorderLayout(4, 4));
             panel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
             title = new JLabel();
@@ -327,11 +445,12 @@ public final class SystemOverviewPanel extends JPanel {
                 text.setFocusable(false);
                 text.setLineWrap(false);
                 text.setFont(MONO);
-                JScrollPane scroll = new JScrollPane(text);
+                scroll = new JScrollPane(text);
                 scroll.setBorder(BorderFactory.createEmptyBorder());
                 panel.add(scroll, BorderLayout.CENTER);
             } else {
                 text = null;
+                scroll = null;
                 panel.add(content, BorderLayout.CENTER);
             }
             button = new JButton();
