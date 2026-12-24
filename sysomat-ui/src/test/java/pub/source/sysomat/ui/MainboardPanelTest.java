@@ -15,10 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
 import javax.swing.JButton;
+import javax.swing.JLabel;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -116,6 +118,41 @@ class MainboardPanelTest {
                 assertEquals(unconnected.getRGB(x, y), connected.getRGB(x, y),
                         "trace changed button pixel at " + x + "," + y);
             }
+        }
+    }
+
+    @Test
+    @DisplayName("text children are not painted recursively after the PCB routes")
+    void textChildrenArePaintedOnlyOnce() {
+        MainboardPanel board = new MainboardPanel();
+        board.setLayout(null);
+        board.setSize(500, 350);
+        CpuHardwarePanel cpu = new CpuHardwarePanel();
+        cpu.setBounds(20, 20, 300, 250);
+        MemoryHardwarePanel memory = new MemoryHardwarePanel();
+        memory.setBounds(350, 20, 120, 150);
+        CountingLabel label = new CountingLabel();
+        label.setText("Readable text");
+        label.setBounds(330, 230, 120, 40);
+        board.add(cpu);
+        board.add(memory);
+        board.add(label);
+        board.setDiagrams(cpu, memory);
+
+        paint(board);
+
+        assertEquals(1, label.paintCount,
+                "Swing must own text painting; no recursive child repaint");
+    }
+
+    private static final class CountingLabel extends JLabel {
+        private static final long serialVersionUID = 1L;
+        private int paintCount;
+
+        @Override
+        public void paint(Graphics graphics) {
+            paintCount++;
+            super.paint(graphics);
         }
     }
 

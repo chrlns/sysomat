@@ -121,26 +121,6 @@ class EventListModelTest {
     }
 
     @Test
-    @DisplayName("data access statistics survive ring eviction and reset with the model")
-    void dataAccessStatisticsSurviveEvictionAndReset() {
-        EventListModel model = new EventListModel(1);
-        model.append(0, EventLog.Entry.Kind.MEMORY_READ,
-                "read [00001000]");
-        model.append(1, EventLog.Entry.Kind.REGISTER_WRITE, "reg EAX");
-        model.append(2, EventLog.Entry.Kind.MEMORY_WRITE,
-                "write [00001000]");
-
-        assertEquals(2, model.getMemoryAccessCount());
-        assertEquals("write [00001000]",
-                model.getLastMemoryAccess().getText());
-        assertEquals(1, model.size());
-
-        model.clear();
-        assertEquals(0, model.getMemoryAccessCount());
-        assertNull(model.getLastMemoryAccess());
-    }
-
-    @Test
     @DisplayName("readers keep an immutable snapshot during appends")
     void visibleSnapshotIsImmutable() {
         EventListModel model = new EventListModel();

@@ -39,9 +39,9 @@ import pub.source.sysomat.kernel.ProcessState;
  * snapshots from {@link SystemOverviewModel}; it never changes the machine.
  * A 4:3 CRT monitor with the shared console output stands on the left, while
  * a PCB-style mainboard on the right contains the existing CPU, memory,
- * process, operating-system and device cards, including live device cards and
- * a data-bus statistics strip. Its buttons and hardware components only ask
- * the containing {@link MachineViews} to select an existing detail tab, leaving
+ * process, operating-system and device cards. Its buttons and hardware
+ * diagrams only ask the containing {@link MachineViews} to select an existing
+ * detail tab, leaving
  * the central execution controls untouched. The separate console tab remains
  * available; removing it is a later UI decision.
  */
@@ -69,8 +69,6 @@ public final class SystemOverviewPanel extends JPanel {
     private final AppModel appModel;
     /** Headless model supplying the overview snapshots. */
     private final SystemOverviewModel overviewModel;
-    /** Shared event model supplying data-bus statistics, or {@code null}. */
-    private final EventListModel eventModel;
     /** Shared console model for the monitor and the existing console tab. */
     private final ConsoleModel consoleModel;
     /** CRT monitor on the left of the start-page hardware layout. */
@@ -99,10 +97,6 @@ public final class SystemOverviewPanel extends JPanel {
     private Card operatingSystemCard;
     /** Card showing timer, console and swap device state. */
     private Card devicesCard;
-    /** Live timer, console and swap cards inside the devices card. */
-    private DeviceCardPanel deviceCards;
-    /** Full-width data-bus statistics strip below the mainboard cards. */
-    private BusStripPanel busStrip;
     /** Recipient of detail-link requests. */
     private Consumer<Detail> detailHandler = detail -> { };
 
@@ -114,7 +108,7 @@ public final class SystemOverviewPanel extends JPanel {
      */
     public SystemOverviewPanel(AppModel appModel,
             SystemOverviewModel overviewModel) {
-        this(appModel, overviewModel, null, null);
+        this(appModel, overviewModel, null);
     }
 
     /**
@@ -126,25 +120,11 @@ public final class SystemOverviewPanel extends JPanel {
      */
     SystemOverviewPanel(AppModel appModel, SystemOverviewModel overviewModel,
             ConsoleModel consoleModel) {
-        this(appModel, overviewModel, consoleModel, null);
-    }
-
-    /**
-     * Creates the overview with shared console and event models.
-     *
-     * @param appModel supplies the current messages, not {@code null}
-     * @param overviewModel supplies immutable machine snapshots, not {@code null}
-     * @param consoleModel shared console model, or {@code null} to create one
-     * @param eventModel shared event model for bus statistics, or {@code null}
-     */
-    SystemOverviewPanel(AppModel appModel, SystemOverviewModel overviewModel,
-            ConsoleModel consoleModel, EventListModel eventModel) {
         if (appModel == null || overviewModel == null) {
             throw new IllegalArgumentException("models must not be null");
         }
         this.appModel = appModel;
         this.overviewModel = overviewModel;
-        this.eventModel = eventModel;
         this.consoleModel = consoleModel == null
                 ? new ConsoleModel(appModel.getLoader()) : consoleModel;
         setLayout(new BorderLayout(8, 8));
@@ -174,8 +154,6 @@ public final class SystemOverviewPanel extends JPanel {
             card.title.setText(messages().get(card.titleKey));
             card.button.setText(messages().get(card.buttonKey));
         }
-        deviceCards.setMessages(messages());
-        busStrip.setMessages(messages());
         render();
     }
 
@@ -192,12 +170,6 @@ public final class SystemOverviewPanel extends JPanel {
         }
         if (mainboard != null) {
             mainboard.applyTheme(appModel.getTheme());
-        }
-        if (deviceCards != null) {
-            deviceCards.applyTheme(appModel.getTheme());
-        }
-        if (busStrip != null) {
-            busStrip.applyTheme(appModel.getTheme());
         }
         styleCards();
     }
@@ -241,6 +213,8 @@ public final class SystemOverviewPanel extends JPanel {
         memoryDiagram = new MemoryHardwarePanel();
         memoryCard = new Card("overview.card.memory",
                 "overview.detail.memory", Detail.MEMORY, memoryDiagram);
+        wireDiagramDetail(cpuDiagram, Detail.CPU);
+        wireDiagramDetail(memoryDiagram, Detail.MEMORY);
         // Few process rows and no extra vertical weight for that row:
         // a long process list scrolls inside its card instead of
         // pushing the OS and device cards below the fold.
@@ -250,12 +224,6 @@ public final class SystemOverviewPanel extends JPanel {
                 "overview.detail.os", Detail.OPERATING_SYSTEM, 5);
         devicesCard = new Card("overview.card.devices",
                 "overview.detail.devices", Detail.DEVICES, 4);
-        deviceCards = new DeviceCardPanel();
-        deviceCards.setDetailHandler(detail -> detailHandler.accept(detail));
-        devicesCard.addAccessory(deviceCards);
-        wireDiagramDetail(cpuDiagram, Detail.CPU);
-        wireDiagramDetail(memoryDiagram, Detail.MEMORY);
-        busStrip = new BusStripPanel();
 
         mainboard = new MainboardPanel();
         mainboard.applyTheme(appModel.getTheme());
@@ -266,15 +234,6 @@ public final class SystemOverviewPanel extends JPanel {
         addCard(mainboard, processesCard, 0, 1, 2, 0.0);
         addCard(mainboard, operatingSystemCard, 0, 2, 1, 1.0);
         addCard(mainboard, devicesCard, 1, 2, 1, 1.0);
-        GridBagConstraints busConstraints = new GridBagConstraints();
-        busConstraints.gridx = 0;
-        busConstraints.gridy = 3;
-        busConstraints.gridwidth = 2;
-        busConstraints.weightx = 1.0;
-        busConstraints.weighty = 0.0;
-        busConstraints.fill = GridBagConstraints.HORIZONTAL;
-        busConstraints.insets = new Insets(5, 5, 5, 5);
-        mainboard.add(busStrip, busConstraints);
         JScrollPane boardScroll = new JScrollPane(mainboard);
         boardScroll.setBorder(BorderFactory.createEmptyBorder());
 
@@ -417,8 +376,6 @@ public final class SystemOverviewPanel extends JPanel {
                         snapshot.getConsoleOutputCount()),
                 messages().get("overview.device.swap",
                         snapshot.getSwapStatus())));
-        deviceCards.setSnapshot(snapshot);
-        busStrip.setSnapshot(BusStripModel.capture(snapshot, eventModel));
     }
 
     private String processState(ProcessState state) {
@@ -470,19 +427,6 @@ public final class SystemOverviewPanel extends JPanel {
         private final JButton button;
         private final String titleKey;
         private final String buttonKey;
-
-        private void addAccessory(JComponent accessory) {
-            if (scroll == null) {
-                throw new IllegalStateException(
-                        "accessories require a text card");
-            }
-            JPanel contentPanel = new JPanel(new BorderLayout(4, 4));
-            contentPanel.setOpaque(false);
-            contentPanel.add(scroll, BorderLayout.CENTER);
-            contentPanel.add(accessory, BorderLayout.SOUTH);
-            panel.remove(scroll);
-            panel.add(contentPanel, BorderLayout.CENTER);
-        }
 
         private Card(String titleKey, String buttonKey, Detail detail,
                 int rows) {

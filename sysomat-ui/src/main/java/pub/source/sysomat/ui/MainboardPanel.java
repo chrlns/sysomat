@@ -26,9 +26,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 import javax.swing.JButton;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JTextArea;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 
@@ -166,29 +164,27 @@ final class MainboardPanel extends JPanel implements Scrollable {
             g.dispose();
         }
         // CPU routes are painted above the component children so their pin
-        // pads remain visible. Controls and text must still receive topmost
-        // paint so routes never reduce their readability.
-        paintOverlayControls(this, graphics);
+        // pads remain visible. Only buttons are repainted here: recursively
+        // painting arbitrary Swing children causes incomplete/flickering
+        // frames; all other children remain owned by super.paintChildren().
+        paintButtons(this, graphics);
     }
 
-    private void paintOverlayControls(Component component, Graphics graphics) {
-        if (component instanceof JButton || component instanceof JTextArea
-                || component instanceof JLabel
-                || component instanceof DeviceCardPanel
-                || component instanceof BusStripPanel) {
-            Rectangle bounds = boundsInBoard(component);
-            Graphics componentGraphics = graphics.create(bounds.x, bounds.y,
+    private void paintButtons(Component component, Graphics graphics) {
+        if (component instanceof JButton button) {
+            Rectangle bounds = boundsInBoard(button);
+            Graphics buttonGraphics = graphics.create(bounds.x, bounds.y,
                     bounds.width, bounds.height);
             try {
-                component.paint(componentGraphics);
+                button.paint(buttonGraphics);
             } finally {
-                componentGraphics.dispose();
+                buttonGraphics.dispose();
             }
             return;
         }
         if (component instanceof Container container) {
             for (Component child : container.getComponents()) {
-                paintOverlayControls(child, graphics);
+                paintButtons(child, graphics);
             }
         }
     }
