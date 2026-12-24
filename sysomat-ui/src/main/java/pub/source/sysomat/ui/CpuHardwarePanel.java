@@ -90,6 +90,21 @@ final class CpuHardwarePanel extends HardwarePanel {
         }
     }
 
+    @Override
+    protected boolean displayChanged(SystemOverviewModel.Snapshot previous,
+            SystemOverviewModel.Snapshot next) {
+        if (previous.getCpuState() != next.getCpuState()
+                || previous.getLogicalTime() != next.getLogicalTime()) {
+            return true;
+        }
+        for (RegisterId id : REGISTERS) {
+            if (previous.getRegister(id) != next.getRegister(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @return whether the CPU run-state LED is lit */
     boolean runLedLit() {
         return snapshot() != null

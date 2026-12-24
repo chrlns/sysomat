@@ -26,7 +26,8 @@ import pub.source.sysomat.machine.cpu.CpuState;
  * Base class for the small hardware illustrations of the system overview.
  * All machine values come from an immutable snapshot; painting never reads
  * the live machine. Colours and fonts are derived from the current Swing
- * component so both colour themes remain usable.
+ * component so both colour themes remain usable. Repaints are driven by
+ * changes to each panel's own displayed values, not by every machine refresh.
  */
 abstract class HardwarePanel extends JComponent {
 
@@ -52,6 +53,10 @@ abstract class HardwarePanel extends JComponent {
         if (messages == null) {
             throw new IllegalArgumentException("messages must not be null");
         }
+        if (this.messages != null
+                && this.messages.getLocale().equals(messages.getLocale())) {
+            return;
+        }
         this.messages = messages;
         repaint();
     }
@@ -65,9 +70,25 @@ abstract class HardwarePanel extends JComponent {
         if (snapshot == null) {
             throw new IllegalArgumentException("snapshot must not be null");
         }
+        SystemOverviewModel.Snapshot previous = this.snapshot;
         this.snapshot = snapshot;
-        repaint();
+        if (previous == null || displayChanged(previous, snapshot)) {
+            repaint();
+        }
     }
+
+    /**
+     * Returns whether a new snapshot changes values visible in this panel.
+     * Implementations compare only their own display values so unrelated
+     * machine activity does not cause unnecessary repaints.
+     *
+     * @param previous the previously published snapshot, not {@code null}
+     * @param next the new snapshot, not {@code null}
+     * @return {@code true} when the panel needs a repaint
+     */
+    protected abstract boolean displayChanged(
+            SystemOverviewModel.Snapshot previous,
+            SystemOverviewModel.Snapshot next);
 
     /** @return the current messages, or {@code null} before the first set */
     final Messages messages() {

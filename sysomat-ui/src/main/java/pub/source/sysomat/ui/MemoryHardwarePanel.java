@@ -53,6 +53,19 @@ final class MemoryHardwarePanel extends HardwarePanel {
                 x, footerY + 16, smallFont, muted());
     }
 
+    @Override
+    protected boolean displayChanged(SystemOverviewModel.Snapshot previous,
+            SystemOverviewModel.Snapshot next) {
+        return previous.getRamSize() != next.getRamSize()
+                || previous.getTlbCapacity() != next.getTlbCapacity()
+                || previous.getTlbHits() != next.getTlbHits()
+                || previous.getTlbMisses() != next.getTlbMisses()
+                || previous.getFramePoolCapacity()
+                        != next.getFramePoolCapacity()
+                || previous.getFramePoolFree() != next.getFramePoolFree()
+                || previous.getSwapSlots() != next.getSwapSlots();
+    }
+
     /** Draws one RAM board with four memory chips and their contacts. */
     private void drawRamBoard(Graphics2D g, int x, int y, int width,
             int height, Font labelFont, Font smallFont) {
