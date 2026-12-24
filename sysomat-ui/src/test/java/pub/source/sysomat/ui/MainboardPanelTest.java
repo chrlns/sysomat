@@ -11,11 +11,14 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+
+import javax.swing.JButton;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -80,5 +83,51 @@ class MainboardPanelTest {
         }
         assertTrue(tracePixels > 100, "copper traces must be visible");
         assertTrue(padPixels > 10, "pads and mounting holes must be visible");
+    }
+
+    @Test
+    @DisplayName("CPU traces never cover detail buttons")
+    void cpuTracesDoNotCoverButtons() {
+        MainboardPanel board = new MainboardPanel();
+        board.setLayout(null);
+        board.setSize(500, 350);
+        CpuHardwarePanel cpu = new CpuHardwarePanel();
+        cpu.setBounds(20, 20, 300, 250);
+        MemoryHardwarePanel memory = new MemoryHardwarePanel();
+        memory.setBounds(350, 20, 120, 150);
+        JButton button = new JButton("Detail");
+        // The third CPU route runs vertically through this button.
+        button.setBounds(330, 230, 100, 40);
+        board.add(cpu);
+        board.add(memory);
+        board.add(button);
+        board.setDiagrams(cpu, memory);
+
+        BufferedImage connected = paint(board);
+        board.setDiagrams(null, null);
+        BufferedImage unconnected = paint(board);
+
+        assertSame(board, button.getParent(),
+                "painting must not reparent the button");
+        for (int y = button.getY(); y < button.getY() + button.getHeight();
+                y++) {
+            for (int x = button.getX(); x < button.getX() + button.getWidth();
+                    x++) {
+                assertEquals(unconnected.getRGB(x, y), connected.getRGB(x, y),
+                        "trace changed button pixel at " + x + "," + y);
+            }
+        }
+    }
+
+    private static BufferedImage paint(MainboardPanel board) {
+        BufferedImage image = new BufferedImage(board.getWidth(),
+                board.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            board.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return image;
     }
 }

@@ -13,6 +13,7 @@ package pub.source.sysomat.ui;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -24,6 +25,7 @@ import java.awt.RenderingHints;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
+import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
@@ -160,6 +162,28 @@ final class MainboardPanel extends JPanel implements Scrollable {
             paintCpuConnections(g);
         } finally {
             g.dispose();
+        }
+        // CPU routes are painted above the component children so their pin
+        // pads remain visible. Buttons must still receive the topmost paint.
+        paintButtons(this, graphics);
+    }
+
+    private void paintButtons(Component component, Graphics graphics) {
+        if (component instanceof JButton button) {
+            Rectangle bounds = boundsInBoard(button);
+            Graphics buttonGraphics = graphics.create(bounds.x, bounds.y,
+                    bounds.width, bounds.height);
+            try {
+                button.paint(buttonGraphics);
+            } finally {
+                buttonGraphics.dispose();
+            }
+            return;
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                paintButtons(child, graphics);
+            }
         }
     }
 
