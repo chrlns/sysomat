@@ -246,7 +246,9 @@ public final class MachineController implements AutoCloseable {
     private void clearMicroStepsLocked() {
         instructionEvents = List.of();
         microStepIndex = -1;
-        events.clearSelection();
+        // Keep the selected event when Run resumes. Step clears its own
+        // selection after producing the new instruction events; clearing it
+        // here would make Run jump back to the tail instead.
     }
 
     /**

@@ -264,6 +264,29 @@ class MachineControllerTest {
     }
 
     @Test
+    @DisplayName("run keeps an explicitly selected event")
+    void runKeepsSelectedEvent() throws Exception {
+        Loader loader = TestMachines.sampleLoader();
+        try (MachineController controller = new MachineController(loader)) {
+            controller.step();
+            controller.awaitIdle();
+            long selected = controller.getEventModel().getLastSequence();
+            controller.getEventModel().select(selected);
+            controller.setInstructionsPerSecond(
+                    MachineController.MAX_INSTRUCTIONS_PER_SECOND);
+
+            controller.run();
+            awaitCondition(() -> controller.getEventModel().getLastSequence()
+                    > selected, "new events during run");
+            controller.pauseAndWait();
+
+            assertEquals(selected,
+                    controller.getEventModel().getSelectedSequence(),
+                    "Run must not discard the user's event selection");
+        }
+    }
+
+    @Test
     @DisplayName("run stops when the last process exits")
     void runStopsAtTerminalState() throws Exception {
         Loader loader = TestMachines.loader("section .text\n"
