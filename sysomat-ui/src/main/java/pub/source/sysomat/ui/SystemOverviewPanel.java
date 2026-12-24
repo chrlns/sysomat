@@ -78,8 +78,6 @@ public final class SystemOverviewPanel extends JPanel {
     private JTextArea consoleOutput;
     /** Cards whose titles and buttons are retexted on language changes. */
     private final List<Card> cards = new ArrayList<>();
-    /** Heading of the overview start page. */
-    private final JLabel heading = new JLabel();
     /** Card showing CPU state and registers. */
     private Card cpuCard;
     /** Chip drawing inside the CPU card. */
@@ -145,7 +143,6 @@ public final class SystemOverviewPanel extends JPanel {
 
     /** Re-reads all visible strings from the current message bundle. */
     public void applyTexts() {
-        heading.setText(messages().get("overview.heading"));
         for (Card card : cards) {
             card.title.setText(messages().get(card.titleKey));
             card.button.setText(messages().get(card.buttonKey));
@@ -198,8 +195,6 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void buildContent() {
-        add(heading, BorderLayout.NORTH);
-
         cpuDiagram = new CpuHardwarePanel();
         cpuCard = new Card("overview.card.cpu",
                 "overview.detail.cpu", Detail.CPU, cpuDiagram);

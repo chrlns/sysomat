@@ -46,7 +46,7 @@ class SystemOverviewPanelTest {
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
 
-        assertTrue(labels(panel).stream().anyMatch(label ->
+        assertTrue(labels(panel).stream().noneMatch(label ->
                 "Systemübersicht".equals(label.getText())));
         assertTrue(labels(panel).stream().noneMatch(label ->
                 label.getText().startsWith("Nur lesen")));
@@ -57,7 +57,7 @@ class SystemOverviewPanelTest {
         model.setLocale(Locale.ENGLISH);
         panel.applyTexts();
 
-        assertTrue(labels(panel).stream().anyMatch(label ->
+        assertTrue(labels(panel).stream().noneMatch(label ->
                 "System overview".equals(label.getText())));
         assertTrue(labels(panel).stream().noneMatch(label ->
                 label.getText().startsWith("Read-only")));
