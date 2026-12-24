@@ -48,6 +48,8 @@ class SystemOverviewPanelTest {
 
         assertTrue(labels(panel).stream().anyMatch(label ->
                 "Systemübersicht".equals(label.getText())));
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.getText().startsWith("Nur lesen")));
         assertTrue(textAreas(panel).stream().allMatch(text ->
                 !text.isEditable()));
         assertTrue(allText(panel).contains("Prozesse"));
@@ -57,6 +59,8 @@ class SystemOverviewPanelTest {
 
         assertTrue(labels(panel).stream().anyMatch(label ->
                 "System overview".equals(label.getText())));
+        assertTrue(labels(panel).stream().noneMatch(label ->
+                label.getText().startsWith("Read-only")));
         assertTrue(allText(panel).contains("Processes"));
         assertFalse(allText(panel).contains("Prozesse:"));
     }

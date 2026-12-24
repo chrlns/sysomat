@@ -14,7 +14,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
-import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -81,8 +80,6 @@ public final class SystemOverviewPanel extends JPanel {
     private final List<Card> cards = new ArrayList<>();
     /** Heading of the overview start page. */
     private final JLabel heading = new JLabel();
-    /** Hint explaining that this page does not change the machine. */
-    private final JLabel hint = new JLabel();
     /** Card showing CPU state and registers. */
     private Card cpuCard;
     /** Chip drawing inside the CPU card. */
@@ -149,7 +146,6 @@ public final class SystemOverviewPanel extends JPanel {
     /** Re-reads all visible strings from the current message bundle. */
     public void applyTexts() {
         heading.setText(messages().get("overview.heading"));
-        hint.setText(messages().get("overview.readOnlyHint"));
         for (Card card : cards) {
             card.title.setText(messages().get(card.titleKey));
             card.button.setText(messages().get(card.buttonKey));
@@ -202,10 +198,7 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void buildContent() {
-        JPanel header = new JPanel(new GridLayout(0, 1));
-        header.add(heading);
-        header.add(hint);
-        add(header, BorderLayout.NORTH);
+        add(heading, BorderLayout.NORTH);
 
         cpuDiagram = new CpuHardwarePanel();
         cpuCard = new Card("overview.card.cpu",
