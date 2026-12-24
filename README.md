@@ -62,6 +62,7 @@ model, assembler, and SysC:
 ### Developer documentation
 
 - [AGENTS.md](AGENTS.md): architecture, constraints, and working rules
+- [GUI smoke tests](docs/gui-smoke-tests.md): reproducible headless/Xvfb main-window checks
 - [GitHub Issues](https://github.com/chrlns/sysomat/issues): current tasks, acceptance criteria, and open questions
 
 ### Future ideas and open design questions (not in the current implementation backlog)

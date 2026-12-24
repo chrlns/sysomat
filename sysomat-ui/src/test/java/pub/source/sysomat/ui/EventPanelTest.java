@@ -14,10 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.machine.EventLog;
+import java.awt.Component;
+import java.awt.Container;
 import java.util.Locale;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.event.ListDataEvent;
 import javax.swing.event.ListDataListener;
@@ -100,6 +103,47 @@ class EventPanelTest {
 
         panel.refresh();
         assertEquals(1, list.getModel().getSize());
+    }
+
+    @Test
+    @DisplayName("new events follow the tail unless an older row is selected")
+    void newEventsFollowTail() {
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        EventListModel events = new EventListModel();
+        EventPanel panel = new EventPanel(model, events);
+        panel.setSize(500, 120);
+        layout(panel);
+        JList<?> list = SwingTestSupport.find(panel, JList.class).get(0);
+        JScrollPane scroll = (JScrollPane) list.getParent().getParent();
+        for (int index = 0; index < 20; index++) {
+            events.append(index, EventLog.Entry.Kind.STATE_CHANGE,
+                    "event " + index);
+        }
+
+        panel.refresh();
+        layout(panel);
+        assertTrue(scroll.getViewport().getViewPosition().y > 0,
+                "new events must scroll the tail into view");
+
+        events.select(1);
+        panel.refresh();
+        layout(panel);
+        int selectedPosition = scroll.getViewport().getViewPosition().y;
+        events.append(20, EventLog.Entry.Kind.STATE_CHANGE, "event 20");
+        panel.refresh();
+        layout(panel);
+        assertEquals(selectedPosition, scroll.getViewport().getViewPosition().y,
+                "an explicit older selection must not be scrolled away");
+    }
+
+    private static void layout(Container container) {
+        container.doLayout();
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container) {
+                layout((Container) child);
+            }
+        }
     }
 
     @Test

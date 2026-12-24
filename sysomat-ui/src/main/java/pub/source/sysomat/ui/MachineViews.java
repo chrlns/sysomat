@@ -15,6 +15,8 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
@@ -24,10 +26,12 @@ import java.util.Locale;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
+import javax.swing.AbstractAction;
 import javax.swing.AbstractListModel;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -36,6 +40,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.ListModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.table.AbstractTableModel;
@@ -58,8 +63,9 @@ import pub.source.sysomat.machine.cpu.RegisterId;
  * during session rebinding. Swing models serve the resulting immutable
  * row snapshots, so painting never reads registers, page tables or memory
  * concurrently with a run batch.
- * Unchanged snapshots fire no list/table events. Clicked disassembly
- * rows toggle breakpoints through the registered handler.</p>
+ * Unchanged snapshots fire no list/table events. Clicked or
+ * keyboard-selected disassembly rows toggle breakpoints through the registered
+ * handler.</p>
  */
 public final class MachineViews extends JPanel {
 
@@ -460,6 +466,7 @@ public final class MachineViews extends JPanel {
     private JPanel buildDisassemblyTab() {
         disasmModel = new RowListModel();
         disasmList = monoList(disasmModel);
+        disasmList.setName("disassembly.list");
         disasmList.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
@@ -472,14 +479,40 @@ public final class MachineViews extends JPanel {
                 if (bounds == null || !bounds.contains(event.getPoint())) {
                     return;
                 }
-                breakpointHandler.accept(disasm.getStartAddress()
-                        + index * Decoder.LENGTH);
+                toggleBreakpointAt(index);
             }
         });
+        installBreakpointKeyboardAction();
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(disasmNavigation.controls(), BorderLayout.NORTH);
         panel.add(scrollOf(disasmList), BorderLayout.CENTER);
         return panel;
+    }
+
+    /** Makes the selected disassembly row operable without a mouse. */
+    private void installBreakpointKeyboardAction() {
+        AbstractAction toggle = new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                toggleBreakpointAt(disasmList.getSelectedIndex());
+            }
+        };
+        String actionKey = "toggleBreakpoint";
+        disasmList.getInputMap(JComponent.WHEN_FOCUSED).put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), actionKey);
+        disasmList.getInputMap(JComponent.WHEN_FOCUSED).put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), actionKey);
+        disasmList.getActionMap().put(actionKey, toggle);
+    }
+
+    private void toggleBreakpointAt(int index) {
+        if (index < 0 || index >= disasm.getCount()) {
+            return;
+        }
+        breakpointHandler.accept(disasm.getStartAddress()
+                + index * Decoder.LENGTH);
     }
 
     private JPanel buildStackTab() {
@@ -663,6 +696,8 @@ public final class MachineViews extends JPanel {
         editorPanel.applyTexts();
         hexNavigation.applyTexts(messages);
         disasmNavigation.applyTexts(messages);
+        disasmList.setToolTipText(messages.get(
+                "view.disassembly.breakpoint.tip"));
         memoryPanel.applyTexts();
         pageFaultPanel.applyTexts();
         consolePanel.applyTexts();

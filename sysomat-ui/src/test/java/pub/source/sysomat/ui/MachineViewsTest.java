@@ -15,17 +15,22 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.List;
 import java.util.Locale;
 
+import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JSplitPane;
@@ -35,6 +40,7 @@ import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.JViewport;
+import javax.swing.KeyStroke;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
 
@@ -485,6 +491,36 @@ class MachineViewsTest {
         JList<?> stack = SwingTestSupport.find(views, JList.class).get(2);
         assertTrue(stack.getModel().getElementAt(0).toString()
                 .contains("<nicht abgebildet>"));
+    }
+
+    @Test
+    @DisplayName("disassembly breakpoints are operable from the keyboard")
+    void keyboardBreakpointToggle() {
+        MachineViews views = germanViews();
+        List<Integer> addresses = new java.util.ArrayList<>();
+        views.setBreakpointHandler(addresses::add);
+        JList<?> disassembly = named(views, JList.class, "disassembly.list");
+        disassembly.setSelectedIndex(2);
+
+        assertKeyboardToggle(disassembly, KeyEvent.VK_ENTER);
+        assertKeyboardToggle(disassembly, KeyEvent.VK_SPACE);
+
+        int address = Loader.TEXT_VA + 2 * Decoder.LENGTH;
+        assertEquals(List.of(address, address), addresses);
+        disassembly.clearSelection();
+        assertKeyboardToggle(disassembly, KeyEvent.VK_ENTER);
+        assertEquals(2, addresses.size(),
+                "a keyboard action without a selection is a no-op");
+    }
+
+    private static void assertKeyboardToggle(JList<?> list, int keyCode) {
+        Object actionKey = list.getInputMap(JComponent.WHEN_FOCUSED).get(
+                KeyStroke.getKeyStroke(keyCode, 0));
+        assertNotNull(actionKey, "missing keyboard binding for " + keyCode);
+        Action action = list.getActionMap().get(actionKey);
+        assertNotNull(action, "missing action for " + actionKey);
+        action.actionPerformed(new ActionEvent(list,
+                ActionEvent.ACTION_PERFORMED, "toggleBreakpoint"));
     }
 
     @Test

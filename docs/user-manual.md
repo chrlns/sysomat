@@ -129,8 +129,10 @@ Der Status zeigt unter anderem **Läuft**, **Pausiert**, **Haltepunkt**,
 **Gestoppt**, **Abgestürzt** und **Fehler**.
 
 Ein Klick auf eine Zeile der Disassembly schaltet einen Haltepunkt an dieser
-Instruktion ein oder aus. Haltepunkte werden vor der Instruktion geprüft.
-Nach dem Fortsetzen wird die Instruktion am Haltepunkt einmal ausgeführt.
+Instruktion ein oder aus. Alternativ kann die Zeile mit der Tastatur ausgewählt
+und mit **Enter** oder **Leertaste** umgeschaltet werden. Haltepunkte werden vor
+der Instruktion geprüft. Nach dem Fortsetzen wird die Instruktion am Haltepunkt
+einmal ausgeführt.
 
 **Reset-Semantik:** Reset stellt Maschine und installierte Modulkonfiguration
 des zuletzt gespeicherten, geladenen oder erzeugten Sitzungsstands wieder her,
@@ -186,7 +188,8 @@ Adressnavigation.
 Der Tab **Disassembly** zeigt 24 Instruktionsslots ab der Textadresse. `>`
 markiert den aktuellen `eip`, `B` einen Haltepunkt und `*` beides.
 Nicht abbildbare Bytes werden als `<unmapped>` oder `???` angezeigt. Ein
-Linksklick auf eine Zeile schaltet den Haltepunkt um.
+Linksklick auf eine Zeile oder **Enter**/**Leertaste** auf der mit der Tastatur
+selektierten Zeile schaltet den Haltepunkt um.
 
 ![Disassembly](images/de-disassembly.png)
 
@@ -278,7 +281,10 @@ Der manuelle Weg zu einer bekannten Ausgabe ist:
 Unter den Tabs steht die Ereignisliste. Der Filter **Art / Kind** unterscheidet
 Alle, Register, Speicher lesend, Speicher schreibend, Zustand und Extern.
 Der Textfilter ignoriert Groß-/Kleinschreibung. Die Liste ist auf 100.000
-Ereignisse begrenzt; die Anzeige zeigt Anzahl und ausgewählte Details.
+Ereignisse begrenzt; die Anzeige zeigt Anzahl und ausgewählte Details. Neue
+sichtbare Ereignisse lassen die Liste automatisch zum aktuellen Ende scrollen,
+sofern keine ältere Ereigniszeile ausgewählt ist. Eine explizite Auswahl bleibt
+für den Mikroschritt sichtbar.
 
 <a id="sec-machine"></a>
 

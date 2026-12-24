@@ -236,6 +236,21 @@ public class MainWindow extends JFrame {
         return item;
     }
 
+    /** Applies a bundle-provided mnemonic and its visible underline. */
+    private void applyMnemonic(JMenuItem item, String key) {
+        String mnemonic = model.getMessages().get(key);
+        if (mnemonic.isEmpty()) {
+            item.setMnemonic(0);
+            return;
+        }
+        char character = mnemonic.charAt(0);
+        item.setMnemonic(character);
+        String text = item.getText();
+        int index = text == null ? -1 : text.toLowerCase(Locale.ROOT)
+                .indexOf(Character.toLowerCase(character));
+        item.setDisplayedMnemonicIndex(index);
+    }
+
     /** Reserves initial height for the event log and gives the rest to the views. */
     private static final class MainSplitPane extends JSplitPane {
         private static final long serialVersionUID = 1L;
@@ -520,6 +535,9 @@ public class MainWindow extends JFrame {
         fileMenu.setText(messages.get("menu.file"));
         viewMenu.setText(messages.get("menu.view"));
         helpMenu.setText(messages.get("menu.help"));
+        applyMnemonic(fileMenu, "menu.file.mnemonic");
+        applyMnemonic(viewMenu, "menu.view.mnemonic");
+        applyMnemonic(helpMenu, "menu.help.mnemonic");
         manualItem.setText(messages.get("help.manual"));
         manualItem.setToolTipText(messages.get("help.manual.tip"));
         languageMenu.setText(messages.get("view.language"));

@@ -124,9 +124,10 @@ The buttons above the views control the simulated machine:
 The status shows, among other states, **Running**, **Paused**, **Breakpoint**,
 **Stopped**, **Crashed**, and **Error**.
 
-Click a row in the disassembly to enable or disable a breakpoint at that
-instruction. Breakpoints are checked before the instruction. After resuming,
-the instruction at the breakpoint is executed once.
+Click a row in the disassembly, or select it with the keyboard and press
+**Enter** or **Space**, to enable or disable a breakpoint at that instruction.
+Breakpoints are checked before the instruction. After resuming, the instruction
+at the breakpoint is executed once.
 
 **Reset semantics:** Reset restores the machine and the installed module
 configuration of the last saved, loaded, or created session, including the
@@ -179,8 +180,8 @@ a read-only fixed view without address navigation.
 
 The **Disassembly** tab shows 24 instruction slots starting at the text
 address. `>` marks the current `eip`, `B` a breakpoint, and `*` both.
-Unmappable bytes are shown as `<unmapped>` or `???`. Left-click a row to
-toggle its breakpoint.
+Unmappable bytes are shown as `<unmapped>` or `???`. Left-click a row, or press
+**Enter**/**Space** on the keyboard-selected row, to toggle its breakpoint.
 
 ![Disassembly](images/en-disassembly.png)
 
@@ -266,7 +267,9 @@ The manual path to a known output is:
 Below the tabs is the event list. The **Kind** filter distinguishes All,
 Registers, Memory reads, Memory writes, State, and External. The text filter
 ignores case. The list is bounded to 100,000 events; the display shows the
-count and selected details.
+count and selected details. New visible events automatically scroll the list
+to the tail unless an older event is explicitly selected; that selection stays
+visible for micro-stepping.
 
 <a id="sec-machine"></a>
 

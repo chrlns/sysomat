@@ -28,7 +28,9 @@ import javax.swing.event.DocumentListener;
 /**
  * The thin Swing event list of task T7.3. Filtering, bounding and event
  * selection live in {@link EventListModel}; this panel only supplies
- * filter controls and a virtualized {@link JList}.
+ * filter controls and a virtualized {@link JList}. New visible events scroll
+ * the list to the tail while no older event is selected; an explicit selection
+ * stays visible so micro-stepping does not lose its context.
  */
 public final class EventPanel extends JPanel {
 
@@ -76,6 +78,8 @@ public final class EventPanel extends JPanel {
 
     /** Sequence of the last selection handled by the list; -1 if none. */
     private long lastSelectedSequence = -1;
+    /** Newest visible sequence seen by the previous refresh. */
+    private long lastVisibleSequence = -1;
     /** Guard flag suppressing selection events during programmatic refresh. */
     private boolean updatingSelection;
 
@@ -190,12 +194,20 @@ public final class EventPanel extends JPanel {
         } else if (eventList.getSelectedIndex() >= 0) {
             eventList.clearSelection();
         }
-        if (selectedSequence != lastSelectedSequence) {
-            if (selectedRow >= 0) {
+        long newestVisibleSequence = size == 0 ? -1
+                : snapshot.get(size - 1).getSequence();
+        boolean newVisibleEvents = newestVisibleSequence > lastVisibleSequence;
+        if (selectedRow >= 0) {
+            if (selectedSequence != lastSelectedSequence) {
                 eventList.ensureIndexIsVisible(selectedRow);
             }
-            lastSelectedSequence = selectedSequence;
+        } else if (newVisibleEvents && size > 0) {
+            // Follow the tail while the user is not inspecting an older event.
+            // An explicit selection remains visible for micro-stepping.
+            eventList.ensureIndexIsVisible(size - 1);
         }
+        lastSelectedSequence = selectedSequence;
+        lastVisibleSequence = newestVisibleSequence;
 
         Messages messages = model.getMessages();
         countLabel.setText(messages.get("event.count", size, events.size()));

@@ -1,0 +1,182 @@
+/*
+ * This file is part of Sys-O-Mat.
+ *
+ * Sys-O-Mat is free software: you can redistribute it and/or modify it
+ * under the terms of the European Union Public Licence (EUPL) v1.2.
+ * You may obtain a copy of the Licence at
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+package pub.source.sysomat.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.GraphicsEnvironment;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import javax.swing.Action;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JList;
+import javax.swing.JSlider;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import pub.source.sysomat.lang.Loader;
+import pub.source.sysomat.machine.cpu.Decoder;
+
+/**
+ * Display-backed smoke coverage for the main window and its central workflows.
+ * The normal headless test run skips this class; {@code scripts/smoke-gui.sh}
+ * starts it under Xvfb so the check is reproducible on headless Linux hosts.
+ */
+class MainWindowSmokeTest {
+
+    @Test
+    @Timeout(30)
+    @DisplayName("main window supports menus, keyboard breakpoints and execution")
+    void mainWindowCentralWorkflow() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(),
+                "requires a display; run scripts/smoke-gui.sh under Xvfb");
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MainWindow[] window = new MainWindow[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window[0] = new MainWindow(model);
+                window[0].setSize(1280, 900);
+                window[0].setLocationRelativeTo(null);
+                window[0].setVisible(true);
+            });
+            MainWindow main = window[0];
+            JButton[] step = new JButton[1];
+            JButton[] run = new JButton[1];
+            JButton[] pause = new JButton[1];
+            JList<?>[] disassembly = new JList<?>[1];
+            JList<?>[] events = new JList<?>[1];
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("Sys-O-Mat", main.getTitle());
+                assertEquals(KeyEvent.VK_F,
+                        main.getJMenuBar().getMenu(0).getMnemonic());
+                assertEquals(KeyEvent.VK_V,
+                        main.getJMenuBar().getMenu(1).getMnemonic());
+                assertEquals(KeyEvent.VK_H,
+                        main.getJMenuBar().getMenu(2).getMnemonic());
+                step[0] = button(main, "Step");
+                run[0] = button(main, "Run");
+                pause[0] = button(main, "Pause");
+                disassembly[0] = named(main, JList.class, "disassembly.list");
+                EventPanel eventPanel = SwingTestSupport.find(main,
+                        EventPanel.class).get(0);
+                events[0] = SwingTestSupport.find(eventPanel, JList.class).get(0);
+                disassembly[0].setSelectedIndex(1);
+                press(disassembly[0], KeyEvent.VK_ENTER);
+            });
+
+            int breakpoint = Loader.TEXT_VA + Decoder.LENGTH;
+            awaitEdt("keyboard breakpoint was set", () -> model.getLoader()
+                    .getCpu().getBreakpoints().contains(breakpoint));
+            SwingUtilities.invokeAndWait(() ->
+                    press(disassembly[0], KeyEvent.VK_SPACE));
+            awaitEdt("keyboard breakpoint was cleared", () -> !model.getLoader()
+                    .getCpu().getBreakpoints().contains(breakpoint));
+
+            int[] initialEip = new int[1];
+            int[] initialEvents = new int[1];
+            SwingUtilities.invokeAndWait(() -> {
+                initialEip[0] = model.getLoader().getRegisters().getEip();
+                initialEvents[0] = events[0].getModel().getSize();
+                step[0].doClick();
+            });
+            awaitEdt("step and event refresh", () ->
+                    model.getLoader().getRegisters().getEip() != initialEip[0]
+                            && events[0].getModel().getSize() > initialEvents[0]);
+
+            SwingUtilities.invokeAndWait(() -> {
+                MachineControls controls = SwingTestSupport.find(main,
+                        MachineControls.class).get(0);
+                JSlider tempo = SwingTestSupport.find(controls, JSlider.class)
+                        .get(0);
+                tempo.setValue(MachineController.MIN_INSTRUCTIONS_PER_SECOND);
+                run[0].doClick();
+            });
+            awaitEdt("run started", () -> pause[0].isEnabled());
+            SwingUtilities.invokeAndWait(() -> pause[0].doClick());
+            awaitEdt("run paused", () -> run[0].isEnabled()
+                    && !pause[0].isEnabled());
+
+            SwingUtilities.invokeAndWait(() -> model.setLocale(Locale.GERMAN));
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(KeyEvent.VK_D,
+                        main.getJMenuBar().getMenu(0).getMnemonic());
+                assertEquals(KeyEvent.VK_A,
+                        main.getJMenuBar().getMenu(1).getMnemonic());
+                assertEquals(KeyEvent.VK_H,
+                        main.getJMenuBar().getMenu(2).getMnemonic());
+            });
+        } finally {
+            if (window[0] != null) {
+                SwingUtilities.invokeAndWait(() -> window[0].dispose());
+            }
+        }
+    }
+
+    private static JButton button(Container root, String text) {
+        return SwingTestSupport.find(root, JButton.class).stream()
+                .filter(candidate -> text.equals(candidate.getText()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "missing button " + text));
+    }
+
+    private static <T extends Component> T named(Container root, Class<T> type,
+            String name) {
+        return SwingTestSupport.find(root, type).stream()
+                .filter(component -> name.equals(component.getName()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "missing component " + name));
+    }
+
+    private static void press(JList<?> list, int keyCode) {
+        Object actionKey = list.getInputMap(JComponent.WHEN_FOCUSED).get(
+                KeyStroke.getKeyStroke(keyCode, 0));
+        assertNotNull(actionKey, "missing keyboard binding");
+        Action action = list.getActionMap().get(actionKey);
+        assertNotNull(action, "missing keyboard action");
+        action.actionPerformed(new ActionEvent(list,
+                ActionEvent.ACTION_PERFORMED, "toggleBreakpoint"));
+    }
+
+    private static void awaitEdt(String description,
+            EdtCondition condition) throws Exception {
+        long deadline = System.nanoTime() + 5_000_000_000L;
+        while (System.nanoTime() < deadline) {
+            AtomicBoolean result = new AtomicBoolean();
+            SwingUtilities.invokeAndWait(() -> result.set(condition.evaluate()));
+            if (result.get()) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("timed out: " + description);
+    }
+
+    @FunctionalInterface
+    private interface EdtCondition {
+        boolean evaluate();
+    }
+}
