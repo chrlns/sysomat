@@ -33,7 +33,7 @@ import javax.swing.text.StyledDocument;
  * Swing editor of GUI phase 2. It edits source text only: assembling,
  * compiling, loading a program into the machine and executing it belong
  * to GUI phase 3. The document is never replaced for a language, theme or
- * variant change, so caret, selection and undo history remain intact.
+ * change, so caret, selection and undo history remain intact.
  */
 public final class ProgramEditorPanel extends JPanel {
 
@@ -41,7 +41,7 @@ public final class ProgramEditorPanel extends JPanel {
     private static final Font MONO =
             new Font(Font.MONOSPACED, Font.PLAIN, 13);
 
-    /** Application model supplying messages and the visual variant. */
+    /** Application model supplying messages and the colour theme. */
     private final AppModel appModel;
     /** Headless source-language and source-text model of the selected document. */
     private ProgramEditorModel editorModel;
@@ -84,7 +84,7 @@ public final class ProgramEditorPanel extends JPanel {
     /**
      * Creates the source editor.
      *
-     * @param appModel supplies messages and visual variant, not {@code null}
+     * @param appModel supplies messages and colour theme, not {@code null}
      * @param editorModel supplies source language and text, not {@code null}
      */
     public ProgramEditorPanel(AppModel appModel,
@@ -228,10 +228,10 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     /**
-     * Reapplies syntax colours after a theme or visual-variant change.
-     * The document, caret and selection are deliberately left untouched.
+     * Reapplies syntax colours after a theme change. The document, caret
+     * and selection are deliberately left untouched.
      */
-    public void applyVariant() {
+    public void applyTheme() {
         if (errorDetail != null) {
             messageLabel.setForeground(errorColor());
         }
@@ -435,9 +435,6 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     private Color errorBackground() {
-        if (appModel.getVariant() == UiVariant.CRT) {
-            return new Color(0x10, 0x30, 0x10);
-        }
         return isDark(editor.getBackground())
                 ? new Color(0x50, 0x20, 0x20) : new Color(0xFF, 0xE0, 0xE0);
     }
@@ -459,9 +456,6 @@ public final class ProgramEditorPanel extends JPanel {
     }
 
     private Color colorFor(SyntaxHighlighter.Kind kind) {
-        if (appModel.getVariant() == UiVariant.CRT) {
-            return editor.getForeground();
-        }
         boolean dark = isDark(editor.getBackground());
         return switch (kind) {
             case KEYWORD -> dark ? new Color(0x80, 0xC0, 0xFF)

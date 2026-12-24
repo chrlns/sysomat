@@ -33,10 +33,12 @@ import pub.source.sysomat.lang.MachineSnapshot;
  * The byte form is versioned; file access lives in this UI module because
  * AGENTS.md section 3.2 keeps file I/O out of core and lang.
  *
- * <p>Versions 1 and 2 retain their original layout. Version 1 has no visual
- * variant; version 2 adds it. Version 3 adds the project documents and the
- * installed module entries after the opaque {@link MachineSnapshot} bytes.
- * Strings in the new part use an explicit UTF-8 byte length rather than
+ * <p>Versions 1 and 2 retain their original layout. Version 1 has no legacy
+ * visual-variant field; version 2 adds one. Version 3 adds the project
+ * documents and the installed module entries after the opaque
+ * {@link MachineSnapshot} bytes. The variant field is now ignored: current
+ * sessions write the former normal value only to preserve the byte layout.
+ * Strings in the project part use an explicit UTF-8 byte length rather than
  * {@link DataOutputStream#writeUTF}, so source files are not limited to
  * 65,535 bytes.</p>
  */
@@ -46,10 +48,13 @@ public final class SessionStore {
     public static final int SESSION_MAGIC = 0x53455331;
     /** Version of the original session form. */
     public static final int SESSION_VERSION = 1;
-    /** Version of the session form with a visual variant. */
+    /** Version of the session form with the legacy variant field. */
     public static final int SESSION_VERSION_VARIANT = 2;
     /** Version of the session form with project and module state. */
     public static final int SESSION_VERSION_PROJECT = 3;
+
+    /** Value written into the ignored variant slot of current sessions. */
+    private static final String LEGACY_VARIANT_NORMAL = "NORMAL";
 
     private static final int MAX_COLLECTION_SIZE = 100_000;
     private static final int MAX_STRING_BYTES = 16 * 1024 * 1024;
@@ -59,7 +64,7 @@ public final class SessionStore {
     }
 
     /**
-     * Builds a version 1 session bytes without a visual variant.
+     * Builds a version 1 session bytes without the legacy variant field.
      *
      * @param locale   the interface language to store
      * @param theme    the colour theme to store
@@ -69,24 +74,7 @@ public final class SessionStore {
      */
     public static byte[] save(Locale locale, Theme theme,
             byte[] snapshot) {
-        return write(locale, theme, null, snapshot, SESSION_VERSION);
-    }
-
-    /**
-     * Builds a version 2 session including the visual variant.
-     *
-     * @param locale   the interface language to store
-     * @param theme    the colour theme to store
-     * @param variant  the visual variant, {@code null} selects NORMAL
-     * @param snapshot the machine snapshot bytes, not {@code null}
-     * @return the session bytes
-     * @throws IllegalArgumentException if the snapshot is {@code null}
-     */
-    public static byte[] saveWithVariant(Locale locale, Theme theme,
-            UiVariant variant, byte[] snapshot) {
-        return write(locale, theme,
-                variant == null ? UiVariant.NORMAL : variant, snapshot,
-                SESSION_VERSION_VARIANT);
+        return write(locale, theme, snapshot, SESSION_VERSION);
     }
 
     /**
@@ -95,15 +83,13 @@ public final class SessionStore {
      *
      * @param locale view language
      * @param theme view theme
-     * @param variant visual variant
      * @param snapshot machine snapshot, not {@code null}
      * @param project project whose documents are stored, not {@code null}
      * @param modules installed module entries, not {@code null}
      * @return the session bytes
      */
-    static byte[] saveProject(Locale locale, Theme theme, UiVariant variant,
-            byte[] snapshot, ProjectModel project,
-            List<ModuleSession.Entry> modules) {
+    static byte[] saveProject(Locale locale, Theme theme, byte[] snapshot,
+            ProjectModel project, List<ModuleSession.Entry> modules) {
         if (project == null || modules == null) {
             throw new IllegalArgumentException(
                     "project and modules must not be null");
@@ -114,8 +100,7 @@ public final class SessionStore {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         try {
-            writeHeader(out, locale, theme, variant,
-                    SESSION_VERSION_PROJECT);
+            writeHeader(out, locale, theme, SESSION_VERSION_PROJECT);
             writeBytes(out, snapshot);
             List<ProjectModel.Document> documents = project.getDocuments();
             int selected = selectedIndex(project, documents);
@@ -160,7 +145,7 @@ public final class SessionStore {
     }
 
     private static byte[] write(Locale locale, Theme theme,
-            UiVariant variant, byte[] snapshot, int version) {
+            byte[] snapshot, int version) {
         if (snapshot == null) {
             throw new IllegalArgumentException(
                     "snapshot must not be null");
@@ -168,7 +153,7 @@ public final class SessionStore {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         try {
-            writeHeader(out, locale, theme, variant, version);
+            writeHeader(out, locale, theme, version);
             writeBytes(out, snapshot);
         } catch (IOException e) {
             // A ByteArrayOutputStream never fails; this cannot happen.
@@ -179,14 +164,15 @@ public final class SessionStore {
     }
 
     private static void writeHeader(DataOutputStream out, Locale locale,
-            Theme theme, UiVariant variant, int version) throws IOException {
+            Theme theme, int version) throws IOException {
         out.writeInt(SESSION_MAGIC);
         out.writeInt(version);
         out.writeUTF(locale == null ? "en" : locale.getLanguage());
         out.writeUTF((theme == null ? Theme.WORKBENCH : theme).name());
         if (version >= SESSION_VERSION_VARIANT) {
-            out.writeUTF((variant == null ? UiVariant.NORMAL
-                    : variant).name());
+            // Keep the version 2/3 byte layout readable by older tools.
+            // The value is ignored on load and is not an active UI setting.
+            out.writeUTF(LEGACY_VARIANT_NORMAL);
         }
     }
 
@@ -241,8 +227,11 @@ public final class SessionStore {
             }
             Locale locale = Locale.forLanguageTag(in.readUTF());
             Theme theme = readTheme(in);
-            UiVariant variant = version >= SESSION_VERSION_VARIANT
-                    ? UiVariant.valueOf(in.readUTF()) : UiVariant.NORMAL;
+            if (version >= SESSION_VERSION_VARIANT) {
+                // Consume the legacy variant field without restoring it as
+                // UI state; the two colour themes are the only style setting.
+                in.readUTF();
+            }
             byte[] snapshot = readBytes(in, MAX_SNAPSHOT_BYTES);
             List<ProjectModel.Document> documents = new ArrayList<>();
             List<ModuleSession.Entry> modules = new ArrayList<>();
@@ -285,8 +274,8 @@ public final class SessionStore {
                             language, source, functionAddress, vectors));
                 }
             }
-            return new SessionData(locale, theme, variant, snapshot,
-                    documents, selected, modules);
+            return new SessionData(locale, theme, snapshot, documents,
+                    selected, modules);
         } catch (IOException | RuntimeException e) {
             if (e instanceof IllegalArgumentException illegal) {
                 throw illegal;
@@ -357,28 +346,21 @@ public final class SessionStore {
 
         private final Locale locale;
         private final Theme theme;
-        private final UiVariant variant;
         private final byte[] snapshot;
         private final List<ProjectModel.Document> documents;
         private final int selectedDocumentIndex;
         private final List<ModuleSession.Entry> modules;
 
         SessionData(Locale locale, Theme theme, byte[] snapshot) {
-            this(locale, theme, UiVariant.NORMAL, snapshot);
+            this(locale, theme, snapshot, List.of(), -1, List.of());
         }
 
-        SessionData(Locale locale, Theme theme, UiVariant variant,
-                byte[] snapshot) {
-            this(locale, theme, variant, snapshot, List.of(), -1, List.of());
-        }
-
-        SessionData(Locale locale, Theme theme, UiVariant variant,
-                byte[] snapshot, List<ProjectModel.Document> documents,
+        SessionData(Locale locale, Theme theme, byte[] snapshot,
+                List<ProjectModel.Document> documents,
                 int selectedDocumentIndex,
                 List<ModuleSession.Entry> modules) {
             this.locale = locale;
             this.theme = theme;
-            this.variant = variant;
             this.snapshot = snapshot;
             this.documents = Collections.unmodifiableList(
                     new ArrayList<>(documents));
@@ -402,15 +384,6 @@ public final class SessionStore {
          */
         public Theme getTheme() {
             return theme;
-        }
-
-        /**
-         * Returns the stored visual variant; version 1 returns NORMAL.
-         *
-         * @return the stored visual variant; version 1 returns NORMAL
-         */
-        public UiVariant getVariant() {
-            return variant;
         }
 
         /**

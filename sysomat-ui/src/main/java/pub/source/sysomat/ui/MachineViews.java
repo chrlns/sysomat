@@ -613,21 +613,21 @@ public final class MachineViews extends JPanel {
         return editorPanel;
     }
 
-    /** Reapplies view-specific colours after a variant or theme change. */
-    public void applyVariant() {
+    /** Reapplies view-specific colours after a theme change. */
+    public void applyTheme() {
         if (overviewPanel != null) {
-            overviewPanel.applyVariant();
+            overviewPanel.applyTheme();
         }
         if (editorPanel != null) {
-            editorPanel.applyVariant();
+            editorPanel.applyTheme();
         }
         if (memoryPanel != null) {
-            memoryPanel.applyVariant();
+            memoryPanel.applyTheme();
         }
         applyCrtTheme();
     }
 
-    /** Reapplies the CRT palette after a theme or visual-variant switch. */
+    /** Reapplies the CRT palette after a theme switch. */
     private void applyCrtTheme() {
         Theme theme = model.getTheme();
         CrtLabel.applyTo(registerTable, theme);

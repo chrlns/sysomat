@@ -26,7 +26,7 @@ import pub.source.sysomat.machine.cpu.CpuState;
  * Base class for the small hardware illustrations of the system overview.
  * All machine values come from an immutable snapshot; painting never reads
  * the live machine. Colours and fonts are derived from the current Swing
- * component so the normal, retro and CRT variants remain usable.
+ * component so both colour themes remain usable.
  */
 abstract class HardwarePanel extends JComponent {
 
@@ -104,7 +104,7 @@ abstract class HardwarePanel extends JComponent {
      */
     protected abstract void paintHardware(Graphics2D g);
 
-    /** @return a font derived from the current variant's component font */
+    /** @return a font derived from the current theme's component font */
     final Font font(int style, float size) {
         Font current = getFont();
         if (current == null) {
@@ -113,7 +113,7 @@ abstract class HardwarePanel extends JComponent {
         return current.deriveFont(style, size);
     }
 
-    /** @return the normal text colour of the current variant */
+    /** @return the normal text colour of the current theme */
     final Color foreground() {
         Color color = getForeground();
         return color == null ? Color.BLACK : color;

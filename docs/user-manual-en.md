@@ -81,22 +81,21 @@ file access, including in tests, in this development stage.
 |---|---|---|
 | New | Ctrl+N | Start a new project and machine with the sample program. |
 | Load session… | Ctrl+O | Open a saved `.sysomat` session. |
-| Save session… | Ctrl+S | Save machine state, project documents, installed OS modules, language, theme, and variant as `.sysomat`. |
+| Save session… | Ctrl+S | Save machine state, project documents, installed OS modules, language, and theme as `.sysomat`. |
 | Exit | Ctrl+Q | Close the window and stop the execution executor. |
 
 The `.sysomat` extension is appended automatically when saving if it is
 missing. Loading restores the machine state, the complete project tree and
 its source texts, the selected document, installed OS modules, and view
 settings. Versions 1 and 2 remain readable; they contain no project or module
-data. An invalid or foreign file is rejected with an error message.
+data. Legacy interface-style values are ignored, while the saved colour theme
+is restored. An invalid or foreign file is rejected with an error message.
 
 ### View menu
 
 - **Language:** German or English; switching takes effect at runtime without
   a restart. Other system locales fall back to English.
 - **Theme:** Workbench (beige 1980s workbench, default) or Phosphor (dark green CRT color scheme); switching also takes effect at runtime without a restart. Older sessions stored as “light” or “dark” remain readable.
-- **Interface style:** Normal, Retro, or CRT; switching also takes effect
-  at runtime without a restart.
 
 Register, flag, assembler, strategy, and fault names are technical terms and
 remain unchanged in both languages.
@@ -119,7 +118,7 @@ The buttons above the views control the simulated machine:
 | Microstep | Only move the event-list selection through the events of the last manual step; no further instruction and no further logical time. |
 | Run | Execute the machine at the selected speed. |
 | Pause | Pause execution. |
-| Reset | Restore the last session baseline, including installed modules. Editor texts, language, theme, variant, and breakpoints are preserved. |
+| Reset | Restore the last session baseline, including installed modules. Editor texts, language, theme, and breakpoints are preserved. |
 | Tempo | 1 to 10,000 instructions per second, default 100. Tempo affects wall-clock pacing only, not logical time. |
 
 The status shows, among other states, **Running**, **Paused**, **Breakpoint**,
@@ -131,8 +130,8 @@ the instruction at the breakpoint is executed once.
 
 **Reset semantics:** Reset restores the machine and the installed module
 configuration of the last saved, loaded, or created session, including the
-frame pool and timer state. Current editor texts, language, theme, visual
-variant, and breakpoints remain unchanged. **New** instead starts a fresh
+frame pool and timer state. Current editor texts, language, theme, and
+breakpoints remain unchanged. **New** instead starts a fresh
 project with the sample program and no installed modules.
 
 **Important for memory configuration:** applying a different frame count is an

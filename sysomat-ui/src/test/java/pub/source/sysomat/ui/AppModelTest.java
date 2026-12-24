@@ -235,38 +235,4 @@ class AppModelTest {
         assertEquals(List.of(Loader.TEXT_VA + 16),
                 model.getLoader().getCpu().getBreakpoints());
     }
-
-    @Test
-    @DisplayName("visual variant switches and fires one event")
-    void setVariantFires() {
-        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
-        assertEquals(UiVariant.NORMAL, model.getVariant());
-        List<String> events = recordEvents(model);
-        model.setVariant(UiVariant.CRT);
-        assertEquals(UiVariant.CRT, model.getVariant());
-        assertEquals(List.of(AppModel.PROP_VARIANT), events);
-        model.setVariant(UiVariant.CRT);
-        assertEquals(List.of(AppModel.PROP_VARIANT), events,
-                "same variant must not fire");
-    }
-
-    @Test
-    @DisplayName("session round-trip preserves the visual variant")
-    void sessionRoundTripPreservesVariant() {
-        AppModel model = model(Locale.GERMAN, Theme.PHOSPHOR);
-        model.setVariant(UiVariant.RETRO);
-        byte[] session = model.saveSession();
-        model.setVariant(UiVariant.NORMAL);
-        model.loadSession(session);
-        assertEquals(UiVariant.RETRO, model.getVariant());
-    }
-
-    @Test
-    @DisplayName("reset preserves the visual variant")
-    void resetPreservesVariant() {
-        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
-        model.setVariant(UiVariant.CRT);
-        model.resetMachine();
-        assertEquals(UiVariant.CRT, model.getVariant());
-    }
 }

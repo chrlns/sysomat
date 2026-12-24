@@ -102,31 +102,23 @@ class SessionStoreTest {
     }
 
     @Test
-    @DisplayName("version 2 round-trips the visual variant")
-    void variantRoundTrip() {
-        byte[] data = SessionStore.saveWithVariant(Locale.ENGLISH,
-                Theme.PHOSPHOR, UiVariant.CRT, SNAPSHOT);
-        SessionStore.SessionData restored = SessionStore.load(data);
-        assertEquals(UiVariant.CRT, restored.getVariant());
-        assertEquals(Theme.PHOSPHOR, restored.getTheme());
-        assertArrayEquals(SNAPSHOT, restored.getSnapshot());
+    @DisplayName("version 2 legacy variant values are consumed and ignored")
+    void legacyVariantIsIgnored() throws IOException {
+        for (String variant : new String[] {"NORMAL", "RETRO", "CRT"}) {
+            SessionStore.SessionData restored = SessionStore.load(
+                    legacySession("PHOSPHOR", 2, variant));
+            assertEquals(Theme.PHOSPHOR, restored.getTheme());
+            assertArrayEquals(SNAPSHOT, restored.getSnapshot());
+        }
     }
 
     @Test
-    @DisplayName("version 1 sessions default to the normal variant")
-    void versionOneDefaultsToNormal() {
+    @DisplayName("version 1 sessions remain readable without a variant field")
+    void versionOneRemainsReadable() {
         SessionStore.SessionData restored = SessionStore.load(
                 SessionStore.save(Locale.GERMAN, Theme.WORKBENCH, SNAPSHOT));
-        assertEquals(UiVariant.NORMAL, restored.getVariant());
-    }
-
-    @Test
-    @DisplayName("a null variant is stored as normal")
-    void nullVariantDefaultsToNormal() {
-        SessionStore.SessionData restored = SessionStore.load(
-                SessionStore.saveWithVariant(Locale.GERMAN, Theme.WORKBENCH,
-                        null, SNAPSHOT));
-        assertEquals(UiVariant.NORMAL, restored.getVariant());
+        assertEquals(Theme.WORKBENCH, restored.getTheme());
+        assertArrayEquals(SNAPSHOT, restored.getSnapshot());
     }
 
     @Test
@@ -139,12 +131,20 @@ class SessionStoreTest {
     }
 
     private static byte[] legacySession(String theme) throws IOException {
+        return legacySession(theme, SessionStore.SESSION_VERSION, null);
+    }
+
+    private static byte[] legacySession(String theme, int version,
+            String variant) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         out.writeInt(SessionStore.SESSION_MAGIC);
-        out.writeInt(SessionStore.SESSION_VERSION);
+        out.writeInt(version);
         out.writeUTF("en");
         out.writeUTF(theme);
+        if (version >= SessionStore.SESSION_VERSION_VARIANT) {
+            out.writeUTF(variant);
+        }
         out.writeInt(SNAPSHOT.length);
         out.write(SNAPSHOT);
         return bytes.toByteArray();

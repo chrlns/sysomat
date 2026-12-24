@@ -219,7 +219,6 @@ class SessionPersistenceTest {
         project.select(document);
 
         byte[] data = SessionStore.saveProject(Locale.GERMAN, Theme.PHOSPHOR,
-                UiVariant.RETRO,
                 MachineSnapshot.saveForSession(TestMachines.sampleLoader()),
                 project, List.of());
         SessionStore.SessionData restored = SessionStore.load(data);
@@ -227,7 +226,6 @@ class SessionPersistenceTest {
         assertEquals("Grüße 😀", restored.getDocuments().get(1).getName());
         assertEquals(source,
                 restored.getDocuments().get(1).getModel().getSource());
-        assertEquals(UiVariant.RETRO, restored.getVariant());
     }
 
     @Test

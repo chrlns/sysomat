@@ -52,7 +52,7 @@ class MessagesTest {
         assertEquals("\u00dcber", de.get("help.about"));
         assertEquals("Nutzerhandbuch", de.get("help.manual"));
         assertEquals("Sprache", de.get("view.language"));
-        assertEquals("CRT", de.get("view.variant.crt"));
+        assertEquals("Phosphor", de.get("view.theme.phosphor"));
         assertTrue(de.get("help.about.text").contains("f\u00fcr"),
                 "umlaut missing in about text");
     }
@@ -64,7 +64,7 @@ class MessagesTest {
         assertEquals("About", en.get("help.about"));
         assertEquals("User manual", en.get("help.manual"));
         assertEquals("Language", en.get("view.language"));
-        assertEquals("Interface style", en.get("view.variant"));
+        assertEquals("Theme", en.get("view.theme"));
         assertEquals("Sys-O-Mat", en.get("app.title"));
     }
 

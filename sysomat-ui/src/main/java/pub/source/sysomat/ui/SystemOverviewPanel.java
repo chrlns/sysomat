@@ -128,7 +128,7 @@ public final class SystemOverviewPanel extends JPanel {
         buildContent();
         applyTexts();
         refresh();
-        applyVariant();
+        applyTheme();
     }
 
     /**
@@ -160,8 +160,8 @@ public final class SystemOverviewPanel extends JPanel {
         render();
     }
 
-    /** Reapplies the hardware palettes after a theme or variant change. */
-    void applyVariant() {
+    /** Reapplies the hardware palettes after a theme change. */
+    void applyTheme() {
         if (monitor != null) {
             monitor.applyTheme(appModel.getTheme());
         }
@@ -173,16 +173,10 @@ public final class SystemOverviewPanel extends JPanel {
 
     private void styleCards() {
         RetroPalette palette = RetroPalette.forTheme(appModel.getTheme());
-        Color cardForeground;
-        if (appModel.getTheme() == Theme.WORKBENCH
-                && appModel.getVariant() == UiVariant.NORMAL) {
-            // Keep the normal Workbench text colour and its established
-            // contrast on the light-green solder mask.
-            cardForeground = getForeground();
-        } else {
-            cardForeground = appModel.getTheme() == Theme.WORKBENCH
-                    ? palette.ink() : palette.pcbSilk();
-        }
+        // Keep the established Workbench text colour and its contrast on
+        // the light-green solder mask; Phosphor uses the silkscreen ink.
+        Color cardForeground = appModel.getTheme() == Theme.WORKBENCH
+                ? getForeground() : palette.pcbSilk();
         for (Card card : cards) {
             card.panel.setOpaque(false);
             card.title.setForeground(cardForeground);
@@ -410,7 +404,7 @@ public final class SystemOverviewPanel extends JPanel {
         private final JPanel panel;
         /** Optional hardware illustration mounted on the card. */
         private final JComponent content;
-        /** Card heading, styled together with the rest of the variant. */
+        /** Card heading, styled together with the rest of the theme. */
         private final JLabel title;
         /** Text content, or {@code null} for a graphics card. */
         private final JTextArea text;

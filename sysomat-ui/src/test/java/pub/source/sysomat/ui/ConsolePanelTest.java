@@ -12,11 +12,9 @@ package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.awt.Color;
 import java.util.List;
 import java.util.Locale;
 
@@ -120,30 +118,24 @@ class ConsolePanelTest {
     }
 
     @Test
-    @DisplayName("long output remains scrollable in every visual variant")
-    void longOutputAndVariants() {
+    @DisplayName("long output remains scrollable in both colour themes")
+    void longOutputAndThemes() {
         Loader loader = TestMachines.sampleLoader();
         for (int index = 0; index < 5_000; index++) {
             write(loader, 'x');
         }
         AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
         ConsolePanel panel = new ConsolePanel(app, new ConsoleModel(loader));
-        panel.refresh();
-        assertEquals(5_000, outputArea(panel).getText().length());
-        assertEquals(1, SwingTestSupport.find(panel, JScrollPane.class).size());
 
-        VariantSupport support = new VariantSupport();
-        Color normalBackground = panel.getBackground();
-        for (UiVariant variant : UiVariant.values()) {
-            support.apply(panel, variant);
+        for (Theme theme : Theme.values()) {
+            app.setTheme(theme);
+            panel.applyCrtTheme();
             panel.refresh();
             assertEquals(5_000, outputArea(panel).getText().length());
-            if (variant != UiVariant.NORMAL) {
-                assertNotEquals(normalBackground, panel.getBackground());
-                assertEquals(panel.getForeground(),
-                        outputArea(panel).getForeground());
-            }
-            support.apply(panel, UiVariant.NORMAL);
+            assertEquals(1,
+                    SwingTestSupport.find(panel, JScrollPane.class).size());
+            assertEquals(RetroPalette.forTheme(theme).crtBackground(),
+                    outputArea(panel).getBackground());
         }
     }
 

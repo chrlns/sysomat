@@ -93,7 +93,7 @@ class CrtLabelTest {
         assertTrue(lists.size() >= 3, "hexdump, disassembly and stack lists");
 
         model.setTheme(Theme.PHOSPHOR);
-        views.applyVariant();
+        views.applyTheme();
 
         RetroPalette phosphor = RetroPalette.PHOSPHOR;
         assertAll(
@@ -109,7 +109,7 @@ class CrtLabelTest {
         }
 
         model.setTheme(Theme.WORKBENCH);
-        views.applyVariant();
+        views.applyTheme();
         assertEquals(RetroPalette.WORKBENCH.crtBackground(),
                 registers.getBackground());
         assertEquals(RetroPalette.WORKBENCH.crtBackground(),

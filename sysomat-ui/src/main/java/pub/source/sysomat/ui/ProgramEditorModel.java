@@ -13,7 +13,7 @@ package pub.source.sysomat.ui;
 /**
  * Headless model of the GUI-2/GUI-3 source editor. It contains the selected
  * source language, current source text and build demand. Switching the
- * interface language or visual variant does not touch these values; changing
+ * interface language or colour theme does not touch these values; changing
  * the editor language deliberately preserves the source text.
  */
 public final class ProgramEditorModel {

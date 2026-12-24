@@ -25,11 +25,10 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 
 /**
- * Read-only Swing view of the simulated console. The surrounding
- * {@link VariantSupport} styles this panel and all its children in NORMAL,
- * RETRO and CRT modes. Only {@link #refresh()} samples the machine, through
- * {@link ConsoleModel}; text, encoding changes and painting use the latest
- * immutable snapshot.
+ * Read-only Swing view of the simulated console. The selected colour theme
+ * styles this panel and all its children. Only {@link #refresh()} samples
+ * the machine, through {@link ConsoleModel}; text, encoding changes and
+ * painting use the latest immutable snapshot.
  */
 final class ConsolePanel extends JPanel {
 
@@ -126,7 +125,7 @@ final class ConsolePanel extends JPanel {
         updateView();
     }
 
-    /** Reapplies the CRT palette after a theme or visual-variant switch. */
+    /** Reapplies the CRT palette after a theme switch. */
     void applyCrtTheme() {
         Theme theme = app.getTheme();
         CrtLabel.applyTo(outputArea, theme);

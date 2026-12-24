@@ -52,7 +52,7 @@ class ProgramEditorPanelTest {
     }
 
     @Test
-    @DisplayName("language and variant changes preserve text, caret and selection")
+    @DisplayName("language and theme changes preserve text, caret and selection")
     void changesPreserveEditorState() {
         String source = "int main() {\n    return 0;\n}\n";
         ProgramEditorModel model = new ProgramEditorModel(
@@ -77,20 +77,11 @@ class ProgramEditorPanelTest {
         panel.applyTexts();
         assertState(editor, source, caret, selectionStart, selectionEnd);
 
-        VariantSupport support = new VariantSupport();
-        for (UiVariant variant : UiVariant.values()) {
-            appModel.setVariant(variant);
-            support.apply(panel, variant);
-            panel.applyVariant();
+        for (Theme theme : Theme.values()) {
+            appModel.setTheme(theme);
+            panel.applyTheme();
             assertState(editor, source, caret, selectionStart, selectionEnd);
-            if (variant == UiVariant.CRT) {
-                assertEquals(editor.getForeground(), StyleConstants.getForeground(
-                        attributes(editor, source.indexOf("int"))));
-            }
-            support.apply(panel, UiVariant.NORMAL);
-            panel.applyVariant();
         }
-        appModel.setVariant(UiVariant.NORMAL);
     }
 
     @Test

@@ -83,25 +83,21 @@ class SystemOverviewPanelTest {
     }
 
     @Test
-    @DisplayName("normal, retro and CRT styling leave the overview usable")
-    void supportsAllVisualVariants() {
+    @DisplayName("both colour themes leave the overview usable")
+    void supportsBothThemes() {
         AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         SystemOverviewPanel panel = germanPanel(model);
-        VariantSupport support = new VariantSupport();
 
-        for (UiVariant variant : UiVariant.values()) {
-            support.apply(panel, variant);
+        for (Theme theme : Theme.values()) {
+            model.setTheme(theme);
+            panel.applyTheme();
             panel.refresh();
             assertTrue(allText(panel).contains("PID 1"));
-            for (JLabel label : labels(panel)) {
-                assertEquals(panel.getForeground(), label.getForeground());
-            }
             for (HardwarePanel diagram : SwingTestSupport.find(panel,
                     HardwarePanel.class)) {
                 assertPaints(diagram);
             }
-            support.apply(panel, UiVariant.NORMAL);
         }
     }
 

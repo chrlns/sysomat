@@ -136,7 +136,7 @@ class HardwareOverviewTest {
                 .get(0);
 
         app.setTheme(Theme.PHOSPHOR);
-        panel.applyVariant();
+        panel.applyTheme();
 
         assertEquals(RetroPalette.PHOSPHOR.background(),
                 output.getBackground());

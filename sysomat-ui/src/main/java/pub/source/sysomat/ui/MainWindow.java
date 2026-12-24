@@ -31,6 +31,7 @@ import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSplitPane;
 import javax.swing.KeyStroke;
@@ -65,7 +66,7 @@ public class MainWindow extends JFrame {
 
     /** The File menu holding the session items. */
     private JMenu fileMenu;
-    /** The View menu holding the language, variant and theme submenus. */
+    /** The View menu holding the language and theme submenus. */
     private JMenu viewMenu;
     /** The Help menu holding the manual and about items. */
     private JMenu helpMenu;
@@ -73,8 +74,6 @@ public class MainWindow extends JFrame {
     private JMenu languageMenu;
     /** Submenu of the View menu selecting the colour theme. */
     private JMenu themeMenu;
-    /** Submenu of the View menu selecting the visual variant. */
-    private JMenu variantMenu;
     /** File item creating a new session (accelerator Ctrl+N). */
     private JMenuItem newItem;
     /** File item loading a session from disk (accelerator Ctrl+O). */
@@ -91,12 +90,6 @@ public class MainWindow extends JFrame {
     private JRadioButtonMenuItem workbenchItem;
     /** Theme radio button selecting the Phosphor colour theme. */
     private JRadioButtonMenuItem phosphorItem;
-    /** Variant radio button selecting the normal visual variant. */
-    private JRadioButtonMenuItem normalVariantItem;
-    /** Variant radio button selecting the retro visual variant. */
-    private JRadioButtonMenuItem retroVariantItem;
-    /** Variant radio button selecting the CRT visual variant. */
-    private JRadioButtonMenuItem crtVariantItem;
     /** Help item showing the about dialog. */
     private JMenuItem aboutItem;
     /** Help item opening the manual dialog (accelerator F1). */
@@ -105,12 +98,8 @@ public class MainWindow extends JFrame {
     private JDialog manualDialog;
     /** Panel rendering the manual inside the manual dialog. */
     private ManualPanel manualPanel;
-    /** CRT-aware content pane of the manual dialog. */
-    private CRTContentPanel manualContentPanel;
-    /** CRT-aware content pane of the main window. */
-    private CRTContentPanel contentPanel;
-    /** Helper applying and restoring the visual variants. */
-    private final VariantSupport variantSupport = new VariantSupport();
+    /** Content pane of the main window. */
+    private JPanel contentPanel;
     /** Label showing the status bar text at the window bottom. */
     private JLabel statusLabel;
     /** Views displaying the current machine state. */
@@ -130,13 +119,11 @@ public class MainWindow extends JFrame {
     private final ButtonGroup languageGroup = new ButtonGroup();
     /** Button group pairing the theme radio buttons. */
     private final ButtonGroup themeGroup = new ButtonGroup();
-    /** Button group pairing the variant radio buttons. */
-    private final ButtonGroup variantGroup = new ButtonGroup();
 
     /**
      * Creates the main window around the given view model: builds the
-     * menu bar and content, applies all texts and the current visual
-     * variant, and registers the model listener that rebinds the views
+     * menu bar and content, applies all texts and the current colour theme,
+     * and registers the model listener that rebinds the views
      * on session changes.
      *
      * @param model the view model this window displays and controls
@@ -148,7 +135,7 @@ public class MainWindow extends JFrame {
         buildMenu();
         buildContent();
         applyTexts();
-        applyVariant(false);
+        applyTheme(false);
         model.addPropertyChangeListener(event -> {
             switch (event.getPropertyName()) {
                 case AppModel.PROP_LOCALE -> {
@@ -166,8 +153,7 @@ public class MainWindow extends JFrame {
                         }
                     }
                 }
-                case AppModel.PROP_THEME -> applyVariant(true);
-                case AppModel.PROP_VARIANT -> applyVariant(false);
+                case AppModel.PROP_THEME -> applyTheme(true);
                 default -> {
                     // PROP_SESSION: rebind execution and all machine views
                     controller.setLoader(model.getLoader());
@@ -209,18 +195,7 @@ public class MainWindow extends JFrame {
         themeMenu.add(workbenchItem);
         themeMenu.add(phosphorItem);
 
-        variantMenu = new JMenu();
-        normalVariantItem = new JRadioButtonMenuItem();
-        retroVariantItem = new JRadioButtonMenuItem();
-        crtVariantItem = new JRadioButtonMenuItem();
-        variantGroup.add(normalVariantItem);
-        variantGroup.add(retroVariantItem);
-        variantGroup.add(crtVariantItem);
-        variantMenu.add(normalVariantItem);
-        variantMenu.add(retroVariantItem);
-        variantMenu.add(crtVariantItem);
         viewMenu.add(languageMenu);
-        viewMenu.add(variantMenu);
         viewMenu.add(themeMenu);
 
         helpMenu = new JMenu();
@@ -249,12 +224,6 @@ public class MainWindow extends JFrame {
         englishItem.addActionListener(e -> model.setLocale(Locale.ENGLISH));
         workbenchItem.addActionListener(e -> model.setTheme(Theme.WORKBENCH));
         phosphorItem.addActionListener(e -> model.setTheme(Theme.PHOSPHOR));
-        normalVariantItem.addActionListener(
-                e -> model.setVariant(UiVariant.NORMAL));
-        retroVariantItem.addActionListener(
-                e -> model.setVariant(UiVariant.RETRO));
-        crtVariantItem.addActionListener(
-                e -> model.setVariant(UiVariant.CRT));
         aboutItem.addActionListener(e -> showAbout());
         manualItem.addActionListener(e -> showManual());
     }
@@ -291,7 +260,7 @@ public class MainWindow extends JFrame {
         split.setResizeWeight(0.75);
         split.setContinuousLayout(true);
 
-        contentPanel = new CRTContentPanel();
+        contentPanel = new JPanel(new BorderLayout());
         contentPanel.add(controls, BorderLayout.NORTH);
         contentPanel.add(split, BorderLayout.CENTER);
         statusLabel = new JLabel();
@@ -533,7 +502,6 @@ public class MainWindow extends JFrame {
         manualItem.setToolTipText(messages.get("help.manual.tip"));
         languageMenu.setText(messages.get("view.language"));
         themeMenu.setText(messages.get("view.theme"));
-        variantMenu.setText(messages.get("view.variant"));
         newItem.setText(messages.get("file.new"));
         newItem.setToolTipText(messages.get("file.new.tip"));
         openItem.setText(messages.get("file.open"));
@@ -543,35 +511,22 @@ public class MainWindow extends JFrame {
         englishItem.setText(messages.get("view.language.en"));
         workbenchItem.setText(messages.get("view.theme.workbench"));
         phosphorItem.setText(messages.get("view.theme.phosphor"));
-        normalVariantItem.setText(messages.get("view.variant.normal"));
-        retroVariantItem.setText(messages.get("view.variant.retro"));
-        crtVariantItem.setText(messages.get("view.variant.crt"));
         aboutItem.setText(messages.get("help.about"));
         boolean german = Locale.GERMAN.equals(model.getLocale());
         germanItem.setSelected(german);
         englishItem.setSelected(!german);
         workbenchItem.setSelected(model.getTheme() == Theme.WORKBENCH);
         phosphorItem.setSelected(model.getTheme() == Theme.PHOSPHOR);
-        normalVariantItem.setSelected(model.getVariant() == UiVariant.NORMAL);
-        retroVariantItem.setSelected(model.getVariant() == UiVariant.RETRO);
-        crtVariantItem.setSelected(model.getVariant() == UiVariant.CRT);
         machineViews.applyTexts();
         controls.applyTexts();
         eventPanel.applyTexts();
         setStatus(messages.get("status.ready"));
     }
 
-    /** Reapplies the current variant and optionally the colour theme. */
-    private void applyVariant(boolean installTheme) {
+    /** Reapplies the selected colour theme and its custom view colours. */
+    private void applyTheme(boolean installTheme) {
         workbenchItem.setSelected(model.getTheme() == Theme.WORKBENCH);
         phosphorItem.setSelected(model.getTheme() == Theme.PHOSPHOR);
-        normalVariantItem.setSelected(
-                model.getVariant() == UiVariant.NORMAL);
-        retroVariantItem.setSelected(
-                model.getVariant() == UiVariant.RETRO);
-        crtVariantItem.setSelected(
-                model.getVariant() == UiVariant.CRT);
-        variantSupport.restore();
         if (installTheme) {
             Themes.apply(model.getTheme());
             SwingUtilities.updateComponentTreeUI(this);
@@ -579,22 +534,8 @@ public class MainWindow extends JFrame {
                 SwingUtilities.updateComponentTreeUI(manualDialog);
             }
         }
-        variantSupport.apply(this, model.getVariant());
         if (machineViews != null) {
-            machineViews.applyVariant();
-        }
-        if (getJMenuBar() != null) {
-            variantSupport.apply(getJMenuBar(), model.getVariant());
-        }
-        if (manualDialog != null) {
-            variantSupport.apply(manualDialog, model.getVariant());
-        }
-        if (contentPanel != null) {
-            contentPanel.setCrtEnabled(model.getVariant() == UiVariant.CRT);
-        }
-        if (manualContentPanel != null) {
-            manualContentPanel.setCrtEnabled(
-                    model.getVariant() == UiVariant.CRT);
+            machineViews.applyTheme();
         }
         revalidate();
         repaint();
@@ -673,12 +614,9 @@ public class MainWindow extends JFrame {
             manualPanel = panel;
             manualDialog = dialog;
             dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            CRTContentPanel content = new CRTContentPanel();
+            JPanel content = new JPanel(new BorderLayout());
             content.add(panel, BorderLayout.CENTER);
             dialog.setContentPane(content);
-            manualContentPanel = content;
-            variantSupport.apply(dialog, model.getVariant());
-            content.setCrtEnabled(model.getVariant() == UiVariant.CRT);
             Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
             int width = Math.max(720, Math.min(1400, screen.width - 80));
             int height = Math.max(540, Math.min(1000, screen.height - 80));
@@ -695,7 +633,6 @@ public class MainWindow extends JFrame {
                     if (manualDialog == dialog) {
                         manualDialog = null;
                         manualPanel = null;
-                        manualContentPanel = null;
                     }
                 }
             });

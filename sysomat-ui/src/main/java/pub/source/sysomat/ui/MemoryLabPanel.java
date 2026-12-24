@@ -335,9 +335,9 @@ final class MemoryLabPanel extends JPanel {
         return refreshCount;
     }
 
-    /** Reapplies custom colours after a theme or variant change. */
-    void applyVariant() {
-        framePanel.applyVariant();
+    /** Reapplies custom colours after a theme change. */
+    void applyTheme() {
+        framePanel.applyTheme();
     }
 
     private void rebuildProcesses() {

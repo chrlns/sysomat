@@ -83,23 +83,22 @@ Ausbaustufe auch in Tests keinen Dateizugriff erlauben.
 |---|---|---|
 | Neu / New | Strg+N | Ein neues Projekt und eine neue Maschine mit dem Demoprogramm beginnen. |
 | Session laden… / Load session… | Strg+O | Eine gespeicherte `.sysomat`-Sitzung öffnen. |
-| Session speichern… / Save session… | Strg+S | Maschinenzustand, Projektdokumente, installierte OS-Module, Sprache, Theme und Variante als `.sysomat` speichern. |
+| Session speichern… / Save session… | Strg+S | Maschinenzustand, Projektdokumente, installierte OS-Module, Sprache und Theme als `.sysomat` speichern. |
 | Beenden / Exit | Strg+Q | Fenster schließen und den Ausführungs-Executor beenden. |
 
 Beim Speichern wird die Endung `.sysomat` automatisch ergänzt, falls sie
 fehlt. Beim Laden werden Maschinenzustand, der vollständige Projektbaum mit
 Quelltexten, die ausgewählte Datei, installierte OS-Module und die
 Ansichtseinstellungen wiederhergestellt. Versionen 1 und 2 bleiben lesbar;
-sie enthalten keine Projekt- oder Moduldaten. Eine ungültige oder fremde
-Datei wird mit einer Fehlermeldung abgelehnt.
+sie enthalten keine Projekt- oder Moduldaten. Alte Oberflächenstil-Werte
+werden ignoriert, das gespeicherte Farbschema wird dagegen wiederhergestellt.
+Eine ungültige oder fremde Datei wird mit einer Fehlermeldung abgelehnt.
 
 ### Menü „Ansicht“ / View
 
 - **Sprache / Language:** Deutsch oder Englisch; der Wechsel erfolgt zur
   Laufzeit ohne Neustart. Andere Systemsprachen fallen auf Englisch zurück.
 - **Theme / Theme:** Workbench (beiger 1980er-Arbeitsplatz, Standard) oder Phosphor (dunkles grünes CRT-Farbschema); der Wechsel erfolgt zur Laufzeit ohne Neustart. Ältere Sitzungen mit „hell“ oder „dunkel“ bleiben lesbar.
-- **Oberflächenstil / Interface style:** Normal, Retro oder CRT; auch dieser
-  Wechsel erfolgt zur Laufzeit ohne Neustart.
 
 Register-, Flag-, Assembler-, Strategie- und Fehlernamen sind technische
 Bezeichnungen und bleiben in beiden Sprachen unverändert.
@@ -123,7 +122,7 @@ Die Schaltflächen über den Ansichten steuern die simulierte Maschine:
 | Mikroschritt / Microstep | Nur die Auswahl in der Ereignisliste durch die Ereignisse des letzten manuellen Schritts bewegen; keine weitere Instruktion und keine weitere logische Zeit. |
 | Start / Run | Die Maschine mit dem eingestellten Tempo ausführen. |
 | Pause / Pause | Die Ausführung anhalten. |
-| Reset / Reset | Den letzten Session-Basisstand einschließlich Modulen wiederherstellen. Editor-Texte, Sprache, Theme, Variante und Haltepunkte bleiben erhalten. |
+| Reset / Reset | Den letzten Session-Basisstand einschließlich Modulen wiederherstellen. Editor-Texte, Sprache, Theme und Haltepunkte bleiben erhalten. |
 | Tempo | 1 bis 10.000 Instruktionen pro Sekunde, Standard 100. Das Tempo beeinflusst nur die Wanduhr-Taktung, nicht die logische Zeit. |
 
 Der Status zeigt unter anderem **Läuft**, **Pausiert**, **Haltepunkt**,
@@ -135,8 +134,8 @@ Nach dem Fortsetzen wird die Instruktion am Haltepunkt einmal ausgeführt.
 
 **Reset-Semantik:** Reset stellt Maschine und installierte Modulkonfiguration
 des zuletzt gespeicherten, geladenen oder erzeugten Sitzungsstands wieder her,
-inklusive Rahmenpool und Timer-Zustand. Aktuelle Editor-Texte, Sprache, Theme,
-visuelle Variante und Haltepunkte bleiben unverändert. **Neu** startet dagegen
+inklusive Rahmenpool und Timer-Zustand. Aktuelle Editor-Texte, Sprache, Theme
+und Haltepunkte bleiben unverändert. **Neu** startet dagegen
 mit einem frischen Projekt, Demoprogramm und ohne installierte Module.
 
 **Wichtig für die Speicher-Konfiguration:** Eine andere Rahmenzahl wird als

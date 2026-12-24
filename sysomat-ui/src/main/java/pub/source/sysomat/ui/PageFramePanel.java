@@ -179,8 +179,8 @@ final class PageFramePanel extends JPanel {
         grid.repaint();
     }
 
-    /** Reapplies state colours after a theme or visual-variant change. */
-    void applyVariant() {
+    /** Reapplies state colours after a theme change. */
+    void applyTheme() {
         applyColors();
         grid.repaint();
     }
@@ -327,8 +327,7 @@ final class PageFramePanel extends JPanel {
     }
 
     private boolean darkColors() {
-        return app.getTheme() == Theme.PHOSPHOR
-                || app.getVariant() != UiVariant.NORMAL;
+        return app.getTheme() == Theme.PHOSPHOR;
     }
 
     private Color colorFor(FrameState state) {

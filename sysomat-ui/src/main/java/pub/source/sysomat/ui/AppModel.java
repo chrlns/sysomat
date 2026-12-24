@@ -25,17 +25,17 @@ import java.util.Map;
 
 /**
  * The view model of the main window (task T7.1). It holds the current
- * interface language, colour theme, visual variant and machine session and is
- * the single place the Swing layer reads from. All logic here is headless,
- * so the behaviour is unit-testable without a display (AGENTS.md
- * section 7: UI logic lives in testable view models).
+ * interface language, colour theme and machine session and is the single
+ * place the Swing layer reads from. All logic here is headless, so the
+ * behaviour is unit-testable without a display (AGENTS.md section 7: UI
+ * logic lives in testable view models).
  *
  * <p>A "session" is a machine snapshot (task T5.4) together with the
- * view settings language, theme and visual variant and, since GUI-6, the
- * project documents and installed OS-module records; {@link SessionStore}
- * serialises them to and from bytes. The model also retains the session's
- * initial machine and module baseline so Reset can restore them without
- * resetting language, theme, variant, editor texts or the user's breakpoints.</p>
+ * view settings language and theme and, since GUI-6, the project documents
+ * and installed OS-module records; {@link SessionStore} serialises them to
+ * and from bytes. The model also retains the session's initial machine and
+ * module baseline so Reset can restore them without resetting language,
+ * theme, editor texts or the user's breakpoints.</p>
  */
 public class AppModel {
 
@@ -43,8 +43,6 @@ public class AppModel {
     public static final String PROP_LOCALE = "locale";
     /** Property name of a theme change. */
     public static final String PROP_THEME = "theme";
-    /** Property name of a visual surface variant change. */
-    public static final String PROP_VARIANT = "variant";
     /** Property name of a new or restored machine session. */
     public static final String PROP_SESSION = "session";
 
@@ -74,7 +72,6 @@ public class AppModel {
 
     private Messages messages;
     private Theme theme;
-    private UiVariant variant = UiVariant.NORMAL;
     private Loader loader;
     private byte[] initialMachine;
     private volatile Integer framePoolFrames;
@@ -221,32 +218,6 @@ public class AppModel {
     }
 
     /**
-     * Returns the current visual surface variant.
-     *
-     * @return the current visual surface variant
-     */
-    public UiVariant getVariant() {
-        return variant;
-    }
-
-    /**
-     * Switches the visual surface variant without restarting the machine.
-     * Fires {@link #PROP_VARIANT} when the variant actually changes.
-     *
-     * @param variant the new variant, {@code null} selects
-     *        {@link UiVariant#NORMAL}
-     */
-    public void setVariant(UiVariant variant) {
-        UiVariant next = variant == null ? UiVariant.NORMAL : variant;
-        UiVariant previous = this.variant;
-        if (previous == next) {
-            return;
-        }
-        this.variant = next;
-        support.firePropertyChange(PROP_VARIANT, previous, next);
-    }
-
-    /**
      * Returns the machine of the current session.
      *
      * @return the machine of the current session, never {@code null}
@@ -380,7 +351,7 @@ public class AppModel {
 
     /**
      * Rebuilds the retained programs with a new pool size (task T8.2).
-     * Language, theme, visual variant and breakpoints survive; machine state
+     * Language, theme and breakpoints survive; machine state
      * starts over.
      * Fires {@link #PROP_SESSION}.
      *
@@ -445,8 +416,8 @@ public class AppModel {
     /**
      * Restores the machine and installed modules to the last saved, loaded,
      * or created session baseline (tasks T7.3 and GUI-6). Language, theme,
-     * visual variant, current editor texts, and the user's breakpoints are
-     * control settings and deliberately remain unchanged.
+     * current editor texts, and the user's breakpoints are control settings
+     * and deliberately remain unchanged.
      * Fires {@link #PROP_SESSION} so the controller and all views rebind to
      * the restored machine.
      */
@@ -469,8 +440,8 @@ public class AppModel {
 
     /**
      * Serialises the current session: machine snapshot, project documents,
-     * installed modules, and the view settings language, theme and variant.
-     * Saving also establishes the reset baseline.
+     * installed modules, and the view settings language and theme. Saving
+     * also establishes the reset baseline.
      *
      * @return the session bytes
      */
@@ -481,16 +452,16 @@ public class AppModel {
         // while the current editor texts remain untouched.
         initialMachine = snapshot;
         initialModules = copyModules(activeModules);
-        return SessionStore.saveProject(getLocale(), getTheme(), getVariant(),
-                snapshot, projectModel, getActiveModules());
+        return SessionStore.saveProject(getLocale(), getTheme(), snapshot,
+                projectModel, getActiveModules());
     }
 
     /**
      * Restores a session: machine, project documents, installed modules,
-     * language, theme and visual variant. Fires {@link #PROP_SESSION}
-     * before {@link #PROP_THEME}, {@link #PROP_VARIANT} and
-     * {@link #PROP_LOCALE} as appropriate, so views rebind replaced project
-     * documents before locale-driven retexting.
+     * language and theme. Fires {@link #PROP_SESSION} before
+     * {@link #PROP_THEME} and {@link #PROP_LOCALE} as appropriate, so views
+     * rebind replaced project documents before locale-driven retexting.
+     * Legacy visual-variant fields are ignored by {@link SessionStore}.
      *
      * @param data the session bytes from {@link #saveSession()}
      * @throws IllegalArgumentException if the data is malformed or of
@@ -500,7 +471,6 @@ public class AppModel {
         SessionStore.SessionData restored = SessionStore.load(data);
         Loader previousLoader = this.loader;
         Theme previousTheme = this.theme;
-        UiVariant previousVariant = this.variant;
         Locale previousLocale = getLocale();
 
         Loader restoredLoader = restoreWithModules(restored.getSnapshot(),
@@ -523,8 +493,6 @@ public class AppModel {
                 : restoredLoader.getPageFaultHandler()
                         .getReplacementStrategy();
         this.theme = restored.getTheme();
-        this.variant = restored.getVariant() == null
-                ? UiVariant.NORMAL : restored.getVariant();
         this.messages = Messages.forLocale(restored.getLocale());
 
         // Project replacement invalidates the views' read-only document
@@ -536,10 +504,6 @@ public class AppModel {
             support.firePropertyChange(PROP_THEME, previousTheme,
                     this.theme);
         }
-        if (previousVariant != this.variant) {
-            support.firePropertyChange(PROP_VARIANT, previousVariant,
-                    this.variant);
-        }
         if (!previousLocale.equals(getLocale())) {
             support.firePropertyChange(PROP_LOCALE, previousLocale,
                     getLocale());
@@ -547,7 +511,7 @@ public class AppModel {
     }
 
     /**
-     * Registers a listener for language, theme, variant and session changes.
+     * Registers a listener for language, theme and session changes.
      *
      * @param listener the listener to add
      */
