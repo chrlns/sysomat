@@ -1,0 +1,103 @@
+\chapter{Introduction to the Teneon T386-SX}
+\label{ch:introduction}
+
+The Teneon T386-SX is the processor simulated by Sys-O-Mat, an interactive
+simulator for operating-system internals used in teaching at HAW Hamburg.
+It is a simplified, educational 80386-class machine: where possible, the
+names, bit positions, and vector numbers of the Intel 80386 apply; every
+deviation is documented in this manual (and collected in
+Appendix~\ref{app:deviations}) and in the binding project specification
+\texttt{docs/ISA.md}.
+
+\begin{deviation}
+The T386-SX is \emph{not} an original Intel product and not a correctly
+simulated 80386. A correctly simulated 80386 (the future \textbf{Teneon
+T386-DX}) is a later expansion stage and is not implemented now.
+\end{deviation}
+
+\section{The Teneon processor family}
+
+The processor family is named \textbf{Teneon}. Model numbers follow their
+historical real-world counterparts; Intel-style variant suffixes mark the
+fidelity level:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Model & Description \\
+\midrule
+Teneon T86      & 8086-class (16-bit, real mode), future model \\
+Teneon T286     & 80286-class, future model \\
+\textbf{Teneon T386-SX} & simplified educational 80386-class CPU (this manual) \\
+Teneon T386-DX  & realistic full 80386-class variant, future model \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The suffix \texttt{-SX} denotes a reduced/simplified variant, \texttt{-DX} a
+full/realistic variant.
+
+\section{Organization of this manual}
+
+The chapter structure follows the Intel 80386 Programmer's Reference Manual
+(1986), restricted to what the T386-SX profile implements:
+
+\begin{itemize}
+\item \textbf{Part I --- Applications programming:} Chapter~2 (basic
+  programming model: memory, data types, registers, instruction format,
+  operands) and Chapter~3 (applications instruction set).
+\item \textbf{Part II --- Systems programming:} Chapter~4 (systems
+  registers and instructions), Chapter~5 (memory management),
+  Chapter~6 (protection), Chapter~7 (processes, syscalls, kernel modules),
+  Chapter~8 (input/output), Chapter~9 (exceptions and interrupts),
+  Chapter~10 (initialization, boot, logical time).
+\item \textbf{Part III --- Reference:} Chapter~11 (instruction set
+  reference: encoding and opcode map) and the appendices: opcode map
+  (Appendix~\ref{app:opcode-map}), flag cross-reference
+  (Appendix~\ref{app:flags}), condition codes (Appendix~\ref{app:conditions}),
+  and the complete list of deviations from the 80386
+  (Appendix~\ref{app:deviations}).
+\end{itemize}
+
+Chapters of the Intel manual that have no T386-SX counterpart (multitasking
+via TSS, real-address mode, virtual 8086 mode, mixing 16/32-bit code,
+coprocessing, debugging registers) are replaced by the T386-SX process model
+(Chapter~7), the flat \texttt{PG=0} mode (Chapter~5), and the observation
+facilities described in Chapter~10.
+
+\section{Related literature}
+
+\begin{itemize}
+\item \texttt{AGENTS.md} (repository root): binding architecture, machine
+  model, and working rules of the Sys-O-Mat project.
+\item \texttt{docs/ISA.md}: binding instruction set architecture
+  specification of the T386-SX profile with all deviations.
+\item The original Intel 80386 source manuals (with extracted plain text),
+  consulted when deciding ISA details:
+  \path{docs/references/80386_Programmers_Reference_Manual_1986.pdf}
+  and \path{docs/references/80386_Hardware_Reference_Manual_1986.pdf}.
+\item \path{docs/upcalls.md}, \path{docs/replacement.md},
+  \path{docs/sysc-codegen.md}: kernel upcall contract, page replacement,
+  and SysC code generation.
+\item The bilingual user manual in \path{docs/user-manual/}: operation of
+  the simulator.
+\end{itemize}
+
+\section{Notational conventions}
+
+\begin{itemize}
+\item Hexadecimal numbers carry a \texttt{0x} prefix (for example
+  \hex{F0000000}); binary numbers carry a \texttt{0b} prefix. All other
+  numbers are decimal.
+\item Register and flag names are set in typewriter font:
+  \reg{eax}, \flag{ZF}, \reg{cr3}.
+\item Bit positions are numbered from 0 (least significant bit), like the
+  80386 manuals.
+\item Multi-byte values in memory are little endian.
+\item Exceptions are written \vecc{\#DE}, \vecc{\#UD}, \vecc{\#DF},
+  \vecc{\#GP}, \vecc{\#PF} with their vector numbers 0, 6, 8, 13, 14.
+\item \emph{Deviation from the Intel 80386} notes (blue) mark every point
+  where the T386-SX deliberately differs from the 80386; they are binding for
+  this project. Notes marked \emph{T386-SX definition} pin down behavior that
+  the 80386 leaves undefined.
+\end{itemize}

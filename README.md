@@ -54,14 +54,20 @@ also contains the Maven command that verifies every example end to end.
 The bilingual manual describes installation, operation, views, the machine
 model, assembler, and SysC:
 
-- [German as Markdown](docs/user-manual.md) /
-  [HTML](docs/user-manual.html)
-- [English as Markdown](docs/user-manual-en.md) /
-  [HTML](docs/user-manual-en.html)
+- [German as Markdown](docs/user-manual/user-manual.md) /
+  [HTML](docs/user-manual/user-manual.html)
+- [English as Markdown](docs/user-manual/user-manual-en.md) /
+  [HTML](docs/user-manual/user-manual-en.html)
 
 ### Developer documentation
 
 - [AGENTS.md](AGENTS.md): architecture, constraints, and working rules
+- [Documentation overview](docs/README.md): layout of `docs/`
+- [Teneon T386-SX Programmer's Reference Manual](docs/t386-sx-prm/README.md):
+  LaTeX sources of the CPU reference manual (build with `lualatex`)
+- [Original Intel 80386 manuals](docs/references/README.md): reference
+  material for ISA decisions (PDF and extracted plain text)
+- [ISA reference](docs/ISA.md): binding T386-SX instruction set specification
 - [GUI smoke tests](docs/gui-smoke-tests.md): reproducible headless/Xvfb main-window checks
 - [GitHub Issues](https://github.com/chrlns/sysomat/issues): current tasks, acceptance criteria, and open questions
 

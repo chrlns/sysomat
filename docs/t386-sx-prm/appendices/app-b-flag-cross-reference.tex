@@ -1,0 +1,43 @@
+\chapter{Flag Cross-Reference}
+\label{app:flags}
+
+Mirrors Appendices~B and C of the Intel manual, restricted to the five
+T386-SX flags. Key: M = modifies (set or cleared depending on operands),
+0 = cleared, 1 = set, R = restored, blank = not affected.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lccccX}
+\toprule
+Instruction & CF & ZF & SF & IF & OF \\
+\midrule
+\insn{add}, \insn{sub}, \insn{cmp} & M & M & M & & M \\
+\insn{inc}, \insn{dec}             &   & M & M & & M \\
+\insn{neg}                         & M & M & M & & M \\
+\insn{imul}                        & M & M & M & & M \quad (SF/ZF defined on T386-SX) \\
+\insn{and}, \insn{or}, \insn{xor}, \insn{test} & 0 & M & M & & 0 \\
+\insn{shl}, \insn{shr}, \insn{sar}  & M & M & M & & M\phantom{*} \\
+\insn{div}, \insn{idiv}, \insn{cdq} &   &   &   & &   \quad (unchanged; 80386: undefined) \\
+\insn{mov}, \insn{movzx}, \insn{movsx}, \insn{lea}, \insn{xchg} & & & & & \\
+\insn{push}, \insn{pop}            &   &   &   & & \\
+\insn{jmp}, \insn{jcc}, \insn{call}, \insn{ret}, \insn{nop} & & & & & \\
+\insn{cli}                         &   &   &   & 0 & \\
+\insn{sti}                         &   &   &   & 1 & \\
+\insn{hlt}                         &   &   &   & & \\
+\insn{int}                         &   &   &   & 0 & \quad (entry clears IF) \\
+\insn{iret}                        & R & R & R & R & R \\
+\insn{lidt}, \insn{in}, \insn{out} &   &   &   & & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\phantom{*}\textbf{Shift details} (count $n = \textit{count} \& 31$):
+$n=0$: SF/ZF from the unchanged value, CF/OF unchanged. $n>0$: CF = last bit
+shifted out; $n=1$: OF per Chapter~3.3.3 ($\insn{shl}$: MSB(result) XOR CF,
+$\insn{shr}$: MSB(source) XOR MSB(result), $\insn{sar}$: 0); $n>1$: OF = 0.
+
+\begin{t386def}
+On the 80386, a shift count of 0 leaves all flags unchanged and OF is
+undefined for counts $>1$; after \insn{imul} SF/ZF are undefined and after
+\insn{div}/\insn{idiv} all flags are undefined. The T386-SX defines all of
+these as stated above.
+\end{t386def}

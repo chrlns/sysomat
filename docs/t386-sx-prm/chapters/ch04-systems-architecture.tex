@@ -1,0 +1,105 @@
+\chapter{Systems Architecture}
+\label{ch:systems-architecture}
+
+This chapter describes the systems registers and the systems instructions of
+the T386-SX, following Chapter~4 of the Intel manual. Systems instructions
+execute only in ring 0; from ring 3 they raise \vecc{\#GP} with error code 0.
+
+\section{Systems registers}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+Register & Contents & Loaded by \\
+\midrule
+\reg{cr0} & bit 31 \texttt{PG}: paging enable; all other bits reserved & privileged \insn{mov} \\
+\reg{cr2} & faulting virtual address of the last \vecc{\#PF} (written by the machine) & privileged \insn{mov} \\
+\reg{cr3} & physical base of the page directory; any write flushes the TLB & privileged \insn{mov} \\
+\reg{ksp} & kernel stack pointer for the ring 3 $\to$ 0 switch & privileged \insn{mov} \\
+\reg{idtr} & base address of the IDT & privileged \insn{lidt} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Register codes 12--15 name \reg{cr0}, \reg{cr2}, \reg{cr3}, \reg{ksp} in
+\insn{mov}. All accesses are privileged: ring 3 raises \vecc{\#GP}(0). A
+write of \reg{cr3} takes effect for the next access and flushes the TLB
+(including a self-write); a write of \reg{cr0}.PG takes effect immediately,
+so the code after it must already be mapped.
+
+\begin{deviation}
+The 80386 has a 6-byte IDTR (base + limit) and the \insn{sidt} instruction;
+the T386-SX IDTR holds the base only, \insn{lidt} loads it directly from its
+memory operand, and there is no \insn{sidt}. The 80386 control registers
+carry more bits (\reg{cr0}: PE, MP, EM, TS, ET; \reg{cr2}/\reg{cr3} plus debug
+and test registers); the T386-SX has only the five registers above.
+\end{deviation}
+
+\section{Systems instructions}
+
+\subsection{Interrupt and interrupt-return instructions}
+
+\insn{int n} (\hex{50}): software interrupt; $n$ is the low byte of
+\texttt{imm32}. From ring 3 the gate (IDT entry or Java registration) must
+have DPL 3, otherwise \vecc{\#GP} with error code $n*8+2$; a vector without
+any gate also raises \vecc{\#GP}($n*8+2$). On entry \reg{eip} points at the
+\emph{following} instruction. Details in Chapter~\ref{ch:exceptions-interrupts}.
+
+\insn{iret} (\hex{51}): returns from an interrupt or exception handler. It
+restores \reg{eip}, \reg{eflags}, and the CPL from the code selector at
+\texttt{[esp..]}; an invalid selector raises \vecc{\#GP}(0). When the new
+CPL is 3, \reg{esp} is loaded from the saved user stack pointer in the
+frame. Like the 80386, \insn{iret} does not know about an error code: a
+guest handler for vectors 8, 13, 14 executes \insn{add esp, 4} before
+\insn{iret} (the SysC compiler emits this automatically for
+\texttt{\_\_interrupt} handlers of these vectors). Returning from a guest
+\vecc{\#DF} handler enters the \texttt{CRASHED} state after the restore.
+
+\begin{deviation}
+On the 80386, \insn{iret} is not privileged per se (it runs in any ring, but
+restores IF only when CPL $\le$ IOPL). The T386-SX makes \insn{iret}
+privileged: ring 3 raises \vecc{\#GP}(0).
+\end{deviation}
+
+\subsection{Interrupt descriptor table load}
+
+\insn{lidt} (\hex{55}): privileged; loads \reg{idtr} from its memory
+operand. The operand cell holds the table base directly --- the T386-SX has
+no 6-byte pseudo-descriptor. A register operand is invalid (\vecc{\#UD}).
+
+\subsection{Halt, interrupt enable}
+
+\insn{hlt} (\hex{52}): privileged. With \flag{IF}=1 the CPU waits for the
+next interrupt; with \flag{IF}=0 it stops the machine.
+\insn{cli} (\hex{53}) / \insn{sti} (\hex{54}): privileged; clear/set
+\flag{IF}. Every exception or interrupt entry clears \flag{IF};
+\insn{iret} restores it from the frame.
+
+\subsection{Input/output instructions}
+
+\insn{in eax, port} (\hex{56}) reads a device register into \reg{eax};
+\insn{out port, eax} (\hex{57}) writes \reg{eax} to a device register.
+The port is the \texttt{imm8} when the \texttt{IMM} bit is set, otherwise
+\reg{edx}; ports are 8-bit (\texttt{port \& 0xFF}). Unknown ports read as
+zero; writes to unknown ports are ignored. Both are privileged. See
+Chapter~\ref{ch:io}.
+
+\section{Privileged instructions}
+
+The following instructions raise \vecc{\#GP}(0) in ring 3:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Group & Instructions \\
+\midrule
+halt / interrupt control & \insn{hlt}, \insn{cli}, \insn{sti}, \insn{iret} \\
+IDT & \insn{lidt} \\
+port I/O & \insn{in}, \insn{out} \\
+control registers & \insn{mov} from/to \reg{cr0}, \reg{cr2}, \reg{cr3}, \reg{ksp} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\insn{int n} is allowed from ring 3 when the gate has DPL 3 (vector
+\hex{80}, the syscall vector, is installed with DPL 3).

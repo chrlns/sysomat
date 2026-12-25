@@ -1,0 +1,97 @@
+\chapter{Input/Output}
+\label{ch:io}
+
+This chapter follows Chapter~8 of the Intel manual. The T386-SX has two
+I/O address spaces that behave identically: an 8-bit port space reached with
+\insn{in}/\insn{out} (ring 0 only) and memory-mapped I/O (MMIO) reached with
+ordinary loads and stores (the console is user-accessible).
+
+\section{I/O addressing}
+
+Every device register is reachable through a port \emph{and} an MMIO address
+with identical effect. Register $i$ of a device with port base $P$ and
+MMIO base $M$ sits at port $P + i$ and at address $M + 4i$. All device
+accesses are 32-bit and 32-bit aligned: byte accesses and unaligned word
+accesses inside a device range raise \vecc{\#GP} (vector 13, error code 0)
+at the bus level. Device ranges take precedence over RAM: an address
+registered as a device later becomes valid, while the width/alignment rule
+violations remain \vecc{\#GP}.
+
+\begin{deviation}
+On the 80386, port I/O is controlled by IOPL and the TSS I/O permission bitmap
+(ring 3 may access individual ports when IOPL=3 and the bitmap allows).
+The T386-SX makes \insn{in}/\insn{out} ring-0-only and lets ring 3 reach
+exactly one device --- the console --- through its user-mapped MMIO page.
+\end{deviation}
+
+\section{I/O instructions}
+
+\insn{in eax, port} (\hex{56}): read a device register into \reg{eax}; the
+port is \texttt{imm8} (IMM bit set) or \reg{edx}, masked to 8 bits
+(\texttt{port \& 0xFF}). \insn{out port, eax} (\hex{57}): write \reg{eax} to
+a device register. Unknown ports read as zero; writes to unknown ports are
+ignored. Both are privileged (ring 3 $\to$ \vecc{\#GP}(0)).
+
+\section{Devices}
+
+\subsection{Timer}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lllX}
+\toprule
+Register & Port & MMIO & Effect \\
+\midrule
+Reload    & \hex{40} & \hex{F0000000} & instruction ticks per interrupt; writing also loads the counter \\
+Control   & \hex{41} & \hex{F0000004} & bit 0 enables the timer \\
+Remaining & \hex{42} & \hex{F0000008} & read-only remaining counter \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The timer ticks once per executed instruction step and once per idle cycle;
+interrupt delivery itself adds no extra tick. When the counter reaches zero
+the device fires vector 32 and reloads, so interrupts arrive every
+\emph{reload} ticks; a reload of zero fires on every tick. A negative
+reload from a port write is ignored. The queryable next due time is the
+remaining counter (or $-1$ while disabled).
+
+\subsection{Console}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lllX}
+\toprule
+Register & Port & MMIO & Effect \\
+\midrule
+Data   & \hex{60} & \hex{F0001000} & write: append the low byte to the output buffer; read: 0 \\
+Status & \hex{61} & \hex{F0001004} & read: ready (1); write: ignored \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The console page is mapped user-accessible, so ring-3 code writes it with
+ordinary stores; keyboard input is a backlog (reading the data register
+returns zero until then).
+
+\subsection{Swap device}
+\label{sec:swap-device}
+
+The swap device stores pages that do not fit into the frame pool; it has a
+configurable number of 4~KiB slots.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lllX}
+\toprule
+Register & Port & MMIO & Effect \\
+\midrule
+Slot    & \hex{70} & \hex{F0002000} & the slot the command acts on \\
+Frame   & \hex{71} & \hex{F0002004} & the physical frame, page aligned \\
+Command & \hex{72} & \hex{F0002008} & write 1: load slot into frame; write 2: store frame into slot \\
+Status  & \hex{73} & \hex{F000200C} & read: result of the last command \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Commands act synchronously with the register write: when the write
+completes, the page has moved. Status is 0 (ok), 1 (invalid slot), 2
+(invalid frame: not page aligned or outside RAM), 3 (invalid command).
+Reading the command register returns the status as well.

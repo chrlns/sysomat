@@ -1,0 +1,173 @@
+% This file is part of Sys-O-Mat.
+%
+% Sys-O-Mat is free software: you can redistribute it and/or modify it
+% under the terms of the European Union Public Licence (EUPL) v1.2.
+% SPDX-License-Identifier: EUPL-1.2
+%
+% Teneon T386-SX Programmer's Reference Manual.
+% Build with: lualatex main.tex (run twice for the table of contents).
+\documentclass[11pt,a4paper,oneside]{book}
+
+% Classic font setup: compiles with lualatex (the required engine) and with
+% pdflatex alike; no system fonts are needed.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage[hyphens]{url}
+% Allow line breaks after underscores in \path/\url arguments (long file
+% and class names in the text).
+\makeatletter
+\g@addto@macro{\UrlBreaks}{\do\_}
+\makeatother
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[hidelinks,pdftitle={Teneon T386-SX Programmer's Reference Manual},
+            pdfauthor={Sys-O-Mat project, HAW Hamburg},
+            pdfsubject={Reference manual of the simulated Teneon T386-SX CPU}]{hyperref}
+\usepackage{etoolbox}
+% Tables are set slightly smaller so that wide tables fit the text block.
+\AtBeginEnvironment{tabular}{\small}
+\AtBeginEnvironment{tabularx}{\small}
+\setlength{\tabcolsep}{4.5pt}
+
+% ---------------------------------------------------------------
+% colors and small helpers
+% ---------------------------------------------------------------
+\definecolor{devblue}{RGB}{18,60,105}
+\definecolor{tabhead}{RGB}{232,238,243}
+
+% A "Deviation from the 80386" note: set in blue, clearly marked.
+\newenvironment{deviation}{%
+  \par\medskip\noindent\begingroup\small\color{devblue}%
+  \textbf{Deviation from the Intel 80386.} \ignorespaces
+}{%
+  \endgroup\par\medskip\noindent\ignorespacesafterend
+}
+
+% A "T386-SX definition" note where the 80386 leaves behavior undefined.
+\newenvironment{t386def}{%
+  \par\medskip\noindent\begingroup\small\color{devblue}%
+  \textbf{T386-SX definition (the 80386 leaves this undefined).} \ignorespaces
+}{%
+  \endgroup\par\medskip\noindent\ignorespacesafterend
+}
+
+\newcommand{\insn}[1]{\texttt{#1}}
+\newcommand{\reg}[1]{\texttt{#1}}
+\newcommand{\flag}[1]{\texttt{#1}}
+\newcommand{\vecc}[1]{\texttt{#1}}
+\newcommand{\hex}[1]{\texttt{0x#1}}
+
+% ---------------------------------------------------------------
+% assembler listings
+% ---------------------------------------------------------------
+\lstdefinelanguage{T386Asm}{%
+  morekeywords={mov,movzx,movsx,lea,xchg,push,pop,add,sub,cmp,and,or,xor,test,
+    inc,dec,neg,not,imul,div,idiv,cdq,shl,shr,sar,jmp,je,jz,jne,jnz,jl,jg,jle,jge,
+    ja,jae,jnb,jb,jc,jbe,call,ret,int,iret,hlt,cli,sti,lidt,in,out,nop,
+    eax,ebx,ecx,edx,al,bl,cl,dl,ebp,esp,eip,cr0,cr2,cr3,ksp,
+    section,org,db,dw,dd,equ,interrupt},
+  sensitive=false,
+  morecomment=[l]{;},
+  morestring=[b]",
+}
+\lstset{
+  language=T386Asm,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape,
+  columns=flexible,
+  keepspaces=true,
+  frame=single,
+  framerule=0.4pt,
+  rulecolor=\color{black!40},
+  backgroundcolor=\color{black!4},
+  breaklines=false,
+}
+
+% ---------------------------------------------------------------
+% page style
+% ---------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\scshape Teneon T386-SX PRM}
+\fancyhead[R]{\small\nouppercase{\rightmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------
+% title page
+% ---------------------------------------------------------------
+\begin{titlepage}
+\begin{center}
+{\LARGE\bfseries Sys-O-Mat\par}
+\vspace{0.8cm}
+{\Huge\bfseries Teneon T386-SX\par}
+{\Huge\bfseries Programmer's Reference Manual\par}
+\vspace{0.6cm}
+{\large A simplified, educational 80386-class teaching machine\par}
+\vspace{1.6cm}
+{\large HAW Hamburg --- University of Applied Sciences\par}
+{\large Bachelor and Master teaching in operating-system internals\par}
+\vspace{0.6cm}
+{\large Version 1.0\par}
+\vfill
+\begin{minipage}{0.92\textwidth}\small
+The processor family is \textbf{Teneon}. Model numbers follow their
+historical real-world counterparts (T86, T286, T386); the suffix \texttt{-SX}
+denotes a reduced/simplified variant and \texttt{-DX} a full/realistic
+variant. \textbf{Teneon T386-SX is a teaching machine, not an original Intel
+product.} Names, bit positions and vector numbers follow the Intel 80386
+wherever possible; every deviation is marked in this manual and collected
+in Appendix~\ref{app:deviations}.
+
+This document is part of Sys-O-Mat and is licensed under the European Union
+Public Licence (EUPL) v1.2. The binding project specifications are
+\texttt{AGENTS.md} and \texttt{docs/ISA.md}; the original Intel 80386
+manuals in \texttt{docs/references/} are the primary sources consulted for
+ISA decisions.
+\end{minipage}
+\end{center}
+\end{titlepage}
+
+\frontmatter
+\tableofcontents
+\mainmatter
+
+\input{chapters/ch01-introduction}
+\input{chapters/ch02-basic-programming-model}
+\input{chapters/ch03-applications-instruction-set}
+\input{chapters/ch04-systems-architecture}
+\input{chapters/ch05-memory-management}
+\input{chapters/ch06-protection}
+\input{chapters/ch07-processes-syscalls-modules}
+\input{chapters/ch08-input-output}
+\input{chapters/ch09-exceptions-interrupts}
+\input{chapters/ch10-initialization-time}
+\input{chapters/ch11-instruction-set-reference}
+
+\appendix
+\input{appendices/app-a-opcode-map}
+\input{appendices/app-b-flag-cross-reference}
+\input{appendices/app-c-condition-codes}
+\input{appendices/app-d-deviations-from-80386}
+
+\end{document}

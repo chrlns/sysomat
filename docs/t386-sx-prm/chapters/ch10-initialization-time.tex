@@ -1,0 +1,71 @@
+\chapter{Initialization, Boot, and Logical Time}
+\label{ch:initialization-time}
+
+This chapter corresponds to Chapter~10 of the Intel manual (initialization)
+plus the observation model of the simulator.
+
+\section{Processor state after reset}
+
+After a central machine reset, the register file is zeroed and the machine
+returns to the exact session baseline: the loader has mapped the program
+segments at \hex{00400000}, the user stack below \hex{BFFFF000}, the
+direct map at \hex{C0000000} (including the boot-info page at
+\hex{C0001000}), the shared IDT page at \hex{003FE000} and the syscall park
+loop at \hex{003FF000}, paging is enabled (\reg{cr0}.PG=1), the IDT is
+loaded (\reg{idtr}), and \reg{ksp} points at a kernel stack. Physical RAM
+defaults to 64~MiB (maximum 256~MiB). A reset also restores the module
+registry and the allocator free ranges of installed kernel modules.
+
+\begin{deviation}
+A real 80386 starts after RESET in real-address mode at
+CS:IP = F000:FFF0 with IF=0, IDTR base 0 / limit \hex{3FF}, and most registers
+undefined. The T386-SX has no real-address mode and starts the loaded program
+in ring 3 with paging on; the simulator's kernel has already set up the IDT,
+the boot-info page, and the kernel mappings.
+\end{deviation}
+
+\section{Enabling paging}
+
+The loader enables paging by setting \reg{cr0}.PG after mapping the code
+pages; a write of \reg{cr0}.PG takes effect immediately, so the code after
+it must already be mapped. Writing \reg{cr3} flushes the TLB (any value,
+including the same).
+
+\section{Observation: events}
+
+The core reports every state-relevant step as an event with the changed values
+(old/new), not with state copies:
+
+\begin{itemize}
+\item \texttt{RegisterWriteEvent} when a register changes (a write of the
+  same value emits no event),
+\item \texttt{MemoryReadEvent} / \texttt{MemoryWriteEvent} for every data
+  memory operand (instruction fetch does not emit events),
+\item \texttt{StateChangeEvent} when the CPU execution state changes
+  (\insn{hlt}),
+\item \texttt{ExceptionDeliveryEvent} for vectors 0--31 when a delivery
+  starts, before the trap frame is built.
+\end{itemize}
+
+Within one instruction the events appear in execution order: operand reads
+first, then flag updates, then result write-back, and last the \reg{eip}
+advance. IDT reads do not emit events (control transfers, like fetch). The
+CPL change of a ring switch or \insn{iret} is silent; there is no CPL register
+event.
+
+\section{Logical time and determinism}
+
+Logical time counts executed instructions and idle cycles, never wall-clock
+time. With the same initial state, the same configuration (including the
+seed), and the same execution protocol (external interventions with logical
+timestamps), the event sequence is identical. The timer ticks once per
+executed instruction and once per idle cycle; interrupt delivery adds no
+extra tick.
+
+\section{TLB testing}
+
+Instead of the 80386 test registers TR6/TR7, the simulator offers
+deterministic TLB fault injection: at chosen lookup ordinals or with a
+seeded probability, a lookup reports a miss even when a matching entry exists.
+TLB hits, misses, flushes, and evictions are reported to listeners on a
+separate channel; they are not part of the deterministic CPU event stream.

@@ -57,9 +57,9 @@ register, memory, and event views show its execution step by step.
 
 ### Check the examples and their end states
 
-The twelve logical examples are in [`examples/`](../examples/). Their expected
+The twelve logical examples are in [`examples/`](../../examples/). Their expected
 behavior and end states are documented in
-[`examples/README.md`](../examples/README.md). Check all examples end to end
+[`examples/README.md`](../../examples/README.md). Check all examples end to end
 with this command:
 
 ```sh
@@ -614,7 +614,7 @@ Kernel modules provide `__kernel` for ring-0 functions and `__interrupt(n)`
 for IDT handlers. Handlers must return `void`, have no parameters, and use a
 vector from 0 to 255; each vector may be used only once. Kernel modules are
 generated without `_start`. Details are in
-[`sysc-codegen.md`](sysc-codegen.md) and [`upcalls.md`](upcalls.md).
+[`sysc-codegen.md`](../sysc-codegen.md) and [`upcalls.md`](../upcalls.md).
 
 In the Swing editor, select an editable trap-handler document and use
 **Install module**. SysC handlers use `__interrupt(n)`. Assembler handlers
@@ -679,7 +679,7 @@ The examples cover Hello World, loops, function calls, page faults, working
 set, TLB, timer, context switch, round robin, replacement, page-fault handler,
 and a ring-3 access conflict. The complete bilingual table with files,
 configuration, and expected end states is in
-[`examples/README.md`](../examples/README.md).
+[`examples/README.md`](../../examples/README.md).
 
 <a id="sec-limitations"></a>
 
@@ -709,5 +709,5 @@ The HTML files can be opened in a browser, printed, and exported as PDF through
 the print dialog. To regenerate the HTML files from the Markdown sources:
 
 ```sh
-python3 docs/export-user-manual.py
+python3 docs/user-manual/export-user-manual.py
 ```

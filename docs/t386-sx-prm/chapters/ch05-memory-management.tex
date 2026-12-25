@@ -1,0 +1,152 @@
+\chapter{Memory Management}
+\label{ch:memory-management}
+
+The T386-SX uses two-level paging like the 80386: 4~KiB pages, 4-byte
+entries, a page directory with 1024 entries at the physical base in \reg{cr3},
+each pointing to a page table with 1024 entries. This chapter follows
+Chapter~5 of the Intel manual; protection is Chapter~\ref{ch:protection}.
+
+\section{Enabling paging}
+
+\reg{cr0} bit 31 (\texttt{PG}) enables paging. With PG clear, virtual equals
+physical and no page protection applies (a flat, unprotected mode; there is
+no segment limit checking either). With PG set, \emph{every} access ---
+instruction fetch included --- goes through the MMU. Processes in ring 3
+always run with PG=1.
+
+\begin{deviation}
+The 80386 has a separate protected-mode enable (\reg{cr0}.PE) and a real-address
+mode with 1~MiB wraparound; the T386-SX has no real-address mode. PG=0 is a
+flat identity-mapped mode without protection, which is what the simulator's
+loader and kernel use for physical accesses.
+\end{deviation}
+
+\section{Page translation}
+
+For a virtual address, the MMU splits it into directory index (bits
+31--22), table index (bits 21--12), and offset (bits 11--0), walks
+\reg{cr3} + directory index $\times$ 4, then table base + table index
+$\times$ 4, and finally maps frame + offset:
+
+\begin{lstlisting}
+directoryEntry = mem32[cr3 + (va >>> 22) * 4]
+tableBase      = directoryEntry & 0xFFFFF000
+leafEntry      = mem32[tableBase + ((va >>> 12) & 0x3FF) * 4]
+physical       = (leafEntry & 0xFFFFF000) | (va & 0xFFF)
+\end{lstlisting}
+
+\subsection{Page table entry format}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{rlX}
+\toprule
+Bit(s) & Name & Meaning \\
+\midrule
+0     & P     & present; P=0 raises \vecc{\#PF} (not-present) \\
+1     & R/W   & writable; ignored by ring 0 \\
+2     & U/S   & user page; ring 3 may access only when set \\
+3--4  & ---   & reserved (the 80386 marks them reserved in 1986) \\
+5     & A     & accessed; set by the machine on any access \\
+6     & D     & dirty; set by the machine on writes \\
+7--8  & ---   & reserved \\
+9     & swapped & with P=0: the page sits in swap, slot in bits 31--12 \\
+10--11& ---   & available for software \\
+31--12& frame & page frame address (or swap slot when P=0, bit 9 set) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+A swapped-out page has P=0, bit 9 set, and the swap slot in bits 31--12; the
+MMU treats it as not present, and the swap device
+(Section~\ref{sec:swap-device}) moves the content between slot and frame.
+Using bit 9 is consistent with the 80386, which marks bits 9--11
+``available for system programmer use'' when P=0.
+
+\begin{deviation}
+The 80386 decides U/S and R/W from the \emph{combination} of directory and
+leaf entry (both must allow), sets the accessed bit in \emph{both} levels,
+and (in later revisions) offers PWT/PCD cache-control bits. The T386-SX leaf
+entry alone decides U/S and R/W, directory entries only need P, the A bit is
+set only in the leaf entry, and there is no PWT/PCD control (the 1986 manual
+marks bits 3--4 reserved). There are also no 4~MiB pages (no PS bit).
+\end{deviation}
+
+\section{Accessed and dirty bits, protection during translation}
+
+Any access sets A in the leaf entry; a write additionally sets D. The
+machine never clears these bits; software that clears A (for example for a
+Clock replacement policy) must flush the TLB afterwards. A write to an
+entry whose cached D bit is clear sets D in the page table and in the cache.
+
+Ring 3 may access a page only when its leaf entry has U/S set; writing
+additionally requires R/W. Ring 0 ignores R/W, like the 80386, but is
+restricted by U/S no more than ring 3 is: ring 0 may access user pages.
+
+\section{The TLB}
+
+Translations are cached in a fully associative TLB with a configurable number
+of entries (default 16) and FIFO replacement. A hit answers the protection
+check and the translation without a page walk; the cached leaf entry is
+the entry as loaded by the walk, so protection is checked from the cache.
+Non-present entries are never cached. The walk that fills an entry sets A,
+so the cached A bit is always set: software that clears an A bit in memory
+keeps seeing the stale entry until the TLB is flushed.
+
+Invalidation follows the 80386: \emph{any} write of \reg{cr3} flushes the TLB,
+the same value included; there is no \insn{invlpg} (the 80486 introduced
+it). Guest code therefore reloads \reg{cr3} (a self-write suffices) after it
+changes a mapping. The Java kernel runs outside the simulated instruction
+stream and may drop entries explicitly after it changes a mapping (the
+equivalent of an operating system reloading \reg{cr3}).
+
+For teaching, lookup failures can be injected: at chosen lookup ordinals or
+with a seeded probability a lookup reports a miss even when a matching
+entry exists; the page walk still answers, so the machine stays correct and
+the miss path becomes observable (deterministic for a fixed seed).
+
+\begin{deviation}
+The 80386 TLB has 32 entries, 4-way set associative, and can be tested
+through the test registers TR6/TR7. The T386-SX TLB is smaller (default 16)
+and FIFO; fault injection replaces TR6/TR7 testing.
+\end{deviation}
+
+\section{Fault classification}
+\label{sec:page-faults}
+
+\begin{itemize}
+\item A readable page-table entry with P=0, or a protection violation
+  (ring 3 access to a U/S=0 page, or a write to an R/W=0 page), raises
+  \vecc{\#PF} (vector 14). The machine writes the faulting virtual address to
+  \reg{cr2} before delivery. The error code has bit 0 set for a protection
+  violation (clear for not-present), bit 1 for a write access, bit 2 when
+  the access came from ring 3 --- like the 80386.
+\item With paging enabled, an unreadable PDE/PTE, an unreadable CR3/table
+  pointer, or a present mapping whose target does not exist raises
+  \vecc{\#DF} (vector 8, error code 0) as the documented T386-SX
+  paging-infrastructure failure. \vecc{\#DF} does not write \reg{cr2} and does
+  not invoke the ordinary \vecc{\#PF} handler.
+\item With paging disabled, direct illegal physical accesses (outside RAM,
+  unless a device is registered there) and byte or unaligned MMIO accesses
+  raise \vecc{\#GP} (vector 13, error code 0).
+\end{itemize}
+
+Device ranges take precedence over RAM: an address registered as a device
+later becomes valid, while device rule violations remain \vecc{\#GP}.
+
+Faults are precise, including a fault on the instruction fetch itself:
+\reg{eip} still points at the faulting instruction and the handler may skip
+it by editing the frame. Accesses that cross a page boundary are translated
+byte by byte and all physical targets are checked before the first byte is
+read or written, so a fault leaves no partial effect. Fixed-length
+instructions never cross a page boundary themselves.
+
+\section{Virtual address space layout}
+
+See Section~2.1 for the table. The direct map at \hex{C0000000} maps all of
+physical RAM into every process address space as kernel pages; the boot-info
+page at \hex{C0001000} tells guest code the machine's shape
+(Section~\ref{sec:boot-info}); the region
+\hex{E0000000}--\hex{EFFFFFFF} holds dynamically installed kernel modules
+(Chapter~\ref{ch:processes-syscalls-modules}); the MMIO pages at
+\hex{F0000000} and up map the devices like RAM, so U/S and R/W protect
+devices uniformly (Chapter~\ref{ch:io}).

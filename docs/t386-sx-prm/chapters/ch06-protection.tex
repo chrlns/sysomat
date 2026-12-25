@@ -1,0 +1,58 @@
+\chapter{Protection}
+\label{ch:protection}
+
+The T386-SX protection model follows Chapter~6 of the Intel manual, reduced
+to two privilege levels and page-level protection.
+
+\section{Privilege levels}
+
+The current privilege level (CPL) is 0 (kernel, most privileged) or 3
+(user). The systems instructions of Chapter~\ref{ch:systems-architecture}
+(\insn{hlt}, \insn{cli}, \insn{sti}, \insn{iret}, \insn{lidt}, \insn{in},
+\insn{out}, and \insn{mov} from/to \reg{cr0}, \reg{cr2}, \reg{cr3},
+\reg{ksp}) are privileged: executed in ring 3 they raise \vecc{\#GP} with
+error code 0. \insn{int n} from ring 3 requires a gate with DPL 3.
+
+\begin{deviation}
+The 80386 has four privilege levels (0--3) and checks CPL against IOPL for
+\insn{cli}/\insn{sti}/\insn{in}/\insn{out} plus a per-task I/O permission
+bitmap in the TSS. The T386-SX has only rings 0 and 3, requires ring 0 for all
+port I/O, and reaches the console from ring 3 through user-mapped MMIO
+(Chapter~\ref{ch:io}).
+\end{deviation}
+
+\section{Page-level protection}
+
+Protection is checked during translation (Chapter~\ref{ch:memory-management}):
+
+\begin{itemize}
+\item U/S (bit 2 of the leaf entry): ring 3 may access the page only when
+  U/S=1. Ring 0 accesses user pages too (like the 80386 supervisor mode).
+\item R/W (bit 1): ring 3 may write only when R/W=1. \textbf{Ring 0 ignores
+  R/W}, like the 80386.
+\end{itemize}
+
+Violations raise \vecc{\#PF} with the error code of
+Section~\ref{sec:page-faults} (bit 0 = protection violation, bit 1 = write,
+bit 2 = user mode).
+
+\begin{deviation}
+The 80386 combines segment-level protection (limits, type/access checks,
+DPL of descriptors) with page-level protection; the effective protection is
+the stricter of both. The T386-SX has no segments, so page-level protection is
+the whole story.
+\end{deviation}
+
+\section{Gates and the DPL check for \texttt{int n}}
+
+An IDT entry's flags word carries a 2-bit DPL (bits 1--2; bit 0 is the
+present bit). \insn{int n} from ring 3 is allowed only when the gate's DPL is
+3; otherwise \vecc{\#GP} with error code $n*8+2$ (the IDT-related form, like
+the 80386 error code with the IDT bit set). The syscall vector \hex{80} is
+installed with DPL 3; all other gates use DPL 0.
+
+\section{What happens on a fault in ring 3}
+
+\vecc{\#DE}, \vecc{\#UD}, \vecc{\#GP}, and invalid page accesses from ring 3
+terminate the process with a visible cause. If no process is ready, the CPU
+waits with \insn{hlt} (IF=1); if all processes have ended, the machine stops.

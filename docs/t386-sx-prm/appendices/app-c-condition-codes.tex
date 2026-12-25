@@ -1,0 +1,27 @@
+\chapter{Condition Codes}
+\label{app:conditions}
+
+Mirrors Appendix~D of the Intel manual. ``Above''/``below'' refer to unsigned
+comparison (CF, ZF); ``greater''/``less'' to signed comparison (SF, OF).
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lllX}
+\toprule
+Mnemonic & Meaning & Opcode & Tested \\
+\midrule
+\insn{je}/\insn{jz}   & equal / zero             & \hex{31} & ZF = 1 \\
+\insn{jne}/\insn{jnz} & not equal / not zero     & \hex{32} & ZF = 0 \\
+\insn{jl}             & less (signed)            & \hex{33} & SF $\neq$ OF \\
+\insn{jg}             & greater (signed)         & \hex{34} & ZF = 0 and SF = OF \\
+\insn{jle}            & less or equal (signed)   & \hex{35} & ZF = 1 or SF $\neq$ OF \\
+\insn{jge}            & greater or equal (signed)& \hex{36} & SF = OF \\
+\insn{ja}             & above (unsigned)         & \hex{37} & CF = 0 and ZF = 0 \\
+\insn{jae}/\insn{jnb} & above or equal (unsigned) & \hex{38} & CF = 0 \\
+\insn{jb}/\insn{jc}   & below (unsigned)         & \hex{39} & CF = 1 \\
+\insn{jbe}            & below or equal (unsigned)& \hex{3A} & CF = 1 or ZF = 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The 80386 condition codes additionally cover O/NO, S/NS, P/PE, NP/PO
+(requiring \flag{PF}, which the T386-SX does not have).

@@ -1,0 +1,75 @@
+\chapter{Opcode Map}
+\label{app:opcode-map}
+
+Mirrors Appendix~A of the Intel manual. The constants in
+\path{pub.source.sysomat.machine.cpu.OpCodes} are authoritative.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{longtable}{@{}p{0.10\textwidth}p{0.20\textwidth}p{0.56\textwidth}p{0.08\textwidth}@{}}
+\toprule
+Opcode & Mnemonic & Operands & Chapter \\
+\midrule
+\endfirsthead
+\toprule
+Opcode & Mnemonic & Operands & Chapter \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\hex{00} & \insn{nop}    & --- & \ref{ch:applications-instruction-set} \\
+\hex{01} & \insn{mov}    & \texttt{rm, r}; with IMM: \texttt{rm, imm32} & \ref{ch:applications-instruction-set} \\
+\hex{02} & \insn{mov}    & \texttt{r, rm}; with IMM: \texttt{r, imm32} & \ref{ch:applications-instruction-set} \\
+\hex{04} & \insn{movzx}  & \texttt{r, rm8|rm16} & \ref{ch:applications-instruction-set} \\
+\hex{05} & \insn{movsx}  & \texttt{r, rm8|rm16} & \ref{ch:applications-instruction-set} \\
+\hex{06} & \insn{lea}    & \texttt{r, m} & \ref{ch:applications-instruction-set} \\
+\hex{07} & \insn{xchg}   & \texttt{r, rm} & \ref{ch:applications-instruction-set} \\
+\hex{08} & \insn{push}   & \texttt{rm} & \ref{ch:applications-instruction-set} \\
+\hex{09} & \insn{pop}    & \texttt{rm} & \ref{ch:applications-instruction-set} \\
+\hex{10} & \insn{add}    & \texttt{rm, r} / \texttt{reg, rm} / imm forms & \ref{ch:applications-instruction-set} \\
+\hex{11} & \insn{sub}    & as \insn{add} & \ref{ch:applications-instruction-set} \\
+\hex{12} & \insn{cmp}    & as \insn{add}, no write-back & \ref{ch:applications-instruction-set} \\
+\hex{13} & \insn{and}    & as \insn{add} & \ref{ch:applications-instruction-set} \\
+\hex{14} & \insn{or}     & as \insn{add} & \ref{ch:applications-instruction-set} \\
+\hex{15} & \insn{xor}    & as \insn{add} & \ref{ch:applications-instruction-set} \\
+\hex{16} & \insn{test}   & as \insn{add}, no write-back, DIR ignored & \ref{ch:applications-instruction-set} \\
+\hex{17} & \insn{inc}    & \texttt{rm} & \ref{ch:applications-instruction-set} \\
+\hex{18} & \insn{dec}    & \texttt{rm} & \ref{ch:applications-instruction-set} \\
+\hex{19} & \insn{neg}    & \texttt{rm} & \ref{ch:applications-instruction-set} \\
+\hex{1A} & \insn{not}    & \texttt{rm} & \ref{ch:applications-instruction-set} \\
+\hex{1B} & \insn{imul}   & \texttt{r, rm} (signed, two operands) & \ref{ch:applications-instruction-set} \\
+\hex{1C} & \insn{div}    & \texttt{rm} (unsigned, \reg{edx:eax}) & \ref{ch:applications-instruction-set} \\
+\hex{1D} & \insn{idiv}   & \texttt{rm} (signed, \reg{edx:eax}) & \ref{ch:applications-instruction-set} \\
+\hex{1E} & \insn{cdq}    & --- & \ref{ch:applications-instruction-set} \\
+\hex{20} & \insn{shl}    & \texttt{rm, count} (imm8 or \reg{cl}) & \ref{ch:applications-instruction-set} \\
+\hex{21} & \insn{shr}    & \texttt{rm, count} & \ref{ch:applications-instruction-set} \\
+\hex{22} & \insn{sar}    & \texttt{rm, count} & \ref{ch:applications-instruction-set} \\
+\hex{30} & \insn{jmp}    & target (rel/abs/indirect) & \ref{ch:applications-instruction-set} \\
+\hex{31} & \insn{je}/\insn{jz}   & target & \ref{ch:applications-instruction-set} \\
+\hex{32} & \insn{jne}/\insn{jnz} & target & \ref{ch:applications-instruction-set} \\
+\hex{33} & \insn{jl}     & target & \ref{ch:applications-instruction-set} \\
+\hex{34} & \insn{jg}     & target & \ref{ch:applications-instruction-set} \\
+\hex{35} & \insn{jle}    & target & \ref{ch:applications-instruction-set} \\
+\hex{36} & \insn{jge}    & target & \ref{ch:applications-instruction-set} \\
+\hex{37} & \insn{ja}     & target & \ref{ch:applications-instruction-set} \\
+\hex{38} & \insn{jae}/\insn{jnb}  & target & \ref{ch:applications-instruction-set} \\
+\hex{39} & \insn{jb}/\insn{jc}   & target & \ref{ch:applications-instruction-set} \\
+\hex{3A} & \insn{jbe}    & target & \ref{ch:applications-instruction-set} \\
+\hex{40} & \insn{call}   & target & \ref{ch:applications-instruction-set} \\
+\hex{41} & \insn{ret}    & --- & \ref{ch:applications-instruction-set} \\
+\hex{50} & \insn{int}    & $n$ = low byte of \texttt{imm32}; DPL 3 gate required from ring 3 & \ref{ch:exceptions-interrupts} \\
+\hex{51} & \insn{iret}   & privileged & \ref{ch:systems-architecture} \\
+\hex{52} & \insn{hlt}    & privileged; IF=1 waits, IF=0 stops & \ref{ch:systems-architecture} \\
+\hex{53} & \insn{cli}    & privileged, IF=0 & \ref{ch:systems-architecture} \\
+\hex{54} & \insn{sti}    & privileged, IF=1 & \ref{ch:systems-architecture} \\
+\hex{55} & \insn{lidt}   & privileged, loads \reg{idtr} from memory operand & \ref{ch:systems-architecture} \\
+\hex{56} & \insn{in}     & \insn{in eax, port}; privileged & \ref{ch:io} \\
+\hex{57} & \insn{out}    & \insn{out port, eax}; privileged & \ref{ch:io} \\
+\bottomrule
+\end{longtable}
+\endgroup
+
+Opcodes \hex{03}, \hex{0A}--\hex{0F}, \hex{1F}, \hex{23}--\hex{2F},
+\hex{3B}--\hex{3F}, \hex{42}--\hex{4F}, and \hex{58}--\hex{FF} are unassigned
+and raise \vecc{\#UD}.

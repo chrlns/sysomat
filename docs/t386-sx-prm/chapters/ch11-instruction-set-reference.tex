@@ -1,0 +1,85 @@
+\chapter{Instruction Set Reference}
+\label{ch:instruction-set-reference}
+
+This chapter is the encoding reference (Intel manual Chapter~17); the opcode
+numbers are summarized in Appendix~\ref{app:opcode-map} and are
+authoritative in the constants of
+\path{pub.source.sysomat.machine.cpu.OpCodes}.
+
+\section{Instruction format recap}
+
+Every instruction is 16 bytes, 16-byte aligned (Section~\ref{sec:instruction-format}):
+
+\begin{center}
+\begin{tabularx}{\textwidth}{cX}
+\toprule
+Byte & Content \\
+\midrule
+0      & opcode \\
+1      & reg field (bits 0--3), addressing mode (bits 4--7) \\
+2      & base register code (bits 0--3), index register code (bits 4--7) \\
+3      & control bits: scale (0--1), width (2--3), \texttt{IMM} (4), \texttt{DIR} (5), count source (6), reserved (7) \\
+4--7   & \texttt{disp32} (signed, little endian) \\
+8--11  & \texttt{imm32} (little endian) \\
+12--15 & reserved, must be zero \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Operand encoding rules}
+
+\begin{itemize}
+\item Modes 0 (\texttt{REG}) to 4 (\texttt{INDEX}); modes 5--7 and register
+  codes 6--7 raise \vecc{\#UD}. Control-register codes 12--15 are valid only
+  as the reg field of \insn{mov} and never as base/index (\vecc{\#UD}).
+\item Single-operand instructions name their operand through the reg field
+  in mode \texttt{REG}; two-operand instructions name the rm-side register
+  through the base field.
+\item With \texttt{IMM}=1 the source is \texttt{imm32}; the destination is the
+  reg field (\texttt{DIR}=1) or the rm operand (\texttt{DIR}=0). Single-operand
+  instructions reject \texttt{IMM} (\vecc{\#UD}); \insn{push} has no immediate
+  form.
+\item \insn{lea} requires a memory mode (1--4).
+\item Jumps/calls with \texttt{IMM}=1 are PC-relative to the next instruction;
+  otherwise the operand value is the absolute target.
+\item \insn{int n} and the port number of \insn{in}/\insn{out} use the low
+  byte of \texttt{imm32}.
+\item Shift counts: control bit 6 selects \texttt{imm8} (low byte of
+  \texttt{imm32}) or \reg{cl}; the count is masked to 5 bits.
+\end{itemize}
+
+\section{Instruction summary by group}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+Group & Opcodes & Instructions \\
+\midrule
+transfer      & \hex{00}--\hex{09} & \insn{nop}, \insn{mov} (2 forms), \insn{movzx}, \insn{movsx}, \insn{lea}, \insn{xchg}, \insn{push}, \insn{pop} \\
+arithmetic    & \hex{10}--\hex{1E} & \insn{add}, \insn{sub}, \insn{cmp}, \insn{and}, \insn{or}, \insn{xor}, \insn{test}, \insn{inc}, \insn{dec}, \insn{neg}, \insn{not}, \insn{imul}, \insn{div}, \insn{idiv}, \insn{cdq} \\
+shifts        & \hex{20}--\hex{22} & \insn{shl}, \insn{shr}, \insn{sar} \\
+jumps         & \hex{30}--\hex{3A} & \insn{jmp}, \insn{je}, \insn{jne}, \insn{jl}, \insn{jg}, \insn{jle}, \insn{jge}, \insn{ja}, \insn{jae}, \insn{jb}, \insn{jbe} \\
+call/return   & \hex{40}--\hex{41} & \insn{call}, \insn{ret} \\
+systems       & \hex{50}--\hex{57} & \insn{int}, \insn{iret}, \insn{hlt}, \insn{cli}, \insn{sti}, \insn{lidt}, \insn{in}, \insn{out} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Exceptions raised by instructions}
+
+\begin{itemize}
+\item \vecc{\#UD} (6): invalid opcode, invalid register code (6--7, or 8--11
+  used as 32-bit), invalid addressing mode (5--7), invalid operand
+  combination (e.g. \texttt{IMM} on a single-operand instruction,
+  \insn{lea} with mode \texttt{REG}, control registers as base/index).
+\item \vecc{\#DE} (0): \insn{div}/\insn{idiv} with zero divisor or quotient
+  overflow.
+\item \vecc{\#GP} (13): privileged instruction in ring 3; \insn{int n} with
+  missing gate or DPL $< 3$ from ring 3 (error code $n*8+2$); illegal physical
+  access with PG=0; illegal MMIO width/alignment (error code 0).
+\item \vecc{\#PF} (14): not-present page or page-protection violation with
+  paging on; \reg{cr2} receives the faulting address.
+\item \vecc{\#DF} (8, error code 0): failed delivery of another exception, or
+  a paging-infrastructure failure (unreadable page tables, present mapping to
+  a missing target).
+\end{itemize}
