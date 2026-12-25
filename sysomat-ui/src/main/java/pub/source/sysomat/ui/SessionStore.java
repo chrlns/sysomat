@@ -36,9 +36,11 @@ import pub.source.sysomat.lang.MachineSnapshot;
  * <p>Versions 1 and 2 retain their original layout. Version 1 has no legacy
  * visual-variant field; version 2 adds one. Version 3 adds the project
  * documents and the installed module entries after the opaque
- * {@link MachineSnapshot} bytes. The variant field is now ignored: current
- * sessions write the former normal value only to preserve the byte layout.
- * Strings in the project part use an explicit UTF-8 byte length rather than
+ * {@link MachineSnapshot} bytes. Version 4 adds stable document IDs to the
+ * project and module records so equal display names remain distinguishable.
+ * The variant field is now ignored: current sessions write the former normal
+ * value only to preserve the byte layout. Strings in the project part use an
+ * explicit UTF-8 byte length rather than
  * {@link DataOutputStream#writeUTF}, so source files are not limited to
  * 65,535 bytes.</p>
  */
@@ -52,6 +54,8 @@ public final class SessionStore {
     public static final int SESSION_VERSION_VARIANT = 2;
     /** Version of the session form with project and module state. */
     public static final int SESSION_VERSION_PROJECT = 3;
+    /** Version of the session form with stable project-document IDs. */
+    public static final int SESSION_VERSION_DOCUMENT_IDS = 4;
 
     /** Value written into the ignored variant slot of current sessions. */
     private static final String LEGACY_VARIANT_NORMAL = "NORMAL";
@@ -78,8 +82,8 @@ public final class SessionStore {
     }
 
     /**
-     * Builds a version 3 session with the complete editable project and the
-     * currently installed OS modules.
+     * Builds a version 4 session with the complete editable project, stable
+     * document IDs, and the currently installed OS modules.
      *
      * @param locale view language
      * @param theme view theme
@@ -100,13 +104,14 @@ public final class SessionStore {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         try {
-            writeHeader(out, locale, theme, SESSION_VERSION_PROJECT);
+            writeHeader(out, locale, theme, SESSION_VERSION_DOCUMENT_IDS);
             writeBytes(out, snapshot);
             List<ProjectModel.Document> documents = project.getDocuments();
             int selected = selectedIndex(project, documents);
             out.writeInt(documents.size());
             for (ProjectModel.Document document : documents) {
                 writeString(out, document.getName());
+                out.writeLong(document.getId());
                 out.writeInt(document.getKind().ordinal());
                 out.writeInt(document.getModel().getLanguage().ordinal());
                 out.writeBoolean(document.isEditable());
@@ -118,6 +123,7 @@ public final class SessionStore {
             for (ModuleSession.Entry module : modules) {
                 out.writeInt(module.getKind().ordinal());
                 writeString(out, module.getDocumentName());
+                out.writeLong(module.getDocumentId());
                 out.writeInt(module.getLanguage().ordinal());
                 writeString(out, module.getSource());
                 out.writeInt(module.getFunctionAddress());
@@ -201,7 +207,7 @@ public final class SessionStore {
     }
 
     /**
-     * Reads version 1, 2, or 3 session bytes back.
+     * Reads version 1, 2, 3, or 4 session bytes back.
      *
      * @param data the session bytes
      * @return the restored session data
@@ -219,7 +225,7 @@ public final class SessionStore {
             int magic = in.readInt();
             int version = in.readInt();
             if (magic != SESSION_MAGIC || version < SESSION_VERSION
-                    || version > SESSION_VERSION_PROJECT) {
+                    || version > SESSION_VERSION_DOCUMENT_IDS) {
                 throw new IllegalArgumentException(
                         "unknown session format: magic=0x"
                                 + Integer.toHexString(magic)
@@ -236,10 +242,18 @@ public final class SessionStore {
             List<ProjectModel.Document> documents = new ArrayList<>();
             List<ModuleSession.Entry> modules = new ArrayList<>();
             int selected = -1;
-            if (version == SESSION_VERSION_PROJECT) {
+            if (version >= SESSION_VERSION_PROJECT) {
                 int documentCount = readCount(in);
                 for (int i = 0; i < documentCount; i++) {
                     String name = readString(in);
+                    long documentId = -1;
+                    if (version >= SESSION_VERSION_DOCUMENT_IDS) {
+                        documentId = in.readLong();
+                        if (documentId <= 0) {
+                            throw new IllegalArgumentException(
+                                    "invalid document id");
+                        }
+                    }
                     ProjectModel.Kind kind = enumValue(
                             ProjectModel.Kind.class, in.readInt());
                     ProgramEditorModel.Language language = enumValue(
@@ -247,9 +261,15 @@ public final class SessionStore {
                     boolean editable = in.readBoolean();
                     boolean buildRequired = in.readBoolean();
                     String source = readString(in);
-                    documents.add(ProjectModel.Document.restoredDocument(
-                            name, kind, language, source, editable,
-                            buildRequired));
+                    if (version >= SESSION_VERSION_DOCUMENT_IDS) {
+                        documents.add(ProjectModel.Document.restoredDocument(
+                                documentId, name, kind, language, source,
+                                editable, buildRequired));
+                    } else {
+                        documents.add(ProjectModel.Document.restoredDocument(
+                                name, kind, language, source, editable,
+                                buildRequired));
+                    }
                 }
                 selected = in.readInt();
                 if (selected < 0 || selected >= documents.size()) {
@@ -261,6 +281,12 @@ public final class SessionStore {
                     ProjectModel.Kind kind = enumValue(
                             ProjectModel.Kind.class, in.readInt());
                     String documentName = readString(in);
+                    long documentId = version >= SESSION_VERSION_DOCUMENT_IDS
+                            ? in.readLong() : -1;
+                    if (documentId == 0 || documentId < -1) {
+                        throw new IllegalArgumentException(
+                                "invalid module document id");
+                    }
                     ProgramEditorModel.Language language = enumValue(
                             ProgramEditorModel.Language.class, in.readInt());
                     String source = readString(in);
@@ -271,7 +297,8 @@ public final class SessionStore {
                         vectors.add(in.readInt());
                     }
                     modules.add(new ModuleSession.Entry(kind, documentName,
-                            language, source, functionAddress, vectors));
+                            language, source, functionAddress, vectors,
+                            documentId));
                 }
             }
             return new SessionData(locale, theme, snapshot, documents,

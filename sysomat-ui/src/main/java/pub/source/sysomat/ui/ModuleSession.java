@@ -31,6 +31,7 @@ final class ModuleSession {
 
         private final ProjectModel.Kind kind;
         private final String documentName;
+        private final long documentId;
         private final ProgramEditorModel.Language language;
         private final String source;
         private final int functionAddress;
@@ -39,8 +40,16 @@ final class ModuleSession {
         Entry(ProjectModel.Kind kind, String documentName,
                 ProgramEditorModel.Language language, String source,
                 int functionAddress, Set<Integer> vectors) {
+            this(kind, documentName, language, source, functionAddress,
+                    vectors, -1);
+        }
+
+        Entry(ProjectModel.Kind kind, String documentName,
+                ProgramEditorModel.Language language, String source,
+                int functionAddress, Set<Integer> vectors, long documentId) {
             if (kind == null || documentName == null || documentName.isEmpty()
-                    || language == null || source == null || vectors == null) {
+                    || language == null || source == null || vectors == null
+                    || documentId == 0 || documentId < -1) {
                 throw new IllegalArgumentException("invalid module entry");
             }
             if (kind == ProjectModel.Kind.TRAP_HANDLER) {
@@ -55,6 +64,7 @@ final class ModuleSession {
             }
             this.kind = kind;
             this.documentName = documentName;
+            this.documentId = documentId;
             this.language = language;
             this.source = source;
             this.functionAddress = functionAddress;
@@ -68,6 +78,10 @@ final class ModuleSession {
 
         String getDocumentName() {
             return documentName;
+        }
+
+        long getDocumentId() {
+            return documentId;
         }
 
         ProgramEditorModel.Language getLanguage() {
@@ -86,9 +100,13 @@ final class ModuleSession {
             return vectors;
         }
 
-        Entry copy() {
+        Entry withDocumentId(long id) {
             return new Entry(kind, documentName, language, source,
-                    functionAddress, vectors);
+                    functionAddress, vectors, id);
+        }
+
+        Entry copy() {
+            return withDocumentId(documentId);
         }
     }
 

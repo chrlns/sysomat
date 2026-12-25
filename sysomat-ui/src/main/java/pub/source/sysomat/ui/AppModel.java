@@ -251,7 +251,7 @@ public class AppModel {
         if (entry == null) {
             throw new IllegalArgumentException("entry must not be null");
         }
-        activeModules.put(entry.getKind(), entry.copy());
+        activeModules.put(entry.getKind(), identifyDocument(entry.copy(), true));
     }
 
     /** Removes the active-module record of one component kind. */
@@ -265,6 +265,101 @@ public class AppModel {
     /** @return an immutable ordered snapshot of active module entries */
     List<ModuleSession.Entry> getActiveModules() {
         return moduleList(activeModules);
+    }
+
+    /**
+     * Returns whether the editable project document is the recorded
+     * installation for its component kind. Read-only system documents never
+     * receive an installation marker. Legacy entries remain unmarked unless
+     * loading could resolve them to one unambiguous document ID.
+     *
+     * @param document project document, or {@code null} for a category node
+     * @return {@code true} for the recorded editable module document
+     */
+    boolean isModuleInstalled(ProjectModel.Document document) {
+        if (document == null || !document.isEditable()) {
+            return false;
+        }
+        ModuleSession.Entry entry = activeModules.get(document.getKind());
+        return entry != null && entry.getDocumentId() > 0
+                && entry.getDocumentId() == document.getId();
+    }
+
+    /** Resolves a module entry to one project document and stores its ID. */
+    private ModuleSession.Entry identifyDocument(ModuleSession.Entry entry,
+            boolean preferSelected) {
+        if (entry.getDocumentId() > 0) {
+            ProjectModel.Document document =
+                    findDocumentById(entry.getDocumentId());
+            return matches(document, entry, false) ? entry
+                    : entry.withDocumentId(-1);
+        }
+        ProjectModel.Document document = findDocument(entry, preferSelected);
+        return document == null ? entry
+                : entry.withDocumentId(document.getId());
+    }
+
+    private ProjectModel.Document findDocumentById(long id) {
+        for (ProjectModel.Document document : projectModel.getDocuments()) {
+            if (document.getId() == id) {
+                return document;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds an unambiguous document name for a legacy or new module entry.
+     * Only a new installation may use the selected document to distinguish
+     * duplicate names; mutable editor source is never an identity proof.
+     */
+    private ProjectModel.Document findDocument(ModuleSession.Entry entry,
+            boolean preferSelected) {
+        if (preferSelected) {
+            ProjectModel.Document selected = projectModel.getSelected();
+            if (matches(selected, entry, true)) {
+                return selected;
+            }
+        }
+        ProjectModel.Document match = null;
+        for (ProjectModel.Document document : projectModel.getDocuments()) {
+            if (matches(document, entry, false)) {
+                if (match != null) {
+                    return null;
+                }
+                match = document;
+            }
+        }
+        return match;
+    }
+
+    private static boolean matches(ProjectModel.Document document,
+            ModuleSession.Entry entry, boolean requireSource) {
+        return document != null && document.isEditable()
+                && document.getKind() == entry.getKind()
+                && document.getName().equals(entry.getDocumentName())
+                && (!requireSource || document.getModel().getSource()
+                        .equals(entry.getSource()));
+    }
+
+    /**
+     * Resolves the scheduler description. A recorded guest module is presented
+     * by its concrete project-document name; without a record the technical
+     * implementation name remains visible.
+     *
+     * @param technicalName scheduler implementation class name
+     * @return localized description, document name, or technical name
+     */
+    String getSchedulerDescription(String technicalName) {
+        if ("RoundRobinScheduler".equals(technicalName)) {
+            return messages.get("overview.scheduler.roundRobin");
+        }
+        if ("GuestScheduler".equals(technicalName)) {
+            ModuleSession.Entry entry =
+                    activeModules.get(ProjectModel.Kind.SCHEDULER);
+            return entry == null ? technicalName : entry.getDocumentName();
+        }
+        return technicalName;
     }
 
     private static List<ModuleSession.Entry> moduleList(
@@ -484,7 +579,8 @@ public class AppModel {
         this.initialMachine = restored.getSnapshot();
         activeModules.clear();
         for (ModuleSession.Entry module : restored.getModules()) {
-            activeModules.put(module.getKind(), module.copy());
+            activeModules.put(module.getKind(),
+                    identifyDocument(module.copy(), false));
         }
         initialModules = copyModules(activeModules);
         framePoolFrames = restoredLoader.getFramePool() == null ? null

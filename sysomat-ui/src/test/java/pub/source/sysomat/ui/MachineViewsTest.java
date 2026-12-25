@@ -89,13 +89,13 @@ class MachineViewsTest {
         JTabbedPane tabs = tabsOf(views);
         assertAll(
                 () -> assertEquals("Systemübersicht", tabs.getTitleAt(0)),
-                () -> assertEquals("Register", tabs.getTitleAt(1)),
-                () -> assertEquals("Hexdump", tabs.getTitleAt(2)),
-                () -> assertEquals("Disassembly", tabs.getTitleAt(3)),
-                () -> assertEquals("Stack", tabs.getTitleAt(4)),
-                () -> assertEquals("Speicher-Labor", tabs.getTitleAt(5)),
-                () -> assertEquals("Seitenfehler", tabs.getTitleAt(6)),
-                () -> assertEquals("Editor", tabs.getTitleAt(7)),
+                () -> assertEquals("Editor", tabs.getTitleAt(1)),
+                () -> assertEquals("Register", tabs.getTitleAt(2)),
+                () -> assertEquals("Hexdump", tabs.getTitleAt(3)),
+                () -> assertEquals("Disassembly", tabs.getTitleAt(4)),
+                () -> assertEquals("Stack", tabs.getTitleAt(5)),
+                () -> assertEquals("Speicher-Labor", tabs.getTitleAt(6)),
+                () -> assertEquals("Seitenfehler", tabs.getTitleAt(7)),
                 () -> assertEquals("Konsole", tabs.getTitleAt(8)));
     }
 
@@ -108,15 +108,15 @@ class MachineViewsTest {
                 SystemOverviewPanel.class).get(0);
 
         overviewButton(overview, "CPU-Details").doClick();
-        assertEquals(1, tabs.getSelectedIndex());
-        overviewButton(overview, "Speicher-Details").doClick();
-        assertEquals(5, tabs.getSelectedIndex());
-        overviewButton(overview, "Prozess-Details").doClick();
-        assertEquals(5, tabs.getSelectedIndex());
-        overviewButton(overview, "Seitenfehler-Details").doClick();
-        assertEquals(6, tabs.getSelectedIndex());
-        overviewButton(overview, "Geräte-Hexdump").doClick();
         assertEquals(2, tabs.getSelectedIndex());
+        overviewButton(overview, "Speicher-Details").doClick();
+        assertEquals(6, tabs.getSelectedIndex());
+        overviewButton(overview, "Prozess-Details").doClick();
+        assertEquals(6, tabs.getSelectedIndex());
+        overviewButton(overview, "Seitenfehler-Details").doClick();
+        assertEquals(7, tabs.getSelectedIndex());
+        overviewButton(overview, "Geräte-Hexdump").doClick();
+        assertEquals(3, tabs.getSelectedIndex());
     }
 
     private static JButton overviewButton(SystemOverviewPanel panel,

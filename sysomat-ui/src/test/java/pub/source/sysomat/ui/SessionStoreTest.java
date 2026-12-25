@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import org.junit.jupiter.api.DisplayName;
@@ -128,6 +129,50 @@ class SessionStoreTest {
                 SessionStore.load(legacySession("LIGHT")).getTheme());
         assertEquals(Theme.PHOSPHOR,
                 SessionStore.load(legacySession("DARK")).getTheme());
+    }
+
+    @Test
+    @DisplayName("version 3 project sessions remain readable without document IDs")
+    void versionThreeProjectSessionRemainsReadable() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(SessionStore.SESSION_MAGIC);
+        out.writeInt(SessionStore.SESSION_VERSION_PROJECT);
+        out.writeUTF("en");
+        out.writeUTF(Theme.WORKBENCH.name());
+        out.writeUTF("NORMAL");
+        out.writeInt(SNAPSHOT.length);
+        out.write(SNAPSHOT);
+        out.writeInt(1);
+        writeString(out, "Scheduler");
+        out.writeInt(ProjectModel.Kind.SCHEDULER.ordinal());
+        out.writeInt(ProgramEditorModel.Language.SYSC.ordinal());
+        out.writeBoolean(true);
+        out.writeBoolean(false);
+        writeString(out, "source");
+        out.writeInt(0);
+        out.writeInt(1);
+        out.writeInt(ProjectModel.Kind.SCHEDULER.ordinal());
+        writeString(out, "Scheduler");
+        out.writeInt(ProgramEditorModel.Language.SYSC.ordinal());
+        writeString(out, "source");
+        out.writeInt(1);
+        out.writeInt(0);
+
+        SessionStore.SessionData restored = SessionStore.load(bytes.toByteArray());
+
+        assertEquals(1, restored.getDocuments().size());
+        assertEquals(-1, restored.getDocuments().get(0).getId());
+        assertEquals(1, restored.getModules().size());
+        assertEquals(-1, restored.getModules().get(0).getDocumentId());
+        assertEquals("Scheduler", restored.getModules().get(0).getDocumentName());
+    }
+
+    private static void writeString(DataOutputStream out, String value)
+            throws IOException {
+        byte[] encoded = value.getBytes(StandardCharsets.UTF_8);
+        out.writeInt(encoded.length);
+        out.write(encoded);
     }
 
     private static byte[] legacySession(String theme) throws IOException {

@@ -390,13 +390,7 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private String scheduler(String technicalName) {
-        if ("RoundRobinScheduler".equals(technicalName)) {
-            return messages().get("overview.scheduler.roundRobin");
-        }
-        if ("GuestScheduler".equals(technicalName)) {
-            return messages().get("overview.scheduler.guest");
-        }
-        return technicalName;
+        return appModel.getSchedulerDescription(technicalName);
     }
 
     private String pageFaultHandler(String technicalName) {

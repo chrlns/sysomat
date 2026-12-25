@@ -80,6 +80,16 @@ public final class MachineViews extends JPanel {
     /** Initial width of the project tree beside the source editor. */
     private static final int EDITOR_TREE_WIDTH = 280;
 
+    private static final int TAB_OVERVIEW = 0;
+    private static final int TAB_EDITOR = 1;
+    private static final int TAB_REGISTER = 2;
+    private static final int TAB_HEXDUMP = 3;
+    private static final int TAB_DISASSEMBLY = 4;
+    private static final int TAB_STACK = 5;
+    private static final int TAB_MEMORY = 6;
+    private static final int TAB_PAGE_FAULT = 7;
+    private static final int TAB_CONSOLE = 8;
+
     private static final RegisterId[] REGISTERS = {
             RegisterId.EAX, RegisterId.EBX, RegisterId.ECX, RegisterId.EDX,
             RegisterId.EBP, RegisterId.ESP, RegisterId.EIP,
@@ -324,14 +334,11 @@ public final class MachineViews extends JPanel {
     private String schedulerText(Loader loader) {
         Object scheduler = loader.getKernel().getScheduler();
         String technicalName = typeName(scheduler);
-        String description = technicalName;
-        if ("RoundRobinScheduler".equals(technicalName)) {
-            description = model.getMessages().get("overview.scheduler.roundRobin");
-        } else if ("GuestScheduler".equals(technicalName)) {
-            description = model.getMessages().get("overview.scheduler.guest");
-        }
+        String description = model.getSchedulerDescription(technicalName);
+        String details = description.equals(technicalName) ? description
+                : description + " [" + technicalName + "]";
         return model.getMessages().get("project.system.scheduler.text",
-                description + " [" + technicalName + "]");
+                details);
     }
 
     private String pageReplacementText(Loader loader) {
@@ -379,15 +386,6 @@ public final class MachineViews extends JPanel {
                 consoleModel);
         overviewPanel.setDetailHandler(this::openDetail);
         tabs.addTab(null, overviewPanel);
-        tabs.addTab(null, buildRegisterTab());
-        tabs.addTab(null, buildHexdumpTab());
-        tabs.addTab(null, buildDisassemblyTab());
-        tabs.addTab(null, buildStackTab());
-        memoryPanel = new MemoryLabPanel(model, memoryLab);
-        memoryPanel.setActionHandler(memoryLabActionHandler);
-        tabs.addTab(null, memoryPanel);
-        pageFaultPanel = new PageFaultPanel(model, pageFaultModel);
-        tabs.addTab(null, pageFaultPanel);
         editorPanel = new ProgramEditorPanel(model,
                 projectModel.getSelected().getModel());
         editorPanel.setModuleActionsVisible(false);
@@ -403,6 +401,15 @@ public final class MachineViews extends JPanel {
         JPanel editorTab = new JPanel(new BorderLayout());
         editorTab.add(editorSplit, BorderLayout.CENTER);
         tabs.addTab(null, editorTab);
+        tabs.addTab(null, buildRegisterTab());
+        tabs.addTab(null, buildHexdumpTab());
+        tabs.addTab(null, buildDisassemblyTab());
+        tabs.addTab(null, buildStackTab());
+        memoryPanel = new MemoryLabPanel(model, memoryLab);
+        memoryPanel.setActionHandler(memoryLabActionHandler);
+        tabs.addTab(null, memoryPanel);
+        pageFaultPanel = new PageFaultPanel(model, pageFaultModel);
+        tabs.addTab(null, pageFaultPanel);
         consolePanel = new ConsolePanel(model, consoleModel);
         tabs.addTab(null, consolePanel);
         add(tabs, BorderLayout.CENTER);
@@ -411,10 +418,10 @@ public final class MachineViews extends JPanel {
     /** Opens the existing detail view requested by an overview card. */
     private void openDetail(SystemOverviewPanel.Detail detail) {
         switch (detail) {
-            case CPU -> tabs.setSelectedIndex(1);
-            case MEMORY, PROCESSES -> tabs.setSelectedIndex(5);
-            case OPERATING_SYSTEM -> tabs.setSelectedIndex(6);
-            case DEVICES -> tabs.setSelectedIndex(2);
+            case CPU -> tabs.setSelectedIndex(TAB_REGISTER);
+            case MEMORY, PROCESSES -> tabs.setSelectedIndex(TAB_MEMORY);
+            case OPERATING_SYSTEM -> tabs.setSelectedIndex(TAB_PAGE_FAULT);
+            case DEVICES -> tabs.setSelectedIndex(TAB_HEXDUMP);
         }
     }
 
@@ -678,15 +685,16 @@ public final class MachineViews extends JPanel {
         disasm.setMessages(messages);
         stack.setMessages(messages);
         updateSystemDocuments(model.getLoader());
-        tabs.setTitleAt(0, messages.get("view.tab.overview"));
-        tabs.setTitleAt(1, messages.get("view.tab.register"));
-        tabs.setTitleAt(2, messages.get("view.tab.hexdump"));
-        tabs.setTitleAt(3, messages.get("view.tab.disassembly"));
-        tabs.setTitleAt(4, messages.get("view.tab.stack"));
-        tabs.setTitleAt(5, messages.get("view.tab.memory"));
-        tabs.setTitleAt(6, messages.get("view.tab.pagefault"));
-        tabs.setTitleAt(7, messages.get("view.tab.editor"));
-        tabs.setTitleAt(8, messages.get("view.tab.console"));
+        tabs.setTitleAt(TAB_OVERVIEW, messages.get("view.tab.overview"));
+        tabs.setTitleAt(TAB_EDITOR, messages.get("view.tab.editor"));
+        tabs.setTitleAt(TAB_REGISTER, messages.get("view.tab.register"));
+        tabs.setTitleAt(TAB_HEXDUMP, messages.get("view.tab.hexdump"));
+        tabs.setTitleAt(TAB_DISASSEMBLY,
+                messages.get("view.tab.disassembly"));
+        tabs.setTitleAt(TAB_STACK, messages.get("view.tab.stack"));
+        tabs.setTitleAt(TAB_MEMORY, messages.get("view.tab.memory"));
+        tabs.setTitleAt(TAB_PAGE_FAULT, messages.get("view.tab.pagefault"));
+        tabs.setTitleAt(TAB_CONSOLE, messages.get("view.tab.console"));
         overviewPanel.applyTexts();
         projectTreePanel.applyTexts();
         editorPanel.applyTexts();
@@ -711,6 +719,7 @@ public final class MachineViews extends JPanel {
      */
     public void refresh() {
         updateSystemDocuments(model.getLoader());
+        projectTreePanel.repaint();
         overviewModel.refresh();
         overviewPanel.refresh();
         cpu.refresh();

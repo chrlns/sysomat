@@ -11,7 +11,9 @@
 package pub.source.sysomat.ui;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Headless project model of GUI-4. A project contains multiple independently
@@ -34,21 +36,34 @@ final class ProjectModel {
     /** One named project document with its own editor model. */
     static final class Document {
 
+        private final long id;
         private String name;
         private final Kind kind;
         private final ProgramEditorModel model;
         private final boolean editable;
 
-        private Document(String name, Kind kind,
+        private Document(long id, String name, Kind kind,
                 ProgramEditorModel model, boolean editable) {
+            if (id == 0 || id < -1) {
+                throw new IllegalArgumentException("invalid document id");
+            }
+            this.id = id;
             this.name = name;
             this.kind = kind;
             this.model = model;
             this.editable = editable;
         }
 
-        /** Creates a document while reading a version 3 session. */
+        /** Creates a document without an ID while reading a version 3 session. */
         static Document restoredDocument(String name, Kind kind,
+                ProgramEditorModel.Language language, String source,
+                boolean editable, boolean buildRequired) {
+            return restoredDocument(-1, name, kind, language, source,
+                    editable, buildRequired);
+        }
+
+        /** Creates a document with its persisted ID, or -1 for a legacy session. */
+        static Document restoredDocument(long id, String name, Kind kind,
                 ProgramEditorModel.Language language, String source,
                 boolean editable, boolean buildRequired) {
             validateDocumentArguments(name, kind, language, source);
@@ -56,7 +71,11 @@ final class ProjectModel {
             if (buildRequired) {
                 model.requestBuild();
             }
-            return new Document(name, kind, model, editable);
+            return new Document(id, name, kind, model, editable);
+        }
+
+        long getId() {
+            return id;
         }
 
         String getName() {
@@ -83,6 +102,7 @@ final class ProjectModel {
 
     private final List<Document> documents = new ArrayList<>();
     private Document selected;
+    private long nextDocumentId = 1;
 
     /**
      * Creates a project with one initial user program.
@@ -93,7 +113,7 @@ final class ProjectModel {
         if (initialName == null || initialName.isEmpty()) {
             throw new IllegalArgumentException("initialName must not be empty");
         }
-        selected = new Document(initialName, Kind.PROGRAM,
+        selected = new Document(nextDocumentId++, initialName, Kind.PROGRAM,
                 new ProgramEditorModel(), true);
         documents.add(selected);
     }
@@ -104,7 +124,8 @@ final class ProjectModel {
             throw new IllegalArgumentException("initialName must not be empty");
         }
         documents.clear();
-        selected = new Document(initialName, Kind.PROGRAM,
+        nextDocumentId = 1;
+        selected = new Document(nextDocumentId++, initialName, Kind.PROGRAM,
                 new ProgramEditorModel(), true);
         documents.add(selected);
     }
@@ -122,12 +143,19 @@ final class ProjectModel {
             throw new IllegalArgumentException("invalid project snapshot");
         }
         List<Document> copy = new ArrayList<>();
+        Set<Long> ids = new HashSet<>();
+        long nextId = 1;
         for (Document document : restored) {
             if (document == null) {
                 throw new IllegalArgumentException("null document");
             }
+            long id = document.getId() < 0 ? nextId : document.getId();
+            if (!ids.add(id)) {
+                throw new IllegalArgumentException("duplicate document id");
+            }
+            nextId = Math.max(nextId, id + 1);
             ProgramEditorModel model = document.getModel();
-            Document recreated = new Document(document.getName(),
+            Document recreated = new Document(id, document.getName(),
                     document.getKind(),
                     new ProgramEditorModel(model.getLanguage(),
                             model.getSource()), document.isEditable());
@@ -139,6 +167,7 @@ final class ProjectModel {
         documents.clear();
         documents.addAll(copy);
         selected = copy.get(selectedIndex);
+        nextDocumentId = nextId;
     }
 
     /**
@@ -155,7 +184,8 @@ final class ProjectModel {
         validateDocumentArguments(name, kind, language, source);
         ProgramEditorModel model = new ProgramEditorModel(language, source);
         model.requestBuild();
-        Document document = new Document(name, kind, model, true);
+        Document document = new Document(nextDocumentId++, name, kind, model,
+                true);
         documents.add(document);
         return document;
     }
@@ -173,7 +203,7 @@ final class ProjectModel {
     Document addReadOnlyDocument(String name, Kind kind,
             ProgramEditorModel.Language language, String source) {
         validateDocumentArguments(name, kind, language, source);
-        Document document = new Document(name, kind,
+        Document document = new Document(nextDocumentId++, name, kind,
                 new ProgramEditorModel(language, source), false);
         documents.add(document);
         return document;

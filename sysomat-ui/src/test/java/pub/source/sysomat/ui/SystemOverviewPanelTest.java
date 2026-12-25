@@ -23,6 +23,7 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -30,6 +31,8 @@ import javax.swing.JTextArea;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import pub.source.sysomat.lang.Program;
 
 /** Swing wiring tests for the read-only system overview. */
 class SystemOverviewPanelTest {
@@ -142,6 +145,33 @@ class SystemOverviewPanelTest {
         for (HardwarePanel diagram : diagrams) {
             assertPaints(diagram);
         }
+    }
+
+    @Test
+    @DisplayName("an installed guest scheduler is shown by its document name")
+    void installedSchedulerUsesDocumentName() throws Exception {
+        String source = "__kernel int sched_pick(int current, int* ready, int n) {\n"
+                + "    return current;\n}\n";
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        Program module = SchedulerModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, source,
+                model.getMessages());
+        SchedulerModuleInstaller.install(model.getLoader(), module);
+        SystemOverviewPanel panel = germanPanel(model);
+        assertTrue(allText(panel).contains("Scheduler: GuestScheduler"),
+                "a guest without a module record keeps the technical fallback");
+
+        model.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, "09-round-robin-scheduler",
+                ProgramEditorModel.Language.SYSC, source,
+                module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
+                Set.of()));
+        panel.refresh();
+
+        assertTrue(allText(panel).contains(
+                "Scheduler: 09-round-robin-scheduler"));
+        assertFalse(allText(panel).contains("Scheduler: SysC Upcall"));
     }
 
     @Test

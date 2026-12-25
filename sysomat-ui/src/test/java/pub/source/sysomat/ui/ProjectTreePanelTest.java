@@ -11,17 +11,25 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.accessibility.Accessible;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 
 import org.junit.jupiter.api.DisplayName;
@@ -198,6 +206,120 @@ class ProjectTreePanelTest {
                         .contains("interrupt_14:"));
             }
         }
+    }
+
+    @Test
+    @DisplayName("only the installed editable document has a localized green check")
+    void installedDocumentsHaveLocalizedGreenChecks() {
+        for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {
+            if (kind == ProjectModel.Kind.PROGRAM) {
+                continue;
+            }
+            AppModel appModel = germanModel();
+            ProjectModel project = appModel.getProjectModel();
+            ProjectModel.Document installed = project.addDocument(
+                    "installed-" + kind, kind,
+                    ProgramEditorModel.Language.SYSC, "source");
+            ProjectModel.Document other = project.addDocument(
+                    "other-" + kind, kind,
+                    ProgramEditorModel.Language.SYSC, "source");
+            ProjectModel.Document readOnly = project.addReadOnlyDocument(
+                    installed.getName(), kind,
+                    ProgramEditorModel.Language.ASSEMBLER, "information");
+            ProjectTreePanel panel = new ProjectTreePanel(appModel, project);
+            appModel.moduleInstalled(new ModuleSession.Entry(kind,
+                    installed.getName(), ProgramEditorModel.Language.SYSC,
+                    "source", kind == ProjectModel.Kind.TRAP_HANDLER ? -1 : 1,
+                    kind == ProjectModel.Kind.TRAP_HANDLER
+                            ? Set.of(14) : Set.of()));
+
+            assertInstalledMark(panel, installed, true,
+                    "Installiertes Modul: " + installed.getName());
+            assertInstalledMark(panel, other, false, null);
+            assertInstalledMark(panel, readOnly, false, null);
+
+            appModel.setLocale(Locale.ENGLISH);
+            panel.applyTexts();
+            assertInstalledMark(panel, installed, true,
+                    "Installed module: " + installed.getName());
+            appModel.moduleReset(kind);
+            assertInstalledMark(panel, installed, false, null);
+        }
+    }
+
+    @Test
+    @DisplayName("equal document names and sources do not share an installation mark")
+    void duplicateDocumentsHaveIndependentInstallationMarks() {
+        AppModel appModel = germanModel();
+        ProjectModel project = appModel.getProjectModel();
+        ProjectModel.Document first = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "same source");
+        ProjectModel.Document second = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "same source");
+        ProjectTreePanel panel = new ProjectTreePanel(appModel, project);
+        project.select(second);
+        appModel.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, second.getName(),
+                ProgramEditorModel.Language.SYSC, "same source", 1, Set.of()));
+
+        assertInstalledMark(panel, first, false, null);
+        assertInstalledMark(panel, second, true,
+                "Installiertes Modul: Scheduler");
+        project.select(first);
+        assertInstalledMark(panel, first, false, null);
+        assertInstalledMark(panel, second, true,
+                "Installiertes Modul: Scheduler");
+
+        appModel.moduleReset(ProjectModel.Kind.SCHEDULER);
+        assertInstalledMark(panel, second, false, null);
+    }
+
+    private static void assertInstalledMark(ProjectTreePanel panel,
+            ProjectModel.Document document, boolean expected, String tooltip) {
+        DefaultMutableTreeNode leaf = documentLeaf(panel, document);
+        Component renderer = panel.getTree().getCellRenderer()
+                .getTreeCellRendererComponent(panel.getTree(), leaf, false,
+                        true, true, 0, false);
+        JLabel mark = SwingTestSupport.find((Container) renderer, JLabel.class)
+                .stream().filter(label -> "\u2713".equals(label.getText()))
+                .findFirst().orElseThrow(() -> new AssertionError(
+                        "missing installation mark"));
+        assertEquals(expected, mark.isVisible(),
+                "wrong installation state for " + document.getName());
+        assertEquals(new Color(0x00, 0x88, 0x00), mark.getForeground());
+        assertEquals(tooltip, ((JComponent) renderer).getToolTipText());
+        Accessible accessible = panel.getTree().getAccessibleContext()
+                .getAccessibleChild(0);
+        TreeNode[] path = leaf.getPath();
+        for (int index = 1; index < path.length; index++) {
+            assertNotNull(accessible, "missing accessible tree node");
+            int childIndex = ((DefaultMutableTreeNode) path[index - 1])
+                    .getIndex(path[index]);
+            accessible = accessible.getAccessibleContext()
+                    .getAccessibleChild(childIndex);
+        }
+        assertNotNull(accessible, "missing accessible document node");
+        assertEquals(tooltip, accessible.getAccessibleContext()
+                .getAccessibleDescription());
+    }
+
+    private static DefaultMutableTreeNode documentLeaf(
+            ProjectTreePanel panel, ProjectModel.Document document) {
+        DefaultMutableTreeNode root = root(panel);
+        for (int category = 0; category < root.getChildCount(); category++) {
+            DefaultMutableTreeNode node =
+                    (DefaultMutableTreeNode) root.getChildAt(category);
+            for (int child = 0; child < node.getChildCount(); child++) {
+                DefaultMutableTreeNode leaf =
+                        (DefaultMutableTreeNode) node.getChildAt(child);
+                if (leaf.getUserObject() == document) {
+                    return leaf;
+                }
+            }
+        }
+        throw new AssertionError("missing project document: " + document);
     }
 
     @Test
