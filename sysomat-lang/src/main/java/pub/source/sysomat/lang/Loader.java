@@ -752,7 +752,11 @@ public class Loader {
         }
     }
 
-    /** @return the installed modules in installation order */
+    /**
+     * Returns the installed modules in installation order.
+     *
+     * @return the installed modules in installation order
+     */
     public List<LoadedKernelModule> getKernelModules() {
         return List.copyOf(kernelModules.values());
     }

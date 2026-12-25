@@ -51,7 +51,11 @@ public final class LoadedKernelModule {
                 new ArrayList<>(frameAddresses));
     }
 
-    /** @return the loader-local installation identifier */
+    /**
+     * Returns the loader-local installation identifier.
+     *
+     * @return the loader-local installation identifier
+     */
     public long getId() {
         return id;
     }
@@ -65,27 +69,45 @@ public final class LoadedKernelModule {
         return image;
     }
 
-    /** @return the signed delta added to absolute addresses at installation */
+    /**
+     * Returns the signed delta added to absolute addresses at installation.
+     *
+     * @return the signed installation delta
+     */
     public int getLoadDelta() {
         return loadDelta;
     }
 
-    /** @return the first virtual address reserved by this installation */
+    /**
+     * Returns the first virtual address reserved by this installation.
+     *
+     * @return the first reserved virtual address
+     */
     public int getBaseAddress() {
         return baseAddress;
     }
 
-    /** @return the exclusive end of the reserved virtual address range */
+    /**
+     * Returns the exclusive end of the reserved virtual address range.
+     *
+     * @return the exclusive end of the reserved virtual address range
+     */
     public int getEndAddress() {
         return endAddress;
     }
 
-    /** @return the mapped virtual page base addresses in ascending order */
+    /**
+     * Returns the mapped virtual page base addresses in ascending order.
+     *
+     * @return the mapped virtual page base addresses in ascending order
+     */
     public List<Integer> getVirtualPages() {
         return virtualPages;
     }
 
     /**
+     * Returns the physical frame addresses in virtual-page order.
+     *
      * @return the physical frame addresses parallel to {@link #getVirtualPages()}
      */
     public List<Integer> getFrameAddresses() {
