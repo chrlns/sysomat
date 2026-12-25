@@ -12,12 +12,14 @@ package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Container;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -25,10 +27,13 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.accessibility.Accessible;
+import javax.swing.Icon;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.SwingConstants;
 import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 
@@ -282,13 +287,24 @@ class ProjectTreePanelTest {
         Component renderer = panel.getTree().getCellRenderer()
                 .getTreeCellRendererComponent(panel.getTree(), leaf, false,
                         true, true, 0, false);
-        JLabel mark = SwingTestSupport.find((Container) renderer, JLabel.class)
-                .stream().filter(label -> "\u2713".equals(label.getText()))
-                .findFirst().orElseThrow(() -> new AssertionError(
-                        "missing installation mark"));
-        assertEquals(expected, mark.isVisible(),
-                "wrong installation state for " + document.getName());
-        assertEquals(new Color(0x00, 0x88, 0x00), mark.getForeground());
+        JLabel label = (JLabel) renderer;
+        assertEquals(SwingConstants.TRAILING,
+                label.getHorizontalTextPosition(),
+                "the icon must remain left of the document name");
+        Icon icon = label.getIcon();
+        Component defaultRenderer = new DefaultTreeCellRenderer()
+                .getTreeCellRendererComponent(panel.getTree(), leaf, false,
+                        true, true, 0, false);
+        Icon defaultIcon = ((JLabel) defaultRenderer).getIcon();
+        assertNotNull(icon);
+        if (expected) {
+            assertNotSame(defaultIcon, icon,
+                    "the document icon must be replaced");
+            assertTrue(hasGreenPixel(icon), "the replacement icon must be green");
+        } else {
+            assertSame(defaultIcon, icon,
+                    "other documents must keep their standard icon");
+        }
         assertEquals(tooltip, ((JComponent) renderer).getToolTipText());
         Accessible accessible = panel.getTree().getAccessibleContext()
                 .getAccessibleChild(0);
@@ -303,6 +319,26 @@ class ProjectTreePanelTest {
         assertNotNull(accessible, "missing accessible document node");
         assertEquals(tooltip, accessible.getAccessibleContext()
                 .getAccessibleDescription());
+    }
+
+    private static boolean hasGreenPixel(Icon icon) {
+        BufferedImage image = new BufferedImage(icon.getIconWidth(),
+                icon.getIconHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            icon.paintIcon(null, graphics, 0, 0);
+        } finally {
+            graphics.dispose();
+        }
+        int green = new Color(0x00, 0x88, 0x00).getRGB();
+        for (int x = 0; x < image.getWidth(); x++) {
+            for (int y = 0; y < image.getHeight(); y++) {
+                if (image.getRGB(x, y) == green) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static DefaultMutableTreeNode documentLeaf(

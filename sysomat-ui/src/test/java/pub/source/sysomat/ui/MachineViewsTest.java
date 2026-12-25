@@ -26,6 +26,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import javax.swing.Action;
 import javax.swing.JButton;
@@ -372,9 +373,26 @@ class MachineViewsTest {
     }
 
     @Test
-    @DisplayName("the editor split starts with a narrow tree and a wide editor")
+    @DisplayName("long installed document names fit beside a wide editor")
     void editorSplitHasStableInitialWidth() {
-        MachineViews views = germanViews();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MachineViews views = new MachineViews(model);
+        ProjectModel project = views.getProjectModel();
+        project.addDocument("09-round-robin-scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "source");
+        project.addDocument("11-page-fault-handler",
+                ProjectModel.Kind.TRAP_HANDLER,
+                ProgramEditorModel.Language.SYSC, "source");
+        model.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, "09-round-robin-scheduler",
+                ProgramEditorModel.Language.SYSC, "source", 1, Set.of()));
+        model.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.TRAP_HANDLER, "11-page-fault-handler",
+                ProgramEditorModel.Language.SYSC, "source", -1, Set.of(14)));
+        SwingTestSupport.find(views, ProjectTreePanel.class).get(0).rebuild();
+        views.refresh();
         views.setSize(1200, 800);
         layout(views);
         JSplitPane editorSplit = SwingTestSupport.find(views, JSplitPane.class)
@@ -398,7 +416,8 @@ class MachineViewsTest {
             Rectangle bounds = tree.getRowBounds(row);
             assertTrue(bounds != null && bounds.x + bounds.width
                             <= viewport.getExtentSize().width,
-                    "the complete tree row must be visible: row " + row);
+                    "the complete tree row must be visible: "
+                            + tree.getPathForRow(row).getLastPathComponent());
         }
     }
 

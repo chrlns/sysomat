@@ -10,11 +10,15 @@
  */
 package pub.source.sysomat.ui;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.RenderingHints;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +34,7 @@ import java.util.function.Consumer;
 import javax.accessibility.Accessible;
 import javax.accessibility.AccessibleContext;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
@@ -38,13 +43,13 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTree;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.TreeCellRenderer;
 import javax.swing.tree.TreePath;
 
 /**
@@ -537,29 +542,22 @@ final class ProjectTreePanel extends JPanel {
         }
     }
 
-    /** Tree renderer that adds a green marker and localized tooltip. */
-    private final class ModuleTreeCellRenderer extends JPanel
-            implements TreeCellRenderer {
+    /** Replaces the leading document icon of installed modules with a check. */
+    private final class ModuleTreeCellRenderer extends DefaultTreeCellRenderer {
 
         private static final long serialVersionUID = 1L;
 
-        private final DefaultTreeCellRenderer delegate =
-                new DefaultTreeCellRenderer();
-        private final JLabel installedMark = new JLabel("\u2713");
+        private final Icon installedIcon = new InstalledCheckIcon();
 
         ModuleTreeCellRenderer() {
-            super(new BorderLayout(4, 0));
-            setOpaque(false);
-            installedMark.setForeground(INSTALLED_GREEN);
-            add(delegate, BorderLayout.CENTER);
-            add(installedMark, BorderLayout.EAST);
+            setHorizontalTextPosition(SwingConstants.TRAILING);
         }
 
         @Override
         public Component getTreeCellRendererComponent(JTree source,
                 Object value, boolean selected, boolean expanded,
                 boolean leaf, int row, boolean hasFocus) {
-            delegate.getTreeCellRendererComponent(source, value, selected,
+            super.getTreeCellRendererComponent(source, value, selected,
                     expanded, leaf, row, hasFocus);
             ProjectModel.Document document = null;
             if (value instanceof DefaultMutableTreeNode) {
@@ -570,19 +568,47 @@ final class ProjectTreePanel extends JPanel {
                 }
             }
             boolean installed = appModel.isModuleInstalled(document);
+            if (installed) {
+                setIcon(installedIcon);
+            }
             String tooltip = installed ? messages().get(
                     "project.module.installed", document.getName()) : null;
-            installedMark.setVisible(installed);
-            installedMark.setToolTipText(tooltip);
-            installedMark.getAccessibleContext()
-                    .setAccessibleDescription(tooltip);
-            delegate.setToolTipText(tooltip);
             setToolTipText(tooltip);
-            setOpaque(selected);
-            if (selected) {
-                setBackground(delegate.getBackground());
-            }
+            getAccessibleContext().setAccessibleDescription(tooltip);
             return this;
+        }
+    }
+
+    /** Green check sized like the standard tree document icon. */
+    private static final class InstalledCheckIcon implements Icon {
+
+        private static final int SIZE = 16;
+
+        @Override
+        public int getIconWidth() {
+            return SIZE;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return SIZE;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics,
+                int x, int y) {
+            Graphics2D copy = (Graphics2D) graphics.create();
+            try {
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+                copy.setColor(INSTALLED_GREEN);
+                copy.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND,
+                        BasicStroke.JOIN_ROUND));
+                copy.drawLine(x + 3, y + 8, x + 7, y + 12);
+                copy.drawLine(x + 7, y + 12, x + 13, y + 4);
+            } finally {
+                copy.dispose();
+            }
         }
     }
 
