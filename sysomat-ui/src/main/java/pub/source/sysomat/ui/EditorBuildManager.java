@@ -10,6 +10,7 @@
  */
 package pub.source.sysomat.ui;
 
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -34,6 +35,11 @@ import pub.source.sysomat.lang.Loader;
  * function passes and a missing module function or label fails with its
  * positioned error. Callers that supply no kind keep the original
  * program-only behaviour.</p>
+ *
+ * <p>For a program build, installed OS modules are rebuilt from their
+ * installation-time sources into the same private candidate loader. Publication
+ * happens only after every module is active; a module error therefore has the
+ * same atomic behavior as a program source error.</p>
  */
 final class EditorBuildManager {
 
@@ -168,7 +174,8 @@ final class EditorBuildManager {
     }
 
     /**
-     * Prepares a changed editor program for Step/Start.
+     * Prepares a changed editor program for Step/Start. Installed modules are
+     * rebuilt into the candidate before the old machine is paused or replaced.
      *
      * @return {@code true} when the requested action may proceed
      */
@@ -182,19 +189,29 @@ final class EditorBuildManager {
         if (!editor.isBuildRequired()) {
             return true;
         }
+        ProgramBuilder.Configuration configuration = controller.readValue(
+                () -> ProgramBuilder.configurationOf(model.getLoader()));
+        Loader built;
+        List<ModuleSession.Entry> rebuiltModules;
         try {
-            ProgramBuilder.Configuration configuration = controller.readValue(
-                    () -> ProgramBuilder.configurationOf(model.getLoader()));
-            Loader built = ProgramBuilder.build(editor.getLanguage(),
+            built = ProgramBuilder.build(editor.getLanguage(),
                     editor.getSource(), configuration);
-            controller.pauseAndWait();
-            model.replaceMachine(built);
-            editor.markBuilt();
-            builtHandler.run();
-            return true;
+            rebuiltModules = ModuleSession.rebuild(built,
+                    model.getActiveModules(), model.getTrapModuleInstaller(),
+                    model.getMessages());
         } catch (ProgramBuildException e) {
             errorHandler.accept(e);
             return false;
+        } catch (RuntimeException e) {
+            String detail = e.getMessage() == null ? e.toString()
+                    : e.getMessage();
+            errorHandler.accept(new ProgramBuildException(0, 0, detail, e));
+            return false;
         }
+        controller.pauseAndWait();
+        model.replaceMachine(built, rebuiltModules);
+        editor.markBuilt();
+        builtHandler.run();
+        return true;
     }
 }

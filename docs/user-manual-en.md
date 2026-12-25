@@ -136,6 +136,14 @@ frame pool and timer state. Current editor texts, language, theme, and
 breakpoints remain unchanged. **New** instead starts a fresh
 project with the sample program and no installed modules.
 
+**Program rebuild:** When a program is rebuilt before **Step/Run**, installed
+scheduler, page-replacement, and trap-handler modules are rebuilt from the
+source captured at installation and installed into the new machine. The new
+machine and module configuration become the Reset baseline only after every
+module has been installed successfully. If rebuilding a module fails, the
+previous machine and module state remain unchanged. Later edits to an editable
+module document do not replace the already installed module source.
+
 **Important for memory configuration:** applying a different frame count is an
 explicit fresh rebuild from retained programs. It removes installed guest
 modules and custom timer settings; reinstall the modules afterwards. The frame

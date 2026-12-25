@@ -286,7 +286,9 @@ public class MainWindow extends JFrame {
                 machineViews::getSelectedDocumentKind, this::showBuildError,
                 () -> {
                     machineViews.getEditorPanel().clearBuildError();
-                    setStatus(model.getMessages().get("status.built"));
+                    String statusKey = model.getActiveModules().isEmpty()
+                            ? "status.built" : "status.built.modules";
+                    setStatus(model.getMessages().get(statusKey));
                 });
         machineViews.getEditorPanel().setCheckHandler(this::checkEditorProgram);
         machineViews.getEditorPanel().setModuleHandlers(

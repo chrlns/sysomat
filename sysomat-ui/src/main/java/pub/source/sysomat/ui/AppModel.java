@@ -477,18 +477,49 @@ public class AppModel {
     /**
      * Installs a successfully built fresh machine as the current session.
      * The editor and its source text are deliberately not changed here.
-     * Fires {@link #PROP_SESSION} so the controller and all views rebind.
+     * Any previously active modules are cleared; callers that rebuild modules
+     * use the package-private overload below. Fires {@link #PROP_SESSION} so
+     * the controller and all views rebind.
      *
      * @param newLoader the built machine, not {@code null}
      */
     public void replaceMachine(Loader newLoader) {
-        if (newLoader == null) {
-            throw new IllegalArgumentException("newLoader must not be null");
+        replaceMachine(newLoader, List.of());
+    }
+
+    /**
+     * Publishes a fresh machine together with modules already installed in it.
+     * The snapshot and reset baseline are captured only after those modules
+     * are active, so Reset restores the same module configuration.
+     *
+     * @param newLoader the built machine, not {@code null}
+     * @param modules rebuilt module entries, not {@code null}
+     */
+    void replaceMachine(Loader newLoader, List<ModuleSession.Entry> modules) {
+        if (newLoader == null || modules == null) {
+            throw new IllegalArgumentException(
+                    "newLoader and modules must not be null");
         }
+        EnumMap<ProjectModel.Kind, ModuleSession.Entry> replacements =
+                new EnumMap<>(ProjectModel.Kind.class);
+        for (ModuleSession.Entry module : modules) {
+            if (module == null || module.getKind() == ProjectModel.Kind.PROGRAM
+                    || replacements.containsKey(module.getKind())) {
+                throw new IllegalArgumentException("invalid module list");
+            }
+            replacements.put(module.getKind(),
+                    identifyDocument(module.copy(), false));
+        }
+        byte[] newInitialMachine = MachineSnapshot.saveForSession(newLoader);
+        EnumMap<ProjectModel.Kind, ModuleSession.Entry> newInitialModules =
+                copyModules(replacements);
+
         Loader previous = this.loader;
         this.loader = newLoader;
         activeModules.clear();
-        captureInitialState();
+        activeModules.putAll(replacements);
+        initialMachine = newInitialMachine;
+        initialModules = newInitialModules;
         this.framePoolFrames = newLoader.getFramePool() == null ? null
                 : newLoader.getFramePool().getCapacity();
         this.replacementStrategy = newLoader.getPageFaultHandler() == null
