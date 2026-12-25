@@ -11,7 +11,6 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -45,8 +44,8 @@ class PageFaultPanelTest {
         Messages messages = app.getMessages();
 
         List<JComboBox> combos = SwingTestSupport.find(panel, JComboBox.class);
-        assertEquals(2, combos.size(),
-                "only process and strategy selectors exist; no offline mode");
+        assertEquals(1, combos.size(),
+                "only the process selector remains; FIFO is read-only");
         JComboBox<?> processes = combos.get(0);
         assertEquals(2, processes.getItemCount());
         assertEquals(messages.get("pagefault.process.all"),
@@ -72,8 +71,9 @@ class PageFaultPanelTest {
                 "the selected process working set is visible");
         assertTrue(labels.stream().map(JLabel::getText).anyMatch(
                 text -> messages.get("pagefault.window").equals(text)));
-        assertFalse(combos.get(1).isEnabled(),
-                "strategy selection is read-only without an action handler");
+        assertTrue(labels.stream().map(JLabel::getText).anyMatch(
+                ReplacementStrategy.FIFO.name()::equals),
+                "the fixed Java FIFO strategy is visible");
         assertEquals(1, SwingTestSupport.find(panel, PageFaultChart.class)
                 .size());
         List<JButton> buttons = SwingTestSupport.find(panel, JButton.class);
@@ -86,22 +86,20 @@ class PageFaultPanelTest {
     }
 
     @Test
-    void strategySelectorUsesTheLockedMemoryLabAction() {
+    void fifoLabelAndExportControlsSurviveLocaleChanges() {
         Loader loader = TestMachines.sampleLoader();
         AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
         PageFaultPanel panel = new PageFaultPanel(app,
                 new PageFaultStatsModel(loader));
-        RecordingHandler handler = new RecordingHandler();
-        panel.setActionHandler(handler);
-
-        JComboBox<?> strategy = SwingTestSupport.find(panel, JComboBox.class)
-                .get(1);
-        assertTrue(strategy.isEnabled());
-        strategy.setSelectedItem(ReplacementStrategy.LRU);
-        assertEquals(ReplacementStrategy.LRU, handler.strategy);
 
         app.setLocale(Locale.GERMAN);
         panel.applyTexts();
+
+        List<JLabel> labels = SwingTestSupport.find(panel, JLabel.class);
+        assertTrue(labels.stream().map(JLabel::getText).anyMatch(
+                ReplacementStrategy.FIFO.name()::equals));
+        assertTrue(labels.stream().map(JLabel::getText).anyMatch(
+                app.getMessages().get("pagefault.strategy")::equals));
         List<JButton> buttons = SwingTestSupport.find(panel, JButton.class);
         String csvText = app.getMessages().get("pagefault.export.csv");
         String pngText = app.getMessages().get("pagefault.export.png");
@@ -109,34 +107,6 @@ class PageFaultPanelTest {
                 .anyMatch(csvText::equals));
         assertTrue(buttons.stream().map(JButton::getText)
                 .anyMatch(pngText::equals));
-
-        panel.setActionHandler(null);
-        assertFalse(strategy.isEnabled());
-    }
-
-    private static final class RecordingHandler
-            implements MemoryLabPanel.ActionHandler {
-        private ReplacementStrategy strategy;
-
-        @Override
-        public void setEntryBit(int physicalAddress, int mask, boolean set) {
-            // Not needed in this wiring test.
-        }
-
-        @Override
-        public void flushTlb() {
-            // Not needed in this wiring test.
-        }
-
-        @Override
-        public void setReplacementStrategy(ReplacementStrategy selected) {
-            strategy = selected;
-        }
-
-        @Override
-        public void configureFramePool(int frameCount,
-                ReplacementStrategy selected) {
-            // Not needed in this wiring test.
-        }
+        assertEquals(1, SwingTestSupport.find(panel, JComboBox.class).size());
     }
 }

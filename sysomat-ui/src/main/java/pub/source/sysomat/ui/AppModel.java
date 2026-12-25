@@ -324,20 +324,20 @@ public class AppModel {
     }
 
     /**
-     * Returns the selected Java page-replacement strategy.
+     * Returns the fixed Java page-replacement strategy.
      *
-     * @return the selected Java replacement strategy
+     * @return {@link ReplacementStrategy#FIFO}
      */
     public ReplacementStrategy getReplacementStrategy() {
         return replacementStrategy;
     }
 
     /**
-     * Changes the Java strategy without rebuilding the machine. The
-     * caller serializes this through the controller; without a pool the
-     * selection is retained for the next explicit pool configuration.
+     * Retains the old mutator as a FIFO-only compatibility delegate.
+     * There is no Java strategy selection; LRU and Clock belong to SysC
+     * guest modules.
      *
-     * @param strategy the new strategy, not {@code null}
+     * @param strategy {@link ReplacementStrategy#FIFO}, not {@code null}
      */
     public void setReplacementStrategy(ReplacementStrategy strategy) {
         if (strategy == null) {
@@ -356,7 +356,8 @@ public class AppModel {
      * Fires {@link #PROP_SESSION}.
      *
      * @param frameCount the new pool capacity, at least 1
-     * @param strategy   the initial replacement strategy
+     * @param strategy   {@link ReplacementStrategy#FIFO} compatibility
+     *                   argument
      */
     public void configureMemory(int frameCount,
             ReplacementStrategy strategy) {

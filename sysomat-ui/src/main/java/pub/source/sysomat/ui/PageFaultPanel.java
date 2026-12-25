@@ -30,20 +30,18 @@ import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
-import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.ui.PageFaultStatsModel.ProcessStats;
 import pub.source.sysomat.ui.PageFaultStatsModel.Sample;
 
 /**
  * The live page-fault tab of task T8.3: a process selector, a window
- * spinner and the replacement-strategy selector (wired to the existing
- * {@link MemoryLabPanel.ActionHandler}), the current global and
- * per-process values, the {@link PageFaultChart} and the CSV/PNG
- * export buttons. All logic lives in the headless {@link
- * PageFaultStatsModel}; this panel is only wiring and layout. Every
- * visible natural-language text comes from the {@code i18n/messages}
- * bundle via {@link #applyTexts()}; technical units and strategy names
- * may stay as they are.
+ * spinner, the read-only Java FIFO strategy, the current global and
+ * per-process values, the {@link PageFaultChart} and the CSV/PNG export
+ * buttons. All logic lives in the headless {@link PageFaultStatsModel};
+ * this panel is only wiring and layout. Every visible natural-language
+ * text comes from the {@code i18n/messages} bundle via
+ * {@link #applyTexts()}; technical units and strategy names may stay as
+ * they are.
  *
  * <p>Threading: only {@link #refresh()}, which the machine views call
  * under the controller's read lock, samples the machine ({@link
@@ -60,7 +58,6 @@ final class PageFaultPanel extends JPanel {
 
     private final AppModel app;
     private final PageFaultStatsModel stats;
-    private MemoryLabPanel.ActionHandler actionHandler;
     private boolean updating;
 
     private final JLabel processCaption = new JLabel();
@@ -70,8 +67,7 @@ final class PageFaultPanel extends JPanel {
             new SpinnerNumberModel(PageFaultStatsModel.DEFAULT_WINDOW_TICKS,
                     1L, PageFaultStatsModel.MAX_WINDOW_TICKS, 100L));
     private final JLabel strategyCaption = new JLabel();
-    private final JComboBox<ReplacementStrategy> strategyCombo =
-            new JComboBox<>(ReplacementStrategy.values());
+    private final JLabel strategyValue = new JLabel();
     private final JLabel globalLabel = new JLabel();
     private final JLabel processLabel = new JLabel();
     private final JLabel droppedLabel = new JLabel();
@@ -104,7 +100,7 @@ final class PageFaultPanel extends JPanel {
         controls.add(windowCaption);
         controls.add(windowSpinner);
         controls.add(strategyCaption);
-        controls.add(strategyCombo);
+        controls.add(strategyValue);
         controls.add(csvButton);
         controls.add(pngButton);
         add(controls, BorderLayout.NORTH);
@@ -138,25 +134,8 @@ final class PageFaultPanel extends JPanel {
                     ((Number) windowSpinner.getValue()).longValue());
             updateView();
         });
-        strategyCombo.addActionListener(event -> {
-            ReplacementStrategy strategy =
-                    (ReplacementStrategy) strategyCombo.getSelectedItem();
-            if (!updating && actionHandler != null && strategy != null) {
-                actionHandler.setReplacementStrategy(strategy);
-            }
-        });
         csvButton.addActionListener(event -> exportCsv());
         pngButton.addActionListener(event -> exportPng());
-    }
-
-    /**
-     * Sets the locked machine mutations used by the strategy selector.
-     *
-     * @param handler the action handler, or {@code null} for read-only
-     */
-    void setActionHandler(MemoryLabPanel.ActionHandler handler) {
-        actionHandler = handler;
-        updateView();
     }
 
     /**
@@ -193,8 +172,7 @@ final class PageFaultPanel extends JPanel {
         try {
             rebuildProcessCombo();
             windowSpinner.setValue(stats.getWindowTicks());
-            strategyCombo.setSelectedItem(app.getReplacementStrategy());
-            strategyCombo.setEnabled(actionHandler != null);
+            strategyValue.setText(app.getReplacementStrategy().name());
             updateValues();
             chart.setData(stats.getSamples(), stats.getSelectedPid(),
                     app.getMessages());

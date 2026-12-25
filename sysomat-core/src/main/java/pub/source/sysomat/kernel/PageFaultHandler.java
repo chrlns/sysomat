@@ -48,14 +48,13 @@ import pub.source.sysomat.machine.mmu.Tlb;
  * remain as compatibility helpers for one address space; new code uses
  * the overloads with an explicit {@code cr3}.</p>
  *
- * <p>The default eviction strategy is FIFO, preserving the original
- * load order. {@link ReplacementStrategy#LRU} uses the simulator's
- * logical {@code last_access} knowledge, updated on TLB hits and
- * misses. {@link ReplacementStrategy#CLOCK} scans physical pool frames
- * from frame index 0: it clears A=1 bits and flushes the TLB on every
- * clear, then evicts the first A=0 frame. Newly loaded pages have A=1.
- * A guest {@link VictimSelector} still takes precedence over these
- * Java strategies; a failed guest selection falls back to FIFO.</p>
+ * <p>FIFO is the only Java eviction strategy and preserves the original
+ * load order. A guest {@link VictimSelector} takes precedence over it;
+ * a failed or invalid guest selection falls back to FIFO and reports the
+ * reason. LRU and Clock are intentionally guest SysC exercises. The
+ * handler still records logical load/access times and reads A bits to
+ * supply the guest selector's {@code loaded_at}, {@code last_access} and
+ * {@code accessed} arguments.</p>
  *
  * <p>Pinned pages live outside the pool and are never evicted. Faults
  * the handler cannot serve raise {@link UnservedPageFaultException}.
@@ -153,7 +152,6 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     private long totalFaults;
     private long servedFaults;
     private long evictions;
-    private int clockHand;
     private String lastVictimFallback;
 
     /**
@@ -245,9 +243,9 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
 
     /**
      * Sets the guest victim selector. A non-null selector takes
-     * precedence over the Java replacement strategy.
+     * precedence over Java FIFO.
      *
-     * @param selector the selector, or {@code null} for the Java strategy
+     * @param selector the selector, or {@code null} for Java FIFO
      */
     public void setVictimSelector(VictimSelector selector) {
         victimSelector = selector;
@@ -256,25 +254,22 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     /**
      * Returns the active guest victim selector.
      *
-     * @return the installed selector, or {@code null} while the Java
-     *         replacement strategy is in charge
+     * @return the installed selector, or {@code null} while Java FIFO is
+     *         in charge
      */
     public VictimSelector getVictimSelector() {
         return victimSelector;
     }
 
     /**
-     * Selects FIFO, LRU or Clock for Java eviction. Changing the
-     * strategy resets the Clock hand to physical pool frame 0.
+     * Selects the Java eviction strategy. FIFO is the only available
+     * strategy; the setter remains for API and snapshot compatibility.
      *
-     * @param strategy the new strategy, not {@code null}
+     * @param strategy {@link ReplacementStrategy#FIFO}, not {@code null}
      */
     public void setReplacementStrategy(ReplacementStrategy strategy) {
         if (strategy == null) {
             throw new IllegalArgumentException("strategy must not be null");
-        }
-        if (replacementStrategy != strategy) {
-            clockHand = 0;
         }
         replacementStrategy = strategy;
     }
@@ -282,19 +277,10 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     /**
      * Returns the strategy used for Java eviction.
      *
-     * @return the selected Java replacement strategy
+     * @return {@link ReplacementStrategy#FIFO}
      */
     public ReplacementStrategy getReplacementStrategy() {
         return replacementStrategy;
-    }
-
-    /**
-     * Returns the position of the Clock hand.
-     *
-     * @return the next physical pool frame index inspected by Clock
-     */
-    public int getClockHand() {
-        return clockHand;
     }
 
     /**
@@ -463,8 +449,8 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
-     * Clears page registrations, frame owners, fault counters and the
-     * Clock hand. Statistics listeners remain registered for a reload.
+     * Clears page registrations, frame owners and fault counters.
+     * Statistics listeners remain registered for a reload.
      */
     public void reset() {
         pages.clear();
@@ -477,7 +463,6 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         totalFaults = 0;
         servedFaults = 0;
         evictions = 0;
-        clockHand = 0;
         lastUnserved = null;
         lastVictimFallback = null;
     }
@@ -670,12 +655,10 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             return;
         }
         int slot = (leaf >>> 12) & 0xFFFFF;
-        int targetFrame = replacementStrategy == ReplacementStrategy.CLOCK
-                && victimSelector == null ? pool.acquireLowest() : pool.acquire();
+        int targetFrame = pool.acquire();
         boolean evicted = false;
         if (targetFrame < 0) {
-            targetFrame = replacementStrategy == ReplacementStrategy.CLOCK
-                    && victimSelector == null ? evictClock() : evict();
+            targetFrame = evict();
             if (targetFrame < 0) {
                 unserved(UnservedPageFaultException.Cause.NO_FREE_FRAMES,
                         faultAddress, errorCode);
@@ -724,7 +707,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         }
     }
 
-    /** Evicts through FIFO, LRU or the guest selector. */
+    /** Evicts through the guest selector or the FIFO fallback. */
     private int evict() {
         List<PageKey> candidates = collectCandidates();
         if (candidates.isEmpty()) {
@@ -742,46 +725,8 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         return -1;
     }
 
-    /** Standard Clock scan over physical pool frame indices. */
-    private int evictClock() {
-        int capacity = pool.getCapacity();
-        for (int inspected = 0; inspected < capacity * 2; inspected++) {
-            int frame = pool.getFrameAddress(clockHand);
-            clockHand = (clockHand + 1) % capacity;
-            PageKey key = frameOwners.get(frame);
-            if (key == null) {
-                continue;
-            }
-            PageInfo info = pages.get(key);
-            if (info == null || info.pinned || info.frame != frame) {
-                frameOwners.remove(frame);
-                continue;
-            }
-            if (readAccessedBit(key) != 0) {
-                clearAccessedBit(key);
-                continue;
-            }
-            loadedOrder.remove(key);
-            int freed = evictPage(key);
-            if (freed >= 0) {
-                return pool.acquire();
-            }
-        }
-        return -1;
-    }
-
     private int selectVictim(List<PageKey> candidates) {
         if (victimSelector == null) {
-            if (replacementStrategy == ReplacementStrategy.LRU) {
-                int oldest = 0;
-                for (int i = 1; i < candidates.size(); i++) {
-                    if (accessTime(candidates.get(i))
-                            < accessTime(candidates.get(oldest))) {
-                        oldest = i;
-                    }
-                }
-                return oldest;
-            }
             return 0;
         }
         int n = candidates.size();
@@ -835,26 +780,6 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             return (leaf & Mmu.ENTRY_ACCESSED) != 0 ? 1 : 0;
         } catch (MemoryRangeException e) {
             return 0;
-        }
-    }
-
-    /** Clears A and immediately flushes stale translations. */
-    private void clearAccessedBit(PageKey key) {
-        try {
-            int directory = ram.readWord(directoryAddress(key.cr3, key.virtualPage));
-            if ((directory & Mmu.ENTRY_PRESENT) == 0) {
-                return;
-            }
-            int leafAddress = (directory & Mmu.FRAME_MASK)
-                    + (key.virtualPage & 0x3FF) * 4;
-            int leaf = ram.readWord(leafAddress);
-            if ((leaf & Mmu.ENTRY_ACCESSED) != 0) {
-                ram.writeWord(leafAddress, leaf & ~Mmu.ENTRY_ACCESSED);
-                tlb.flush();
-            }
-        } catch (MemoryRangeException e) {
-            // A vanished mapping is handled as an unloadable candidate.
-            return;
         }
     }
 
@@ -977,7 +902,8 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             out.writeLong(totalFaults);
             out.writeLong(servedFaults);
             out.writeLong(evictions);
-            out.writeInt(clockHand);
+            // Version 1 reserved this integer for the legacy Clock hand.
+            out.writeInt(0);
             out.writeBoolean(lastVictimFallback != null);
             if (lastVictimFallback != null) {
                 out.writeUTF(lastVictimFallback);
@@ -992,7 +918,8 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
      * Restores handler bookkeeping saved by {@link #saveState()}. The pool
      * state must be restored as well. The current guest victim selector is
      * cleared; the containing snapshot or the UI restores it from the
-     * session's module entry.
+     * session's module entry. Legacy LRU/Clock strategy names migrate to
+     * FIFO and the legacy Clock-hand field is ignored.
      *
      * @param data serialized state, not {@code null}
      */
@@ -1042,12 +969,12 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                 restoredLast = new UnservedPageFaultException(causes[cause],
                         in.readInt(), in.readInt());
             }
-            ReplacementStrategy restoredStrategy =
-                    ReplacementStrategy.valueOf(readUtf(in));
+            ReplacementStrategy restoredStrategy = readReplacementStrategy(in);
             long restoredTotal = in.readLong();
             long restoredServedTotal = in.readLong();
             long restoredEvictions = in.readLong();
-            int restoredClockHand = in.readInt();
+            // Version 1 stored the legacy Clock hand here; FIFO ignores it.
+            in.readInt();
             String restoredFallback = in.readBoolean() ? readUtf(in) : null;
 
             pages.clear();
@@ -1071,7 +998,6 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             totalFaults = restoredTotal;
             servedFaults = restoredServedTotal;
             evictions = restoredEvictions;
-            clockHand = restoredClockHand;
             lastVictimFallback = restoredFallback;
             victimSelector = null;
         } catch (IOException e) {
@@ -1087,6 +1013,21 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
 
     private static PageKey readKey(DataInputStream in) throws IOException {
         return new PageKey(in.readInt(), in.readInt());
+    }
+
+    /**
+     * Reads a current or legacy strategy name. LRU and Clock snapshots
+     * remain readable but migrate to the only supported Java strategy.
+     */
+    private static ReplacementStrategy readReplacementStrategy(
+            DataInputStream in) throws IOException {
+        String name = readUtf(in);
+        if (name.equals(ReplacementStrategy.FIFO.name())
+                || name.equals("LRU") || name.equals("CLOCK")) {
+            return ReplacementStrategy.FIFO;
+        }
+        throw new IllegalArgumentException(
+                "unknown replacement strategy: " + name);
     }
 
     /** Checks a nested UTF length before readUTF allocates its buffer. */

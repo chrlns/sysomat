@@ -413,7 +413,7 @@ public class MainWindow extends JFrame {
         }
     }
 
-    /** GUI-6a: restores the Java page-replacement strategy of the machine. */
+    /** GUI-6a: restores the machine's Java FIFO page replacement. */
     private void resetVictimModule() {
         try {
             controller.mutateSync("reset page-replacement module",

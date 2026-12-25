@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,7 +29,7 @@ import pub.source.sysomat.machine.devices.SwapDevice;
 import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.Tlb;
 
-/** Machine-level tests for the selectable replacement strategies (T8.2). */
+/** Machine-level tests for FIFO replacement and page-fault bookkeeping. */
 class PageReplacementHandlerTest {
 
     private static final int[] REFERENCES = {1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5};
@@ -37,55 +39,54 @@ class PageReplacementHandlerTest {
     private static final int PERMISSIONS = Mmu.ENTRY_RW | Mmu.ENTRY_US;
 
     @Test
-    void requiredReferenceStringMatchesFifoAndLruCounts() {
-        assertEquals(9, runReferences(3, ReplacementStrategy.FIFO));
-        assertEquals(10, runReferences(4, ReplacementStrategy.FIFO));
-        assertEquals(10, runReferences(3, ReplacementStrategy.LRU));
-        assertEquals(8, runReferences(4, ReplacementStrategy.LRU));
+    void requiredReferenceStringMatchesFifoCounts() {
+        assertEquals(9, runReferences(3));
+        assertEquals(10, runReferences(4));
     }
 
     @Test
-    void clockGoldenSequenceAndFaultCount() {
-        Harness harness = new Harness(3, ReplacementStrategy.CLOCK);
-        boolean[] expected = {true, true, true, true, true, true, true,
-                false, false, true, true, false};
-        for (int i = 0; i < REFERENCES.length; i++) {
-            long before = harness.handler.getPageFaultCount();
-            harness.access(REFERENCES[i]);
-            assertEquals(expected[i],
-                    harness.handler.getPageFaultCount() > before,
-                    "fault pattern at reference " + i);
+    void fifoIsTheOnlyJavaStrategy() {
+        assertEquals(1, ReplacementStrategy.values().length);
+        assertEquals(ReplacementStrategy.FIFO, ReplacementStrategy.values()[0]);
+        assertEquals(ReplacementStrategy.FIFO,
+                new Harness(2).handler.getReplacementStrategy());
+    }
+
+    @Test
+    void legacyHandlerStrategiesMigrateToFifo() throws Exception {
+        for (String legacy : List.of("LRU", "CLOCK")) {
+            Harness harness = new Harness(2);
+            harness.access(1);
+            harness.access(2);
+            byte[] state = withHandlerStrategy(
+                    harness.handler.saveState(), legacy);
+
+            harness.handler.reset();
+            harness.handler.restoreState(state);
+
+            assertEquals(ReplacementStrategy.FIFO,
+                    harness.handler.getReplacementStrategy());
+            harness.access(3);
+            assertEquals(-1, harness.handler.getFrameOf(PD, 1),
+                    "the nonzero legacy Clock hand does not change FIFO");
+            assertEquals(POOL, harness.handler.getFrameOf(PD, 3));
+            assertEquals(POOL + Mmu.PAGE_SIZE,
+                    harness.handler.getFrameOf(PD, 2));
         }
-        assertEquals(9, harness.handler.getPageFaultCount());
     }
 
     @Test
-    void clockStartsAtFrameZeroClearsAAndFlushes() {
-        Harness harness = new Harness(2, ReplacementStrategy.CLOCK);
-        harness.access(1);
-        harness.access(2);
-        assertEquals(0, harness.handler.getClockHand());
-        long flushes = harness.tlb.getFlushCount();
-
-        harness.access(3);
-
-        assertEquals(-1, harness.handler.getFrameOf(PD, 1),
-                "frame 0 is the first Clock victim");
-        assertEquals(POOL, harness.handler.getFrameOf(PD, 3));
-        assertEquals(POOL + Mmu.PAGE_SIZE,
-                harness.handler.getFrameOf(PD, 2));
-        assertEquals(1, harness.handler.getClockHand());
-        assertEquals(0, harness.leaf(2) & Mmu.ENTRY_ACCESSED,
-                "the second frame's A bit was cleared during the scan");
-        assertTrue((harness.leaf(3) & Mmu.ENTRY_ACCESSED) != 0,
-                "the newly loaded page has A=1");
-        assertTrue(harness.tlb.getFlushCount() >= flushes + 3,
-                "two A clears and the eviction each flush the TLB");
+    void unknownHandlerStrategyIsRejected() throws Exception {
+        Harness harness = new Harness(2);
+        byte[] state = withHandlerStrategy(
+                harness.handler.saveState(), "UNKNOWN");
+        assertThrows(IllegalArgumentException.class,
+                () -> harness.handler.restoreState(state));
     }
 
     @Test
     void lowCr3BitsAreNormalizedEverywhere() {
-        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        Harness harness = new Harness(2);
         int unaligned = PD | 0xFFF;
         List<Integer> observedCr3 = new ArrayList<>();
         harness.handler.addStatisticsListener(
@@ -131,7 +132,7 @@ class PageReplacementHandlerTest {
 
     @Test
     void equalVirtualPagesInTwoAddressSpacesStayIndependent() {
-        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        Harness harness = new Harness(2);
         int pd2 = 0x9000;
         int pt2 = 0xA000;
         harness.memory.writeWord(pd2, pt2 | Mmu.ENTRY_PRESENT);
@@ -155,7 +156,7 @@ class PageReplacementHandlerTest {
 
     @Test
     void statisticsListenerReceivesAccessAndFaultEvents() {
-        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        Harness harness = new Harness(2);
         List<String> events = new ArrayList<>();
         PageFaultHandler.StatisticsListener listener =
                 new PageFaultHandler.StatisticsListener() {
@@ -192,7 +193,7 @@ class PageReplacementHandlerTest {
 
     @Test
     void statisticsListenerReceivesPageTransferEvents() {
-        Harness harness = new Harness(1, ReplacementStrategy.FIFO);
+        Harness harness = new Harness(1);
         List<String> events = new ArrayList<>();
         harness.handler.addStatisticsListener(
                 new PageFaultHandler.StatisticsListener() {
@@ -222,7 +223,7 @@ class PageReplacementHandlerTest {
 
     @Test
     void statisticsListenerSnapshotSurvivesRegistrationChanges() {
-        Harness harness = new Harness(2, ReplacementStrategy.FIFO);
+        Harness harness = new Harness(2);
         int[] calls = {0, 0};
         PageFaultHandler.StatisticsListener removing =
                 new PageFaultHandler.StatisticsListener() {
@@ -255,7 +256,7 @@ class PageReplacementHandlerTest {
 
     @Test
     void tlbListenerIgnoresWildAccessInsteadOfThrowingOrMisattributing() {
-        Harness harness = new Harness(2, ReplacementStrategy.LRU);
+        Harness harness = new Harness(2);
         int pd2 = 0x9000;
         int pt2 = 0xA000;
         harness.memory.writeWord(pd2, pt2 | Mmu.ENTRY_PRESENT);
@@ -278,7 +279,7 @@ class PageReplacementHandlerTest {
 
     @Test
     void globalPoolEvictionUsesTheVictimsOwnAddressSpace() {
-        Harness harness = new Harness(1, ReplacementStrategy.FIFO);
+        Harness harness = new Harness(1);
         int pd2 = 0x9000;
         int pt2 = 0xA000;
         harness.memory.writeWord(pd2, pt2 | Mmu.ENTRY_PRESENT);
@@ -304,8 +305,43 @@ class PageReplacementHandlerTest {
         assertEquals(1, harness.handler.getPageFaultCount(pd2));
     }
 
-    private static long runReferences(int frames, ReplacementStrategy strategy) {
-        Harness harness = new Harness(frames, strategy);
+    /**
+     * Replaces the strategy UTF and sets a nonzero legacy Clock hand in a
+     * version-1 handler state.
+     */
+    private static byte[] withHandlerStrategy(byte[] state, String strategy)
+            throws Exception {
+        // After the strategy UTF come three longs, the legacy Clock-hand
+        // integer and the nullable-fallback boolean: 29 bytes in total.
+        int suffixLength = 3 * Long.BYTES + Integer.BYTES + 1;
+        int offset = state.length - suffixLength - 2
+                - ReplacementStrategy.FIFO.name().length();
+        int oldLength = ((state[offset] & 0xFF) << 8)
+                | (state[offset + 1] & 0xFF);
+        assertEquals(ReplacementStrategy.FIFO.name().length(), oldLength);
+        int oldEnd = offset + 2 + oldLength;
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.write(state, 0, offset);
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeUTF(strategy);
+        out.flush();
+        int newStrategyEnd = bytes.size();
+        bytes.write(state, oldEnd, state.length - oldEnd);
+        byte[] migrated = bytes.toByteArray();
+        putInt(migrated, newStrategyEnd + 3 * Long.BYTES, 1);
+        return migrated;
+    }
+
+    /** Writes one big-endian integer used by DataOutputStream. */
+    private static void putInt(byte[] data, int offset, int value) {
+        data[offset] = (byte) (value >>> 24);
+        data[offset + 1] = (byte) (value >>> 16);
+        data[offset + 2] = (byte) (value >>> 8);
+        data[offset + 3] = (byte) value;
+    }
+
+    private static long runReferences(int frames) {
+        Harness harness = new Harness(frames);
         for (int page : REFERENCES) {
             harness.access(page);
         }
@@ -322,7 +358,7 @@ class PageReplacementHandlerTest {
         private long clock;
         private long faultsBefore;
 
-        private Harness(int frames, ReplacementStrategy strategy) {
+        private Harness(int frames) {
             memory.writeWord(PD, PT | Mmu.ENTRY_PRESENT);
             for (int page = 1; page <= 5; page++) {
                 mapSwapped(PD, PT, page, page - 1);
@@ -334,7 +370,6 @@ class PageReplacementHandlerTest {
             }
             handler = new PageFaultHandler(memory, tlb, swap,
                     new FramePool(POOL, frames));
-            handler.setReplacementStrategy(strategy);
             handler.setClock(() -> clock++);
             for (int page = 1; page <= 5; page++) {
                 handler.defineSwappedPage(PD, page, page - 1, PERMISSIONS);

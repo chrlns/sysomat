@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 
 import pub.source.sysomat.kernel.BootInfo;
 import pub.source.sysomat.kernel.PageFaultHandler;
-import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.mmu.Mmu;

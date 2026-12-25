@@ -72,18 +72,6 @@ class FramePoolTest {
     }
 
     @Test
-    void lowestAcquisitionIgnoresFifoRotation() {
-        FramePool pool = new FramePool(0x7000, 3);
-        assertEquals(0x7000, pool.acquire());
-        pool.release(0x7000);
-        assertEquals(List.of(0x8000, 0x9000, 0x7000), pool.getFreeFrames());
-        assertEquals(0x7000, pool.acquireLowest());
-        assertEquals(0x8000, pool.acquireLowest());
-        assertEquals(0x9000, pool.acquireLowest());
-        assertEquals(-1, pool.acquireLowest());
-    }
-
-    @Test
     void frameIndicesMapToPhysicalAddresses() {
         FramePool pool = new FramePool(0x7000, 3);
         assertEquals(0x7000, pool.getFrameAddress(0));

@@ -172,7 +172,8 @@ class ProgramEditorPanelTest {
     @DisplayName("module reset clears the installed note and any old error")
     void moduleResetClearsEditorFeedback() {
         ProgramEditorModel model = new ProgramEditorModel();
-        ProgramEditorPanel panel = new ProgramEditorPanel(germanModel(), model);
+        AppModel appModel = germanModel();
+        ProgramEditorPanel panel = new ProgramEditorPanel(appModel, model);
 
         panel.showModuleInstalled();
         assertTrue(labels(panel).stream().anyMatch(label ->
@@ -184,7 +185,7 @@ class ProgramEditorPanelTest {
                 "Modul installiert".equals(label.getText())),
                 "reset must not leave the installed note in the editor");
         assertTrue(labels(panel).stream().anyMatch(label ->
-                "Modul deaktiviert; Java-Standard wiederhergestellt"
+                appModel.getMessages().get("editor.module.reset.done")
                         .equals(label.getText())),
                 "reset shows its own localized feedback");
 

@@ -63,11 +63,8 @@ final class MemoryLabPanel extends JPanel {
         /** Drops all TLB entries. */
         void flushTlb();
 
-        /** Selects the Java replacement strategy. */
-        void setReplacementStrategy(ReplacementStrategy strategy);
-
         /** Rebuilds the machine with a new frame-pool capacity. */
-        void configureFramePool(int frameCount, ReplacementStrategy strategy);
+        void configureFramePool(int frameCount);
     }
 
     private final AppModel app;
@@ -84,8 +81,7 @@ final class MemoryLabPanel extends JPanel {
     private final JLabel processDetail = new JLabel();
     private final JButton flushButton = new JButton();
     private final JLabel strategyCaption = new JLabel();
-    private final JComboBox<ReplacementStrategy> strategyCombo =
-            new JComboBox<>(ReplacementStrategy.values());
+    private final JLabel strategyValue = new JLabel();
     private final JLabel framesCaption = new JLabel();
     private final JSpinner framesSpinner = new JSpinner(
             new SpinnerNumberModel(4, 1, 65536, 1));
@@ -122,7 +118,7 @@ final class MemoryLabPanel extends JPanel {
         controls.add(processCombo);
         controls.add(flushButton);
         controls.add(strategyCaption);
-        controls.add(strategyCombo);
+        controls.add(strategyValue);
         controls.add(framesCaption);
         controls.add(framesSpinner);
         controls.add(applyFramesButton);
@@ -215,21 +211,11 @@ final class MemoryLabPanel extends JPanel {
                 actionHandler.flushTlb();
             }
         });
-        strategyCombo.addActionListener(event -> {
-            ReplacementStrategy strategy =
-                    (ReplacementStrategy) strategyCombo.getSelectedItem();
-            if (!updating && actionHandler != null && strategy != null) {
-                actionHandler.setReplacementStrategy(strategy);
-            }
-        });
         applyFramesButton.addActionListener(event -> {
-            ReplacementStrategy strategy =
-                    (ReplacementStrategy) strategyCombo.getSelectedItem();
-            if (actionHandler != null && strategy != null) {
+            if (actionHandler != null) {
                 try {
                     actionHandler.configureFramePool(
-                            ((Number) framesSpinner.getValue()).intValue(),
-                            strategy);
+                            ((Number) framesSpinner.getValue()).intValue());
                 } catch (RuntimeException invalid) {
                     JOptionPane.showMessageDialog(this,
                             app.getMessages().get("memory.config.failed.text"),
@@ -391,7 +377,7 @@ final class MemoryLabPanel extends JPanel {
             ReplacementStrategy strategy = snapshot.getFrameCount() > 0
                     ? snapshot.getReplacementStrategy()
                     : app.getReplacementStrategy();
-            strategyCombo.setSelectedItem(strategy);
+            strategyValue.setText(strategy.name());
             int configured = app.getFramePoolFrames();
             if (configured != lastConfiguredFrames) {
                 if (configured > 0) {
@@ -404,7 +390,6 @@ final class MemoryLabPanel extends JPanel {
                     strategy));
             boolean enabled = actionHandler != null;
             flushButton.setEnabled(enabled);
-            strategyCombo.setEnabled(enabled);
             framesSpinner.setEnabled(enabled);
             applyFramesButton.setEnabled(enabled && app.canConfigureMemory());
             applyFramesButton.setToolTipText(app.getMessages().get(

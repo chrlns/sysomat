@@ -26,7 +26,7 @@ import pub.source.sysomat.machine.mmu.Mmu;
 class LoaderReplacementTest {
 
     @Test
-    void rebuildChangesGeometryAndStrategyAndRetainsProcessOrder()
+    void rebuildChangesGeometryAndRetainsProcessOrder()
             throws Exception {
         Loader original = new Loader(2 * 1024 * 1024, 1024,
                 BootInfo.DEFAULT_MAX_PROCESSES, 2 * Mmu.PAGE_SIZE);
@@ -42,12 +42,12 @@ class LoaderReplacementTest {
         original.createProcess(program);
 
         Loader rebuilt = original.rebuildWithFramePool(3,
-                ReplacementStrategy.LRU);
+                ReplacementStrategy.FIFO);
 
         assertNotSame(original, rebuilt);
         assertEquals(2, original.getFramePool().getCapacity());
         assertEquals(3, rebuilt.getFramePool().getCapacity());
-        assertEquals(ReplacementStrategy.LRU,
+        assertEquals(ReplacementStrategy.FIFO,
                 rebuilt.getPageFaultHandler().getReplacementStrategy());
         assertEquals(2, rebuilt.getKernel().getTable().size());
         assertEquals(1, rebuilt.getKernel().getRunning().getPid());
@@ -61,17 +61,12 @@ class LoaderReplacementTest {
     }
 
     @Test
-    void realMmuReferenceStringMatchesAllStrategyCounts() throws Exception {
-        assertEquals(9, runRealReferenceMachine(3, ReplacementStrategy.FIFO));
-        assertEquals(10, runRealReferenceMachine(4, ReplacementStrategy.FIFO));
-        assertEquals(10, runRealReferenceMachine(3, ReplacementStrategy.LRU));
-        assertEquals(8, runRealReferenceMachine(4, ReplacementStrategy.LRU));
-        assertEquals(9, runRealReferenceMachine(3, ReplacementStrategy.CLOCK));
-        assertEquals(10, runRealReferenceMachine(4, ReplacementStrategy.CLOCK));
+    void realMmuReferenceStringMatchesFifoCounts() throws Exception {
+        assertEquals(9, runRealReferenceMachine(3));
+        assertEquals(10, runRealReferenceMachine(4));
     }
 
-    private static long runRealReferenceMachine(int frames,
-            ReplacementStrategy strategy) throws Exception {
+    private static long runRealReferenceMachine(int frames) throws Exception {
         int[] references = {1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5};
         StringBuilder source = new StringBuilder("section .text\nstart:\n");
         for (int page : references) {
@@ -94,7 +89,6 @@ class LoaderReplacementTest {
         Loader loader = new Loader(2 * 1024 * 1024, 1024,
                 BootInfo.DEFAULT_MAX_PROCESSES, frames * Mmu.PAGE_SIZE);
         loader.load(new Assembler().assemble(source.toString()));
-        loader.getPageFaultHandler().setReplacementStrategy(strategy);
         Process process = loader.getKernel().getRunning();
 
         loader.getCpu().run(2000);

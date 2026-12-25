@@ -31,9 +31,9 @@ import pub.source.sysomat.lang.sysc.SyscUnit;
  * <p>The module must define the upcall function {@code page_victim}
  * (AGENTS.md section 3.3). Installing maps the module into the running
  * machine and lets a {@link GuestVictimSelector} consult it for the
- * eviction victim; every invalid guest decision falls back to the
- * Java replacement strategy and joins the run protocol through the
- * kernel's event log. Reset restores the plain Java strategy.</p>
+ * eviction victim; every invalid guest decision falls back to Java FIFO
+ * and joins the run protocol through the kernel's event log. Reset
+ * restores the plain Java FIFO handler.</p>
  */
 final class VictimModuleInstaller {
 
@@ -152,10 +152,9 @@ final class VictimModuleInstaller {
 
     /**
      * Removes the installed guest victim selector: the page-fault
-     * handler returns to its Java replacement strategy (FIFO, LRU or
-     * Clock). The mapped module pages stay in memory but nothing
-     * references them any more. The call must run under the machine
-     * write lock.
+     * handler returns to Java FIFO. The mapped module pages stay in
+     * memory but nothing references them any more. The call must run
+     * under the machine write lock.
      *
      * @param loader the running machine, not {@code null}
      * @throws IllegalArgumentException if the loader is {@code null}

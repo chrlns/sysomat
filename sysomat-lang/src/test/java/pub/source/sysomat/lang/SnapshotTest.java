@@ -14,13 +14,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.util.List;
+
 import pub.source.sysomat.kernel.BootInfo;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.Registers;
-import java.util.List;
+import pub.source.sysomat.machine.mmu.Mmu;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -261,6 +266,27 @@ class SnapshotTest {
     }
 
     @Test
+    void legacySessionStrategiesMigrateToFifo() throws Exception {
+        Loader loader = new Loader(RAM, 8, BootInfo.DEFAULT_MAX_PROCESSES,
+                2 * Mmu.PAGE_SIZE);
+        byte[] image = MachineSnapshot.saveForSession(loader);
+
+        for (String legacy : List.of("LRU", "CLOCK")) {
+            Loader restored = MachineSnapshot.restore(
+                    withSessionStrategy(image, legacy));
+            assertEquals(ReplacementStrategy.FIFO,
+                    restored.getPageFaultHandler().getReplacementStrategy());
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> MachineSnapshot.restore(
+                        withSessionStrategy(image, "UNKNOWN")));
+        assertThrows(IllegalArgumentException.class,
+                () -> MachineSnapshot.restore(withSessionStrategies(image,
+                        ReplacementStrategy.FIFO.name(), "UNKNOWN")),
+                "an unknown nested handler strategy is also rejected");
+    }
+
+    @Test
     void malformedSnapshotsAreRefused() throws Exception {
         assertThrows(IllegalArgumentException.class,
                 () -> MachineSnapshot.restore(null));
@@ -315,6 +341,86 @@ class SnapshotTest {
         }
     }
 
+    /** Sets the same legacy strategy in the session header and handler. */
+    private static byte[] withSessionStrategy(byte[] image, String strategy)
+            throws Exception {
+        return withSessionStrategies(image, strategy, strategy);
+    }
+
+    /**
+     * Replaces both strategy UTFs and sets a nonzero legacy Clock hand.
+     * The fixture has no guest modules and no pending fallback reason.
+     */
+    private static byte[] withSessionStrategies(byte[] image,
+            String headerStrategy, String handlerStrategy) throws Exception {
+        // Six integers precede the header strategy: magic, version, RAM,
+        // swap, maximum processes and frame-pool size.
+        int headerOffset = 6 * Integer.BYTES;
+        int headerOldLength = utfLength(image, headerOffset);
+        assertEquals(ReplacementStrategy.FIFO.name().length(),
+                headerOldLength);
+        int headerOldEnd = headerOffset + 2 + headerOldLength;
+
+        // The session trailer is two boolean module flags and two integers.
+        int handlerEnd = image.length - 2 - 2 * Integer.BYTES;
+        assertEquals(0, image[handlerEnd], "no guest scheduler");
+        assertEquals(0, image[handlerEnd + 1], "no guest victim selector");
+        assertEquals(0, image[handlerEnd - 1], "no fallback reason");
+        int handlerSuffix = 3 * Long.BYTES + Integer.BYTES + 1;
+        int handlerOffset = handlerEnd - handlerSuffix - 2
+                - ReplacementStrategy.FIFO.name().length();
+        int handlerOldLength = utfLength(image, handlerOffset);
+        assertEquals(ReplacementStrategy.FIFO.name().length(),
+                handlerOldLength);
+        int handlerOldEnd = handlerOffset + 2 + handlerOldLength;
+        int handlerStateOffset = findHandlerState(image, handlerEnd);
+        int handlerLengthOffset = handlerStateOffset - Integer.BYTES;
+        int oldHandlerLength = getInt(image, handlerLengthOffset);
+        assertEquals(handlerEnd, handlerStateOffset + oldHandlerLength);
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.write(image, 0, headerOffset);
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeUTF(headerStrategy);
+        out.flush();
+        bytes.write(image, headerOldEnd, handlerOffset - headerOldEnd);
+        out.writeUTF(handlerStrategy);
+        out.flush();
+        int newHandlerStrategyEnd = bytes.size();
+        bytes.write(image, handlerOldEnd, image.length - handlerOldEnd);
+        byte[] migrated = bytes.toByteArray();
+        // All fixture strategy names are ASCII, so their UTF length deltas
+        // are the String length deltas. Move the enclosing state length too.
+        int headerDelta = headerStrategy.length()
+                - ReplacementStrategy.FIFO.name().length();
+        int handlerDelta = handlerStrategy.length()
+                - ReplacementStrategy.FIFO.name().length();
+        putInt(migrated, handlerLengthOffset + headerDelta,
+                oldHandlerLength + handlerDelta);
+        putInt(migrated, newHandlerStrategyEnd + 3 * Long.BYTES, 1);
+        return migrated;
+    }
+
+    /** Finds the unique nested page-fault handler state in this fixture. */
+    private static int findHandlerState(byte[] image, int handlerEnd) {
+        int found = -1;
+        for (int offset = 0; offset + 2 * Integer.BYTES <= handlerEnd;
+                offset++) {
+            if (getInt(image, offset) == 0x50465331
+                    && getInt(image, offset + Integer.BYTES) == 1) {
+                assertEquals(-1, found, "duplicate handler-state marker");
+                found = offset;
+            }
+        }
+        assertTrue(found >= 0, "handler-state marker is present");
+        return found;
+    }
+
+    /** Reads one unsigned short UTF length used by DataOutputStream. */
+    private static int utfLength(byte[] data, int offset) {
+        return ((data[offset] & 0xFF) << 8) | (data[offset + 1] & 0xFF);
+    }
+
     private static byte[] header(int ramSize, int swapSlots, int maxProcesses) {
         byte[] data = new byte[5 * 4];
         putInt(data, 0, MachineSnapshot.MAGIC);
@@ -331,5 +437,13 @@ class SnapshotTest {
         data[offset + 1] = (byte) (value >>> 16);
         data[offset + 2] = (byte) (value >>> 8);
         data[offset + 3] = (byte) value;
+    }
+
+    /** Reads one big-endian integer used by DataOutputStream. */
+    private static int getInt(byte[] data, int offset) {
+        return ((data[offset] & 0xFF) << 24)
+                | ((data[offset + 1] & 0xFF) << 16)
+                | ((data[offset + 2] & 0xFF) << 8)
+                | (data[offset + 3] & 0xFF);
     }
 }

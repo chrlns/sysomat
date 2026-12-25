@@ -1,31 +1,32 @@
-# Page replacement strategies and live statistics (T8.2/T8.3)
+# Page replacement and live statistics (T8.2/T8.3)
 
-## Strategies
+## Strategy
 
-`pub.source.sysomat.kernel.ReplacementStrategy` selects the Java
-page-fault handler's eviction policy. FIFO remains the default and
-preserves the original load-order behavior.
+`pub.source.sysomat.kernel.ReplacementStrategy` remains as the public API
+and snapshot type, but **FIFO is the only Java strategy**. FIFO evicts the
+longest-loaded page; hits do not change the order. The memory laboratory
+and page-fault tab show this fixed value as a read-only label, not a
+selector. `LoaderReplacementTest` verifies FIFO through the real CPU, MMU
+and TLB.
 
-| Strategy | Eviction rule |
-|---|---|
-| FIFO | Evict the longest-loaded page. Hits do not change the order. |
-| LRU | Evict the page with the oldest logical `last_access`. TLB hits and misses refresh that time. |
-| Clock | Scan physical pool frames from index 0. Clear A=1 and advance; evict the first A=0 frame and advance. New loads have A=1. |
+LRU and Clock are deliberately exercises for guest SysC `page_victim`
+modules, not Java alternatives. The handler still supplies `loaded_at`,
+`last_access`, and `accessed` so students can implement those policies.
+A registered guest `VictimSelector` takes precedence over Java FIFO. Every
+invalid result, exception, budget overrun, or other failed guest choice
+falls back to FIFO and reports the reason. Candidates from multiple
+address spaces carry their own page-table A bits and logical times, but
+the array has no `cr3` element.
 
-Every Clock A-bit clear flushes the TLB immediately. The eviction that
-follows flushes it again, so no stale translation can survive either
-operation. Changing strategy or resetting the handler returns the Clock
-hand to frame 0. Clock also acquires free frames with
-`FramePool.acquireLowest()`, so loader staging cannot rotate its
-ascending frame-index fill order; FIFO and LRU keep the ordinary FIFO
-free-list behavior. `LoaderReplacementTest` verifies all three strategies
-through the real CPU, MMU and TLB.
+Legacy session snapshots naming `LRU` or `CLOCK` remain readable and
+migrate to FIFO; the old Clock-hand field is ignored. This is deliberately
+not an algorithm-preserving restore: execution after the restore follows
+FIFO. Unknown strategy names are still rejected.
 
-A registered guest `VictimSelector` takes precedence over the Java
-strategy. An invalid or failed guest choice still falls back to FIFO.
-The candidate arrays retain their T6.6 contract; candidates from
-multiple address spaces carry their own page-table A bits and logical
-times, but the array has no `cr3` element.
+Source migration is intentionally breaking: callers using
+`ReplacementStrategy.LRU` or `ReplacementStrategy.CLOCK` must remove the
+Java strategy selection and recompile. New machines default to FIFO; to
+retain LRU or Clock behavior, install a SysC `page_victim` module instead.
 
 ## Address spaces and statistics
 
@@ -65,8 +66,8 @@ pages accessed per `cr3` in that interval. The fault rate is
 `faultsInWindow * 1000.0 / duration`. Global faults include every
 reported address space, even one no longer present in the process table;
 per-process rows map events through the process contexts' `cr3` values
-at sample time. Changing FIFO/LRU/Clock takes effect without rebuilding
-the machine, so the effect on subsequent live samples can be observed.
+at sample time. The Java strategy remains fixed at FIFO; process selection
+and the sampling window can be changed live.
 
 The selectable window ranges from 1 through 1,000,000 logical ticks.
 The UI retains at most 100,000 raw events and 10,000 samples. Events
@@ -81,8 +82,9 @@ PNG rendering uses `BufferedImage`/`ImageIO` in the UI module.
 
 ## Changing the frame count
 
-`Loader.rebuildWithFramePool(frameCount, strategy)` starts a fresh
-machine with the retained programs in their original process order.
+`Loader.rebuildWithFramePool(frameCount, ReplacementStrategy.FIFO)` starts
+a fresh machine with the retained programs in their original process order.
+The strategy argument remains for API compatibility and is fixed at FIFO.
 It is deliberately not an in-place resize: logical time, process state
 and page contents start over. The UI's **Apply/reset** action pauses the
 controller, preserves breakpoints, language and theme, and then fires
@@ -107,6 +109,7 @@ therefore retains its historical limitation: a loader restored from that
 format has no retained `Program` objects and rejects this rebuild. GUI-6
 sessions use `MachineSnapshot.saveForSession(Loader)` (session snapshot
 version 2), which additionally stores the pool geometry, retained program
-images, Java page-fault registrations and counters, pool free-list/Clock
-state, replacement strategy, and guest scheduler/victim addresses. The
-original snapshot API and its tests remain unchanged.
+images, Java page-fault registrations and counters, pool free-list state,
+the fixed FIFO strategy, and guest scheduler/victim addresses. Legacy
+LRU/Clock names migrate to FIFO as described above. The original snapshot
+API and its format remain unchanged.

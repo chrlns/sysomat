@@ -206,7 +206,7 @@ Der Tab **Speicher-Labor** enthält:
 - eine Prozessauswahl mit PID und Zustand;
 - Details zu CR3, Exit-Code, Fehlerursache und Java-Seitenfehlern;
 - die Schaltfläche **TLB leeren / Flush TLB**;
-- die Strategieauswahl **FIFO**, **LRU** oder **CLOCK**;
+- die schreibgeschützte, feste Java-Strategie **FIFO**;
 - die Rahmenzahl und **Übernehmen/Reset / Apply/reset**;
 - einen Baum der Seitenverzeichnis- und Seitentabelleneinträge;
 - einen Bit-Editor für P, R/W, U/S, A, D und SW;
@@ -215,6 +215,12 @@ Der Tab **Speicher-Labor** enthält:
 - einen Subtab **Seitenrahmen** neben **TLB** mit einem Rechteck pro physischem
   4-KiB-Rahmen, Details zu virtuellen Zuordnungen und PIDs, einer Swap-Tabelle
   sowie Page-in/Page-out-Markierungen mit logischer Zeit.
+
+Der Java-Seitenersatz ist bewusst nur FIFO. LRU und Clock können als
+SysC-`page_victim`-Module implementiert werden. Jede ungültige oder
+fehlgeschlagene Gast-Entscheidung fällt auf FIFO zurück. Ältere Sessions
+mit LRU oder Clock bleiben lesbar, arbeiten nach dem Wiederherstellen aber
+mit FIFO weiter, nicht mit dem bisherigen Algorithmus.
 
 Das Ändern von Bits ist eine manuelle Maschineneingriffsmöglichkeit. Ein
 automatischer TLB-Flush erfolgt durch den Bit-Editor nicht; bei Bedarf muss
@@ -243,7 +249,7 @@ Der Tab **Seitenfehler** ist für Maschinen mit Rahmenpool gedacht. Er zeigt:
 - globale Werte oder die Werte des ausgewählten Prozesses;
 - das Working Set in Seiten und die Seitenfehlerrate pro 1.000 logische Ticks;
 - ein konfigurierbares Fenster von 1 bis 1.000.000 Ticks (Standard 1.000);
-- die live umschaltbare Strategie FIFO, LRU oder CLOCK;
+- dieselbe schreibgeschützte, feste Java-Strategie FIFO;
 - verworfene Ereignisse, falls der begrenzte Ereignis-/Stichprobenpuffer
   überschritten wird;
 - **CSV exportieren…** und **PNG exportieren…** für die dargestellten Daten.

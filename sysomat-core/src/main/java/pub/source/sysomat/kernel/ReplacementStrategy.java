@@ -11,34 +11,21 @@
 package pub.source.sysomat.kernel;
 
 /**
- * The page replacement strategies a full frame pool can apply (task
- * T8.2, AGENTS.md section 3.3): which loaded page is evicted next when
- * no free frame is left. The memory laboratory lets the user switch
- * strategies and observes the resulting live working sets and Java-handler
- * page-fault rates in logical time (tasks T8.2 and T8.3).
+ * The page-replacement strategy of the Java page-fault handler. FIFO is
+ * deliberately the only Java strategy: LRU and Clock are exercises for a
+ * guest {@code page_victim} implementation in SysC, not selectable Java
+ * alternatives (AGENTS.md section 3.3).
+ *
+ * <p>The type remains in the public API and snapshot format for
+ * compatibility. Snapshot readers accept the legacy names {@code LRU} and
+ * {@code CLOCK} and migrate them to {@link #FIFO}.</p>
  */
 public enum ReplacementStrategy {
 
     /**
      * First in, first out: evicts the page that has been loaded longest.
-     * A hit does not change the eviction order.
+     * A hit does not change the eviction order. A failed or invalid guest
+     * victim choice also uses this order.
      */
-    FIFO,
-
-    /**
-     * Least recently used: evicts the page whose last access lies oldest
-     * in logical time. Every hit refreshes the recency of the page.
-     */
-    LRU,
-
-    /**
-     * Clock (second chance): the frames form a circular buffer scanned by
-     * a hand that starts at frame index 0. Free frames are filled in
-     * ascending index order and a newly loaded page starts with its
-     * accessed bit (A) set; a hit sets the A bit of the hit frame. When a
-     * frame is needed, the hand clears a set A bit and advances; it
-     * replaces the page in a frame whose A bit is clear and then advances
-     * to the next frame.
-     */
-    CLOCK
+    FIFO
 }

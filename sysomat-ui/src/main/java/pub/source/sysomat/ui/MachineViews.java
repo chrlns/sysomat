@@ -220,9 +220,6 @@ public final class MachineViews extends JPanel {
         if (memoryPanel != null) {
             memoryPanel.setActionHandler(handler);
         }
-        if (pageFaultPanel != null) {
-            pageFaultPanel.setActionHandler(handler);
-        }
     }
 
     private void createModels(Loader loader) {
@@ -390,7 +387,6 @@ public final class MachineViews extends JPanel {
         memoryPanel.setActionHandler(memoryLabActionHandler);
         tabs.addTab(null, memoryPanel);
         pageFaultPanel = new PageFaultPanel(model, pageFaultModel);
-        pageFaultPanel.setActionHandler(memoryLabActionHandler);
         tabs.addTab(null, pageFaultPanel);
         editorPanel = new ProgramEditorPanel(model,
                 projectModel.getSelected().getModel());

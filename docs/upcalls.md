@@ -70,10 +70,11 @@ of section 5.
 
 ## 3. Validity of the result
 
-The kernel validates a guest decision and falls back to the Java
-strategy when the guest does not decide (AGENTS.md section 3.3,
-"Upcall"). A fallback is reported as a kernel event
-(`reportUpcallFallback`), and the Java decision stands.
+The kernel validates a guest decision and applies the Java default when
+the guest does not decide (AGENTS.md section 3.3, "Upcall"): the scheduler
+fallback for `sched_pick`, or FIFO page replacement for `page_victim`.
+A fallback is reported as a kernel event (`reportUpcallFallback`), and the
+Java decision stands.
 
 **`sched_pick`** returns a PID. The result is valid when it:
 
@@ -91,6 +92,8 @@ here.
 
 **`page_victim`** returns a candidate index in `0 .. n-1`. An index
 outside that range is invalid and falls back to the handler's FIFO order.
+Every exception, budget overrun, or other failed guest choice uses the same
+FIFO fallback; Java LRU and Clock strategies do not exist.
 
 ## 4. The scratch page
 
@@ -111,8 +114,9 @@ load.
 
 ## 5. Failure modes and the budget
 
-An upcall fails — and the Java strategy decides — when any of these
-happens (`UpcallFailedException.Reason`):
+An upcall fails — and the Java default decision applies (scheduler
+fallback or FIFO for `page_victim`) — when any of these happens
+(`UpcallFailedException.Reason`):
 
 | Reason | Cause |
 |---|---|
@@ -157,9 +161,9 @@ happens (`UpcallFailedException.Reason`):
 **`last_access` and `loaded_at` are knowledge of the simulator that real
 hardware does not provide.** A real MMU exposes only the `A` (accessed)
 and `D` (dirty) bits; it does not timestamp loads or accesses. The
-simulator tracks these logical times so a guest can implement exact LRU
-or FIFO policies for teaching; on real hardware only the `accessed` array
-(the `A` bit) and the order of the candidates would be available. The
+simulator tracks these logical times so a guest can implement exact LRU,
+FIFO, or Clock policies for teaching; on real hardware only the `accessed`
+array (the `A` bit) and the order of the candidates would be available. The
 guest page-fault handler of section 7 must therefore not assume the times
 are meaningful outside this simulator.
 
@@ -171,12 +175,11 @@ keep that knowledge in its own module state.
 
 ## 7. Replacing the page-fault handler with `__interrupt(14)`
 
-A SysC module can replace the Java page-fault strategy completely by
+A SysC module can replace the Java `PageFaultHandler` completely by
 installing an IDT entry for vector 14 (`__interrupt(14)` function;
 `SyscKernelModules.installInterruptHandlers`). When the IDT entry is
 present, the machine delivers #PF to the guest handler instead of the
-Java `PageFaultHandler` (AGENTS.md section 3.3, "Dispatch"); the Java
-strategy never runs.
+Java handler (AGENTS.md section 3.3, "Dispatch"); Java FIFO never runs.
 
 A guest handler that manages the frame pool itself must:
 

@@ -783,9 +783,9 @@ public final class MemoryLabModel {
         }
 
         /**
-         * Names the active Java page-replacement strategy.
+         * Names the fixed Java page-replacement strategy.
          *
-         * @return the active Java replacement strategy
+         * @return {@link ReplacementStrategy#FIFO}
          */
         public ReplacementStrategy getReplacementStrategy() {
             return replacementStrategy;

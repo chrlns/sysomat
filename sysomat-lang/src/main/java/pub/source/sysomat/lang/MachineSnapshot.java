@@ -89,8 +89,9 @@ public final class MachineSnapshot {
 
     /**
      * Saves a machine for a GUI session. Unlike {@link #save(Loader)}, this
-     * version also carries the frame-pool configuration, Java replacement
-     * strategy and retained program images needed after a session restore.
+     * version also carries the frame-pool configuration, the Java FIFO
+     * replacement setting and retained program images needed after a session
+     * restore. Legacy LRU/Clock strategy names are migrated to FIFO when read.
      * The original snapshot format remains unchanged for existing callers.
      *
      * @param loader the machine to save, not {@code null}
@@ -119,10 +120,9 @@ public final class MachineSnapshot {
                 int framePoolSize = loader.getFramePool() == null ? 0
                         : loader.getFramePool().getCapacity() * Mmu.PAGE_SIZE;
                 out.writeInt(framePoolSize);
-                out.writeUTF(loader.getPageFaultHandler() == null
-                        ? ReplacementStrategy.FIFO.name()
-                        : loader.getPageFaultHandler()
-                                .getReplacementStrategy().name());
+                // Keep the version-2 field but always persist the only
+                // supported Java strategy, including for legacy loaders.
+                out.writeUTF(ReplacementStrategy.FIFO.name());
             }
             // RAM
             byte[] ram = loader.getMemory().dump();
@@ -561,16 +561,19 @@ public final class MachineSnapshot {
         return values[ordinal];
     }
 
-    /** Reads one of the short, ASCII replacement-strategy names. */
+    /**
+     * Reads a current or legacy strategy name. LRU and Clock session
+     * snapshots remain readable but migrate to the FIFO-only Java handler.
+     */
     private static ReplacementStrategy readReplacementStrategy(
             DataInputStream in) throws IOException {
         String name = readUtf(in, MAX_STRATEGY_UTF_BYTES);
-        try {
-            return ReplacementStrategy.valueOf(name);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(
-                    "unknown replacement strategy: " + name, e);
+        if (name.equals(ReplacementStrategy.FIFO.name())
+                || name.equals("LRU") || name.equals("CLOCK")) {
+            return ReplacementStrategy.FIFO;
         }
+        throw new IllegalArgumentException(
+                "unknown replacement strategy: " + name);
     }
 
     /**

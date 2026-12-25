@@ -468,10 +468,11 @@ event. This distinction is intentional: after software clears P or A,
 a cached translation can remain effective until the explicit flush,
 and the next access after the flush performs a new page walk.
 
-Task T8.2 adds selectable FIFO, LRU and Clock eviction and per-address-space
-fault statistics. Task T8.3 adds live working-set and Java-handler fault-rate
-statistics. Their exact semantics, including Clock's A-bit clears and TLB
-flushes, are specified in [`replacement.md`](replacement.md).
+Task T8.2 provides FIFO-only Java eviction and per-address-space fault
+statistics. LRU and Clock are guest SysC `page_victim` exercises, not Java
+strategy choices. Task T8.3 adds live working-set and Java-handler fault-rate
+statistics. Their exact semantics are specified in
+[`replacement.md`](replacement.md).
 
 For teaching, lookup failures can be injected: at chosen lookup
 ordinals or with a seeded probability, a lookup reports a miss even

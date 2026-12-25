@@ -527,7 +527,8 @@ public class Loader {
      * The caller preserves control settings such as breakpoints.
      *
      * @param frameCount the number of pool frames, at least 1
-     * @param strategy   the initial Java replacement strategy
+     * @param strategy   {@link ReplacementStrategy#FIFO}, the only Java
+     *                   strategy
      * @return a newly loaded machine with the same programs in process order
      * @throws IllegalStateException if this loader was restored from a
      *         snapshot and therefore has no retained programs

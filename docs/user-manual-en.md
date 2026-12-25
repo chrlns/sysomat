@@ -198,7 +198,7 @@ The **Memory lab** tab contains:
 - a process selector with PID and state;
 - details for CR3, exit code, fault cause, and Java page faults;
 - the **Flush TLB** button;
-- the strategy selector **FIFO**, **LRU**, or **CLOCK**;
+- the read-only, fixed Java strategy **FIFO**;
 - the frame count and **Apply/reset**;
 - a tree of page-directory and page-table entries;
 - a bit editor for P, R/W, U/S, A, D, and SW;
@@ -206,6 +206,12 @@ The **Memory lab** tab contains:
 - a **Page frames** subtab next to **TLB** with one rectangle per physical
   4 KiB frame, virtual-mapping and PID details, a swap-page table, and
   logical-time page-in/page-out markers.
+
+Java page replacement is deliberately FIFO only. LRU and Clock can be
+implemented as SysC `page_victim` modules. Every invalid or failed guest
+choice falls back to FIFO. Legacy sessions that name LRU or Clock remain
+readable but continue with FIFO after restoration, not with the old
+algorithm.
 
 Changing bits is a manual machine-intervention mechanism. The bit editor does
 not flush the TLB automatically; use **Flush TLB** when needed.
@@ -232,7 +238,7 @@ The **Page faults** tab is intended for machines with a frame pool. It shows:
 - global values or values for the selected process;
 - the working set in pages and the page-fault rate per 1,000 logical ticks;
 - a configurable window from 1 to 1,000,000 ticks (default 1,000);
-- the live-switchable FIFO, LRU, or CLOCK strategy;
+- the same read-only, fixed Java FIFO strategy;
 - dropped events when the bounded event/sample buffer is exceeded;
 - **Export CSV…** and **Export PNG…** for the displayed data.
 

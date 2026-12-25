@@ -58,15 +58,8 @@ final class MemoryLabActions implements MemoryLabPanel.ActionHandler {
     }
 
     @Override
-    public void setReplacementStrategy(ReplacementStrategy strategy) {
-        controller.mutate("replacement " + strategy,
-                loader -> app.setReplacementStrategy(strategy));
-    }
-
-    @Override
-    public void configureFramePool(int frameCount,
-            ReplacementStrategy strategy) {
+    public void configureFramePool(int frameCount) {
         controller.pauseAndWait();
-        app.configureMemory(frameCount, strategy);
+        app.configureMemory(frameCount, ReplacementStrategy.FIFO);
     }
 }

@@ -20,6 +20,7 @@ import java.util.Locale;
 
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.JTree;
@@ -29,7 +30,6 @@ import javax.swing.tree.TreePath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.MachineSnapshot;
 import pub.source.sysomat.machine.mmu.Mmu;
@@ -94,6 +94,10 @@ class MemoryLabPanelTest {
         assertFalse(apply.isEnabled());
         assertEquals(app.getMessages().get("memory.frames.unavailable.tip"),
                 apply.getToolTipText());
+        assertEquals(1, SwingTestSupport.find(panel, JComboBox.class).size(),
+                "only the process selector remains; FIFO is a read-only label");
+        assertTrue(SwingTestSupport.find(panel, JLabel.class).stream()
+                .map(JLabel::getText).anyMatch("FIFO"::equals));
     }
 
     @Test
@@ -169,13 +173,7 @@ class MemoryLabPanelTest {
         }
 
         @Override
-        public void setReplacementStrategy(ReplacementStrategy strategy) {
-            // Not needed in this wiring test.
-        }
-
-        @Override
-        public void configureFramePool(int frameCount,
-                ReplacementStrategy strategy) {
+        public void configureFramePool(int frameCount) {
             // Not needed in this wiring test.
         }
     }

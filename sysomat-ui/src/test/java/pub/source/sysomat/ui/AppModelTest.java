@@ -186,7 +186,7 @@ class AppModelTest {
     }
 
     @Test
-    @DisplayName("memory configuration rebuilds and reset preserves the configuration")
+    @DisplayName("memory configuration rebuilds with FIFO and reset preserves it")
     void memoryConfigurationSurvivesReset() throws Exception {
         Loader loader = new Loader(2 * 1024 * 1024, 1024,
                 BootInfo.DEFAULT_MAX_PROCESSES, 2 * Mmu.PAGE_SIZE);
@@ -195,11 +195,11 @@ class AppModelTest {
         model.getLoader().getCpu().addBreakpoint(Loader.TEXT_VA + 16);
         List<String> events = recordEvents(model);
 
-        model.configureMemory(3, ReplacementStrategy.LRU);
+        model.configureMemory(3, ReplacementStrategy.FIFO);
 
         assertEquals(3, model.getFramePoolFrames());
         assertEquals(3, model.getLoader().getFramePool().getCapacity());
-        assertEquals(ReplacementStrategy.LRU, model.getReplacementStrategy());
+        assertEquals(ReplacementStrategy.FIFO, model.getReplacementStrategy());
         assertEquals(List.of(Loader.TEXT_VA + 16),
                 model.getLoader().getCpu().getBreakpoints());
         assertEquals(List.of(AppModel.PROP_SESSION), events);
@@ -208,13 +208,13 @@ class AppModelTest {
         model.resetMachine();
         assertEquals(0, model.getLoader().getCpu().getLogicalTime());
         assertEquals(3, model.getLoader().getFramePool().getCapacity());
-        assertEquals(ReplacementStrategy.LRU,
+        assertEquals(ReplacementStrategy.FIFO,
                 model.getLoader().getPageFaultHandler().getReplacementStrategy());
         assertEquals(List.of(Loader.TEXT_VA + 16),
                 model.getLoader().getCpu().getBreakpoints());
 
-        model.setReplacementStrategy(ReplacementStrategy.CLOCK);
-        assertEquals(ReplacementStrategy.CLOCK,
+        model.setReplacementStrategy(ReplacementStrategy.FIFO);
+        assertEquals(ReplacementStrategy.FIFO,
                 model.getLoader().getPageFaultHandler().getReplacementStrategy());
         model.newSession();
         assertEquals(0, model.getFramePoolFrames());

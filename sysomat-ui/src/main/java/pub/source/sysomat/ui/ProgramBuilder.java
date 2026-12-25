@@ -14,8 +14,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import pub.source.sysomat.kernel.FramePool;
-import pub.source.sysomat.kernel.PageFaultHandler;
-import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.AssemblerException;
 import pub.source.sysomat.lang.Loader;
@@ -43,17 +41,13 @@ final class ProgramBuilder {
         private final int swapSlots;
         private final int maxProcesses;
         private final int framePoolFrames;
-        private final ReplacementStrategy replacementStrategy;
 
         private Configuration(Loader loader) {
             FramePool pool = loader.getFramePool();
-            PageFaultHandler handler = loader.getPageFaultHandler();
             this.ramSize = loader.getRamSize();
             this.swapSlots = loader.getSwap().getSlotCount();
             this.maxProcesses = loader.getKernel().getTable().getMaxProcesses();
             this.framePoolFrames = pool == null ? 0 : pool.getCapacity();
-            this.replacementStrategy = handler == null
-                    ? ReplacementStrategy.FIFO : handler.getReplacementStrategy();
         }
 
         private Loader newLoader() {
@@ -96,10 +90,6 @@ final class ProgramBuilder {
         try {
             Loader loader = configuration.newLoader();
             loader.load(program);
-            if (loader.getPageFaultHandler() != null) {
-                loader.getPageFaultHandler().setReplacementStrategy(
-                        configuration.replacementStrategy);
-            }
             return loader;
         } catch (RuntimeException e) {
             throw new ProgramBuildException(1, 1, message(e), e);

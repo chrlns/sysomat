@@ -122,12 +122,11 @@ class ProgramBuilderTest {
     }
 
     @Test
-    @DisplayName("the fresh machine keeps RAM, pool and replacement configuration")
+    @DisplayName("the fresh machine keeps RAM and pool and uses Java FIFO")
     void preservesHardwareConfiguration() throws Exception {
         Loader base = new Loader(4 * 1024 * 1024, 1024, 64,
                 2 * Mmu.PAGE_SIZE);
         base.load(new Assembler().assemble(TestMachines.SAMPLE));
-        base.getPageFaultHandler().setReplacementStrategy(ReplacementStrategy.LRU);
         ProgramBuilder.Configuration configuration =
                 ProgramBuilder.configurationOf(base);
 
@@ -137,7 +136,7 @@ class ProgramBuilderTest {
 
         assertEquals(base.getRamSize(), built.getRamSize());
         assertEquals(2, built.getFramePool().getCapacity());
-        assertEquals(ReplacementStrategy.LRU,
+        assertEquals(ReplacementStrategy.FIFO,
                 built.getPageFaultHandler().getReplacementStrategy());
     }
 }

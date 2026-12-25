@@ -54,11 +54,13 @@ The default operating system is Java code in the `kernel` package. It runs outsi
 Rules:
 
 - **Dispatch:** If the IDT entry of a vector is present, the guest handler runs. Otherwise, the Java handler runs if registered. Otherwise, #GP occurs. Ring transitions and the trap frame are identical in both cases.
-- **Upcall:** The Java core calls the guest function in ring 0 with IF=0 on the kernel stack, with a limited instruction budget (default 100,000). It checks the result (PID is ready, frame is evictable). For an invalid result, exception, or budget overrun, the Java default strategy decides, and an event reports the reason. Before the arguments and sentinel are written, the complete kernel-stack range is preflighted page by page. Missing setup pages are served directly by the Java page-fault handler without guest IDT dispatch, and setup is retried with a bounded retry count; faults during guest execution retain the masked-vector fallback.
+- **Upcall:** The Java core calls the guest function in ring 0 with IF=0 on the kernel stack, with a limited instruction budget (default 100,000). It checks the result (PID is ready, frame is evictable). For an invalid result, exception, or budget overrun, the Java default decision applies (scheduler fallback or FIFO page replacement), and an event reports the reason. Before the arguments and sentinel are written, the complete kernel-stack range is preflighted page by page. Missing setup pages are served directly by the Java page-fault handler without guest IDT dispatch, and setup is retried with a bounded retry count; faults during guest execution retain the masked-vector fallback.
 - **Protection scope:** Only decisions are checked. Ring-0 guest code can corrupt memory; the machine then enters the defined state "crashed" or exhibits visibly incorrect behavior. The Java application itself must never crash.
 - **Guest page-fault handler:** It manages the frame pool itself. It uses the boot-info page and swap device and can optionally provide `void on_process_exit(int pid)`.
 
-`last_access` and `loaded_at` are knowledge of the simulator that real hardware does not provide (needed for exact LRU). The documentation must state this.
+Java page replacement is deliberately **FIFO only**. LRU and Clock are exercises for guest SysC `page_victim` modules, not selectable Java strategies. Every failed or invalid guest victim choice falls back to FIFO.
+
+`last_access` and `loaded_at` are knowledge of the simulator that real hardware does not provide (needed for exact guest LRU). The documentation must state this.
 
 ## 4. Machine model (Teneon T386-SX profile, binding)
 

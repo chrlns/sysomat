@@ -32,8 +32,8 @@ import pub.source.sysomat.machine.mmu.Mmu;
 class MemoryLabActionsTest {
 
     @Test
-    @DisplayName("strategy and pool actions use the controller and session rebind")
-    void strategyAndPoolActionsRebindController() throws Exception {
+    @DisplayName("the pool action uses the controller and session rebind with FIFO")
+    void poolActionRebindsController() throws Exception {
         Loader loader = new Loader(2 * 1024 * 1024);
         loader.load(new Assembler().assemble(AppModel.SAMPLE_SOURCE));
         AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
@@ -45,16 +45,9 @@ class MemoryLabActionsTest {
             });
             MemoryLabActions actions = new MemoryLabActions(controller, app);
 
-            actions.setReplacementStrategy(ReplacementStrategy.LRU);
-            controller.awaitIdle();
-            assertEquals(ReplacementStrategy.LRU, app.getReplacementStrategy());
-            assertTrue(controller.getEventModel().getVisibleRecords().stream()
-                    .anyMatch(record -> record.getText()
-                            .contains("replacement LRU")));
-
-            actions.configureFramePool(3, ReplacementStrategy.CLOCK);
+            actions.configureFramePool(3);
             assertEquals(3, app.getLoader().getFramePool().getCapacity());
-            assertEquals(ReplacementStrategy.CLOCK,
+            assertEquals(ReplacementStrategy.FIFO,
                     app.getLoader().getPageFaultHandler().getReplacementStrategy());
             controller.step();
             controller.awaitIdle();

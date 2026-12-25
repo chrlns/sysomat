@@ -203,13 +203,11 @@ class MemoryLabModelTest {
         for (int i = 0; i < 5; i++) {
             loader.getCpu().step();
         }
-        loader.getPageFaultHandler().setReplacementStrategy(
-                ReplacementStrategy.CLOCK);
         MemoryLabModel model = new MemoryLabModel(loader);
 
         MemoryLabModel.Snapshot snapshot = model.getSnapshot();
         assertEquals(2, snapshot.getFrameCount());
-        assertEquals(ReplacementStrategy.CLOCK,
+        assertEquals(ReplacementStrategy.FIFO,
                 snapshot.getReplacementStrategy());
         assertEquals(2, snapshot.getTotalPageFaults());
         assertEquals(2, snapshot.getProcesses().size());
