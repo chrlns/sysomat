@@ -22,7 +22,7 @@ final class RetroPalette {
 
     static final RetroPalette WORKBENCH = new RetroPalette(
             new Color(0xB8B0A1), new Color(0xD8D2C4),
-            new Color(0xCEC7B6), new Color(0x2B2B26),
+            new Color(0xE6E1D7), new Color(0xCEC7B6), new Color(0x2B2B26),
             new Color(0x6A675E), new Color(0x111111),
             new Color(0xE86A17), new Color(0x8F897C),
             new Color(0x101810), new Color(0x7DFF9B),
@@ -31,7 +31,7 @@ final class RetroPalette {
             new Color(0x2B2B26));
     static final RetroPalette PHOSPHOR = new RetroPalette(
             new Color(0x061106), new Color(0x0A1A0C),
-            new Color(0x0D2410), new Color(0x4DFF7A),
+            new Color(0x0D2410), new Color(0x0D2410), new Color(0x4DFF7A),
             new Color(0x2E9948), new Color(0xC8FFD6),
             new Color(0x7DFF9B), new Color(0x1D5A2C),
             new Color(0x020803), new Color(0x4DFF7A),
@@ -41,6 +41,7 @@ final class RetroPalette {
 
     private final Color background;
     private final Color panel;
+    private final Color surface;
     private final Color panelRecessed;
     private final Color ink;
     private final Color inkDim;
@@ -57,13 +58,14 @@ final class RetroPalette {
     private final Font machineFont = new Font(Font.MONOSPACED,
             Font.PLAIN, 13);
 
-    private RetroPalette(Color background, Color panel,
+    private RetroPalette(Color background, Color panel, Color surface,
             Color panelRecessed, Color ink, Color inkDim, Color inkBright,
             Color accent, Color line, Color crtBackground,
             Color crtForeground, Color crtBorder, Color pcbBackground,
             Color pcbTrace, Color pcbPad, Color pcbSilk) {
         this.background = background;
         this.panel = panel;
+        this.surface = surface;
         this.panelRecessed = panelRecessed;
         this.ink = ink;
         this.inkDim = inkDim;
@@ -90,6 +92,11 @@ final class RetroPalette {
 
     Color panel() {
         return panel;
+    }
+
+    /** @return the surface used by menus, lists and input controls */
+    Color surface() {
+        return surface;
     }
 
     Color panelRecessed() {

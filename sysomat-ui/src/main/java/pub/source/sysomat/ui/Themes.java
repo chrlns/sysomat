@@ -105,12 +105,27 @@ final class Themes {
         putColor("Pcb.pad", palette.pcbPad());
         putColor("Pcb.silk", palette.pcbSilk());
 
+        // FlatLaf resolves several component colours while installing the
+        // LAF, before the generic Swing keys above can influence them.
+        // Set the concrete keys as well so the standard component surfaces
+        // follow the retro palette instead of FlatLaf's default white/gray.
+        putColor("RootPane.background", palette.background());
+        putColor("SplitPane.background", palette.background());
+        putColor("Label.background", palette.panel());
+        putColor("Slider.background", palette.panel());
+        putColor("ToolBar.background", palette.panel());
+        putColor("ToolBar.foreground", palette.ink());
+        putColor("OptionPane.background", palette.panel());
+        putColor("OptionPane.foreground", palette.ink());
+        applySurfacePalette(palette);
+
         putColor("TextComponent.background", palette.panelRecessed());
         putColor("TextComponent.foreground", palette.ink());
         putColor("TextComponent.caretColor", palette.inkBright());
         putColor("TextComponent.selectionBackground", palette.accent());
         putColor("TextComponent.selectionForeground", palette.inkBright());
         putFont("TextComponent.font", palette.machineFont());
+        applyTextPalette(palette);
         putColor("Label.foreground", palette.ink());
         putColor("Label.disabledForeground", palette.inkDim());
         putColor("Panel.background", palette.panel());
@@ -138,6 +153,9 @@ final class Themes {
         putColor("Table.selectionForeground", palette.inkBright());
         putColor("Table.gridColor", palette.line());
         putFont("Table.font", palette.machineFont());
+        putColor("TableHeader.background", palette.surface());
+        putColor("TableHeader.foreground", palette.ink());
+        putColor("TableHeader.focusCellBackground", palette.surface());
         putColor("Tree.background", palette.panelRecessed());
         putColor("Tree.foreground", palette.ink());
         putColor("Tree.selectionBackground", palette.accent());
@@ -160,6 +178,9 @@ final class Themes {
         putColor("Separator.background", palette.panel());
         putColor("ToolTip.background", palette.panelRecessed());
         putColor("ToolTip.foreground", palette.ink());
+        putColor("MenuBar.background", palette.surface());
+        putColor("MenuBar.foreground", palette.ink());
+        putColor("MenuBar.hoverBackground", palette.panelRecessed());
         putColor("PopupMenu.background", palette.panel());
         putColor("PopupMenu.foreground", palette.ink());
         putColor("Menu.background", palette.panel());
@@ -170,9 +191,62 @@ final class Themes {
         putColor("MenuItem.foreground", palette.ink());
         putColor("MenuItem.selectionBackground", palette.accent());
         putColor("MenuItem.selectionForeground", palette.inkBright());
+        putColor("CheckBoxMenuItem.background", palette.panel());
+        putColor("CheckBoxMenuItem.foreground", palette.ink());
+        putColor("CheckBoxMenuItem.selectionBackground", palette.accent());
+        putColor("CheckBoxMenuItem.selectionForeground", palette.inkBright());
+        putColor("RadioButtonMenuItem.background", palette.panel());
+        putColor("RadioButtonMenuItem.foreground", palette.ink());
+        putColor("RadioButtonMenuItem.selectionBackground", palette.accent());
+        putColor("RadioButtonMenuItem.selectionForeground", palette.inkBright());
         putColor("CheckBox.background", palette.panel());
         putColor("CheckBox.foreground", palette.ink());
         putColor("RadioButton.background", palette.panel());
         putColor("RadioButton.foreground", palette.ink());
+    }
+
+    /** Colours for FlatLaf surfaces that do not inherit the Swing defaults. */
+    private static void applySurfacePalette(RetroPalette palette) {
+        putColor("List.background", palette.surface());
+        putColor("List.foreground", palette.ink());
+        putColor("List.selectionBackground", palette.accent());
+        putColor("List.selectionForeground", palette.inkBright());
+        putColor("List.selectionInactiveBackground", palette.panelRecessed());
+        putColor("List.selectionInactiveForeground", palette.ink());
+        putColor("ScrollPane.background", palette.surface());
+        putColor("ScrollPane.foreground", palette.ink());
+        putColor("Viewport.background", palette.surface());
+        putColor("Viewport.foreground", palette.ink());
+        putColor("ComboBox.background", palette.surface());
+        putColor("ComboBox.foreground", palette.ink());
+        putColor("ComboBox.buttonBackground", palette.surface());
+        putColor("ComboBox.buttonEditableBackground", palette.surface());
+        putColor("ComboBox.disabledBackground", palette.panelRecessed());
+        putColor("ComboBox.disabledForeground", palette.inkDim());
+        putColor("ComboBox.selectionBackground", palette.accent());
+        putColor("ComboBox.selectionForeground", palette.inkBright());
+        putColor("Spinner.background", palette.surface());
+        putColor("Spinner.foreground", palette.ink());
+        putColor("Spinner.buttonBackground", palette.surface());
+        putColor("Spinner.disabledBackground", palette.panelRecessed());
+        putColor("Spinner.disabledForeground", palette.inkDim());
+    }
+
+    /** Applies the same surface and ink to each FlatLaf text component. */
+    private static void applyTextPalette(RetroPalette palette) {
+        String[] components = {"TextField", "FormattedTextField",
+                "PasswordField", "TextArea", "TextPane", "EditorPane"};
+        for (String component : components) {
+            putColor(component + ".background", palette.surface());
+            putColor(component + ".foreground", palette.ink());
+            putColor(component + ".inactiveBackground", palette.surface());
+            putColor(component + ".inactiveForeground", palette.inkDim());
+            putColor(component + ".disabledBackground",
+                    palette.panelRecessed());
+            putColor(component + ".disabledForeground", palette.inkDim());
+            putColor(component + ".caretForeground", palette.inkBright());
+            putColor(component + ".selectionBackground", palette.accent());
+            putColor(component + ".selectionForeground", palette.inkBright());
+        }
     }
 }

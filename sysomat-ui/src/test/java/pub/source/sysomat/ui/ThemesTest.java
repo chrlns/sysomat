@@ -19,8 +19,12 @@ import java.awt.Font;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JMenuBar;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextField;
 import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -41,6 +45,7 @@ class ThemesTest {
         assertSame(RetroPalette.WORKBENCH, palette);
         assertEquals(new Color(0xB8B0A1), palette.background());
         assertEquals(new Color(0xD8D2C4), palette.panel());
+        assertEquals(new Color(0xE6E1D7), palette.surface());
         assertEquals(new Color(0xCEC7B6), palette.panelRecessed());
         assertEquals(new Color(0x2B2B26), palette.ink());
         assertEquals(new Color(0x6A675E), palette.inkDim());
@@ -57,6 +62,7 @@ class ThemesTest {
         assertSame(RetroPalette.PHOSPHOR, palette);
         assertEquals(new Color(0x061106), palette.background());
         assertEquals(new Color(0x0A1A0C), palette.panel());
+        assertEquals(new Color(0x0D2410), palette.surface());
         assertEquals(new Color(0x0D2410), palette.panelRecessed());
         assertEquals(new Color(0x4DFF7A), palette.ink());
         assertEquals(new Color(0x2E9948), palette.inkDim());
@@ -78,6 +84,18 @@ class ThemesTest {
                     UIManager.getColor("Panel.background"));
             assertEquals(RetroPalette.WORKBENCH.panelRecessed(),
                     UIManager.getColor("TextComponent.background"));
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    UIManager.getColor("MenuBar.background"));
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    UIManager.getColor("List.background"));
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    UIManager.getColor("TextField.background"));
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    UIManager.getColor("ScrollPane.background"));
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    UIManager.getColor("Viewport.background"));
+            assertEquals(RetroPalette.WORKBENCH.ink(),
+                    UIManager.getColor("List.foreground"));
             assertEquals(RetroPalette.WORKBENCH.accent(),
                     UIManager.getColor("Button.defaultBackground"));
             assertEquals(Font.MONOSPACED,
@@ -98,6 +116,10 @@ class ThemesTest {
                     UIManager.getColor("Panel.background"));
             assertEquals(RetroPalette.PHOSPHOR.ink(),
                     UIManager.getColor("Label.foreground"));
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    UIManager.getColor("MenuBar.background"));
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    UIManager.getColor("List.background"));
             assertEquals(RetroPalette.PHOSPHOR.accent(),
                     UIManager.getColor("Table.selectionBackground"));
         } finally {
@@ -136,6 +158,45 @@ class ThemesTest {
             assertEquals(RetroPalette.WORKBENCH.panel(), button.getBackground());
             assertEquals(RetroPalette.WORKBENCH.panel(), tabs.getBackground());
             assertEquals(RetroPalette.WORKBENCH.ink(), tabs.getForeground());
+        } finally {
+            restore(previous);
+        }
+    }
+
+    @Test
+    @DisplayName("menu, list and input surfaces follow runtime theme switches")
+    void switchingSurfaceColours() {
+        LookAndFeel previous = UIManager.getLookAndFeel();
+        try {
+            Themes.apply(Theme.WORKBENCH);
+            JPanel root = new JPanel();
+            JMenuBar menuBar = new JMenuBar();
+            JList<String> list = new JList<>(new String[] {"event"});
+            JScrollPane scroll = new JScrollPane(list);
+            JTextField input = new JTextField();
+            root.add(menuBar);
+            root.add(scroll);
+            root.add(input);
+
+            Themes.apply(Theme.PHOSPHOR);
+            SwingUtilities.updateComponentTreeUI(root);
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    menuBar.getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.surface(), list.getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    scroll.getViewport().getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.surface(), input.getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.ink(), list.getForeground());
+
+            Themes.apply(Theme.WORKBENCH);
+            SwingUtilities.updateComponentTreeUI(root);
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    menuBar.getBackground());
+            assertEquals(RetroPalette.WORKBENCH.surface(), list.getBackground());
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    scroll.getViewport().getBackground());
+            assertEquals(RetroPalette.WORKBENCH.surface(), input.getBackground());
+            assertEquals(RetroPalette.WORKBENCH.ink(), list.getForeground());
         } finally {
             restore(previous);
         }
