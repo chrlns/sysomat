@@ -87,18 +87,16 @@ file access, including in tests, in this development stage.
 The `.sysomat` extension is appended automatically when saving if it is
 missing. Loading restores the machine state, the complete project tree and
 its source texts, the selected document, installed OS modules, and view
-settings. Versions 1 and 2 remain readable; they contain no project or module
-data. Version 3 already contains the project and modules, but no IDs. Version
-4 adds stable document IDs; modules are still reattached through their saved
-addresses. Current version 5 additionally stores the loader-local installation
-IDs. Legacy interface-style values are ignored, while the saved colour theme
-is restored. An invalid or foreign file is rejected with an error message.
+settings. The session format uses version 1 and stores stable document IDs
+and loader-local installation IDs. The saved colour theme is restored.
+Invalid or foreign files and other versions are rejected with an error
+message.
 
 ### View menu
 
 - **Language:** German or English; switching takes effect at runtime without
   a restart. Other system locales fall back to English.
-- **Theme:** Workbench (beige 1980s workbench, default) or Phosphor (dark green CRT color scheme); switching also takes effect at runtime without a restart. Older sessions stored as “light” or “dark” remain readable.
+- **Theme:** Workbench (beige 1980s workbench, default) or Phosphor (dark green CRT color scheme); switching also takes effect at runtime without a restart.
 
 Register, flag, assembler, strategy, and fault names are technical terms and
 remain unchanged in both languages.

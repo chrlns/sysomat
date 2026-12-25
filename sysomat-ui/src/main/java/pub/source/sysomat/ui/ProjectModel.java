@@ -44,7 +44,7 @@ final class ProjectModel {
 
         private Document(long id, String name, Kind kind,
                 ProgramEditorModel model, boolean editable) {
-            if (id == 0 || id < -1) {
+            if (id <= 0) {
                 throw new IllegalArgumentException("invalid document id");
             }
             this.id = id;
@@ -54,15 +54,7 @@ final class ProjectModel {
             this.editable = editable;
         }
 
-        /** Creates a document without an ID while reading a version 3 session. */
-        static Document restoredDocument(String name, Kind kind,
-                ProgramEditorModel.Language language, String source,
-                boolean editable, boolean buildRequired) {
-            return restoredDocument(-1, name, kind, language, source,
-                    editable, buildRequired);
-        }
-
-        /** Creates a document with its persisted ID, or -1 for a legacy session. */
+        /** Creates a document with its persisted positive ID. */
         static Document restoredDocument(long id, String name, Kind kind,
                 ProgramEditorModel.Language language, String source,
                 boolean editable, boolean buildRequired) {
@@ -149,7 +141,7 @@ final class ProjectModel {
             if (document == null) {
                 throw new IllegalArgumentException("null document");
             }
-            long id = document.getId() < 0 ? nextId : document.getId();
+            long id = document.getId();
             if (!ids.add(id)) {
                 throw new IllegalArgumentException("duplicate document id");
             }

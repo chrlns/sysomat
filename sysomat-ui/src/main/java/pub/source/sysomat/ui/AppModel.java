@@ -270,8 +270,8 @@ public class AppModel {
     /**
      * Returns whether the editable project document is the recorded
      * installation for its component kind. Read-only system documents never
-     * receive an installation marker. Legacy entries remain unmarked unless
-     * loading could resolve them to one unambiguous document ID.
+     * receive an installation marker. Entries without a valid document ID
+     * remain unmarked.
      *
      * @param document project document, or {@code null} for a category node
      * @return {@code true} for the recorded editable module document
@@ -285,16 +285,22 @@ public class AppModel {
                 && entry.getDocumentId() == document.getId();
     }
 
-    /** Resolves a module entry to one project document and stores its ID. */
+    /**
+     * Resolves a module entry to one project document and stores its ID.
+     * Loading preserves an unresolved ID instead of guessing from a name.
+     */
     private ModuleSession.Entry identifyDocument(ModuleSession.Entry entry,
-            boolean preferSelected) {
+            boolean allowNameFallback) {
         if (entry.getDocumentId() > 0) {
             ProjectModel.Document document =
                     findDocumentById(entry.getDocumentId());
             return matches(document, entry, false) ? entry
                     : entry.withDocumentId(-1);
         }
-        ProjectModel.Document document = findDocument(entry, preferSelected);
+        if (!allowNameFallback) {
+            return entry;
+        }
+        ProjectModel.Document document = findDocument(entry);
         return document == null ? entry
                 : entry.withDocumentId(document.getId());
     }
@@ -309,17 +315,14 @@ public class AppModel {
     }
 
     /**
-     * Finds an unambiguous document name for a legacy or new module entry.
-     * Only a new installation may use the selected document to distinguish
-     * duplicate names; mutable editor source is never an identity proof.
+     * Finds an unambiguous document name for a new module entry. The selected
+     * document and its current source may distinguish duplicate names; loading
+     * never uses this fallback.
      */
-    private ProjectModel.Document findDocument(ModuleSession.Entry entry,
-            boolean preferSelected) {
-        if (preferSelected) {
-            ProjectModel.Document selected = projectModel.getSelected();
-            if (matches(selected, entry, true)) {
-                return selected;
-            }
+    private ProjectModel.Document findDocument(ModuleSession.Entry entry) {
+        ProjectModel.Document selected = projectModel.getSelected();
+        if (matches(selected, entry, true)) {
+            return selected;
         }
         ProjectModel.Document match = null;
         for (ProjectModel.Document document : projectModel.getDocuments()) {
@@ -557,7 +560,6 @@ public class AppModel {
      * language and theme. Fires {@link #PROP_SESSION} before
      * {@link #PROP_THEME} and {@link #PROP_LOCALE} as appropriate, so views
      * rebind replaced project documents before locale-driven retexting.
-     * Legacy visual-variant fields are ignored by {@link SessionStore}.
      *
      * @param data the session bytes from {@link #saveSession()}
      * @throws IllegalArgumentException if the data is malformed or of
@@ -571,10 +573,8 @@ public class AppModel {
 
         Loader restoredLoader = restoreWithModules(restored.getSnapshot(),
                 restored.getModules());
-        if (!restored.getDocuments().isEmpty()) {
-            projectModel.replaceWith(restored.getDocuments(),
-                    restored.getSelectedDocumentIndex());
-        }
+        projectModel.replaceWith(restored.getDocuments(),
+                restored.getSelectedDocumentIndex());
         this.loader = restoredLoader;
         this.initialMachine = restored.getSnapshot();
         activeModules.clear();

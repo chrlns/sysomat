@@ -25,43 +25,26 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import pub.source.sysomat.lang.MachineSnapshot;
-
 /**
- * Serialises a session: a machine snapshot together with the view settings
- * and, since version 3, the complete project and installed OS-module records.
- * The byte form is versioned; file access lives in this UI module because
- * AGENTS.md section 3.2 keeps file I/O out of core and lang.
+ * Serialises a session consisting of a machine snapshot, view settings, the
+ * complete project, and installed OS-module records. The byte form has one
+ * current version; file access lives in this UI module because AGENTS.md
+ * section 3.2 keeps file I/O out of core and lang.
  *
- * <p>Versions 1 and 2 retain their original layout. Version 1 has no legacy
- * visual-variant field; version 2 adds one. Version 3 adds the project
- * documents and the installed module entries after the opaque
- * {@link MachineSnapshot} bytes. Version 4 adds stable document IDs to the
- * project and module records so equal display names remain distinguishable.
- * Version 5 adds the loader-local installation ID to each module entry;
- * older entries use the validated address fallback. The variant field is now
- * ignored: current sessions write the former normal value only to preserve
- * the byte layout. Strings in the project part use an explicit UTF-8 byte
- * length rather than {@link DataOutputStream#writeUTF}, so source files are
- * not limited to 65,535 bytes.</p>
+ * <p>Stable document IDs distinguish equal display names, and loader-local
+ * installation IDs reattach isolated modules. A module document ID of -1
+ * deliberately preserves an unresolved, unmarked reference. Module entries
+ * without a module ID use the validated address fallback. Strings in the
+ * project part use an
+ * explicit UTF-8 byte length rather than {@link DataOutputStream#writeUTF},
+ * so source files are not limited to 65,535 bytes.</p>
  */
 public final class SessionStore {
 
     /** Magic of the session form, ASCII "SES1". */
     public static final int SESSION_MAGIC = 0x53455331;
-    /** Version of the original session form. */
+    /** Current version of the session form. */
     public static final int SESSION_VERSION = 1;
-    /** Version of the session form with the legacy variant field. */
-    public static final int SESSION_VERSION_VARIANT = 2;
-    /** Version of the session form with project and module state. */
-    public static final int SESSION_VERSION_PROJECT = 3;
-    /** Version of the session form with stable project-document IDs. */
-    public static final int SESSION_VERSION_DOCUMENT_IDS = 4;
-    /** Version of the session form with loader-local module identifiers. */
-    public static final int SESSION_VERSION_MODULE_IDS = 5;
-
-    /** Value written into the ignored variant slot of current sessions. */
-    private static final String LEGACY_VARIANT_NORMAL = "NORMAL";
 
     private static final int MAX_COLLECTION_SIZE = 100_000;
     private static final int MAX_STRING_BYTES = 16 * 1024 * 1024;
@@ -71,21 +54,7 @@ public final class SessionStore {
     }
 
     /**
-     * Builds a version 1 session bytes without the legacy variant field.
-     *
-     * @param locale   the interface language to store
-     * @param theme    the colour theme to store
-     * @param snapshot the machine snapshot bytes, not {@code null}
-     * @return the session bytes
-     * @throws IllegalArgumentException if the snapshot is {@code null}
-     */
-    public static byte[] save(Locale locale, Theme theme,
-            byte[] snapshot) {
-        return write(locale, theme, snapshot, SESSION_VERSION);
-    }
-
-    /**
-     * Builds a version 5 session with the complete editable project, stable
+     * Builds a version 1 session with the complete editable project, stable
      * document IDs, loader-local module IDs, and the installed OS modules.
      *
      * @param locale view language
@@ -107,7 +76,7 @@ public final class SessionStore {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         try {
-            writeHeader(out, locale, theme, SESSION_VERSION_MODULE_IDS);
+            writeHeader(out, locale, theme);
             writeBytes(out, snapshot);
             List<ProjectModel.Document> documents = project.getDocuments();
             int selected = selectedIndex(project, documents);
@@ -154,48 +123,12 @@ public final class SessionStore {
         return 0;
     }
 
-    private static byte[] write(Locale locale, Theme theme,
-            byte[] snapshot, int version) {
-        if (snapshot == null) {
-            throw new IllegalArgumentException(
-                    "snapshot must not be null");
-        }
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        DataOutputStream out = new DataOutputStream(bytes);
-        try {
-            writeHeader(out, locale, theme, version);
-            writeBytes(out, snapshot);
-        } catch (IOException e) {
-            // A ByteArrayOutputStream never fails; this cannot happen.
-            throw new IllegalStateException(
-                    "session serialization failed", e);
-        }
-        return bytes.toByteArray();
-    }
-
     private static void writeHeader(DataOutputStream out, Locale locale,
-            Theme theme, int version) throws IOException {
+            Theme theme) throws IOException {
         out.writeInt(SESSION_MAGIC);
-        out.writeInt(version);
+        out.writeInt(SESSION_VERSION);
         out.writeUTF(locale == null ? "en" : locale.getLanguage());
         out.writeUTF((theme == null ? Theme.WORKBENCH : theme).name());
-        if (version >= SESSION_VERSION_VARIANT) {
-            // Keep the version 2 and later header layout consistent.
-            // The value is ignored on load and is not an active UI setting.
-            out.writeUTF(LEGACY_VARIANT_NORMAL);
-        }
-    }
-
-    /** Reads current theme names and maps the pre-#48 LIGHT/DARK names. */
-    private static Theme readTheme(DataInputStream in) throws IOException {
-        String name = in.readUTF();
-        if ("LIGHT".equals(name)) {
-            return Theme.WORKBENCH;
-        }
-        if ("DARK".equals(name)) {
-            return Theme.PHOSPHOR;
-        }
-        return Theme.valueOf(name);
     }
 
     private static void writeBytes(DataOutputStream out, byte[] value)
@@ -211,12 +144,12 @@ public final class SessionStore {
     }
 
     /**
-     * Reads version 1 through 5 session bytes back.
+     * Reads version 1 session bytes back.
      *
      * @param data the session bytes
      * @return the restored session data
-     * @throws IllegalArgumentException if the data is malformed or of
-     *         an unknown version
+     * @throws IllegalArgumentException if the data is malformed or has
+     *         another version
      */
     public static SessionData load(byte[] data) {
         if (data == null) {
@@ -228,84 +161,63 @@ public final class SessionStore {
         try {
             int magic = in.readInt();
             int version = in.readInt();
-            if (magic != SESSION_MAGIC || version < SESSION_VERSION
-                    || version > SESSION_VERSION_MODULE_IDS) {
+            if (magic != SESSION_MAGIC || version != SESSION_VERSION) {
                 throw new IllegalArgumentException(
                         "unknown session format: magic=0x"
                                 + Integer.toHexString(magic)
                                 + " version=" + version);
             }
             Locale locale = Locale.forLanguageTag(in.readUTF());
-            Theme theme = readTheme(in);
-            if (version >= SESSION_VERSION_VARIANT) {
-                // Consume the legacy variant field without restoring it as
-                // UI state; the two colour themes are the only style setting.
-                in.readUTF();
-            }
+            Theme theme = Theme.valueOf(in.readUTF());
             byte[] snapshot = readBytes(in, MAX_SNAPSHOT_BYTES);
             List<ProjectModel.Document> documents = new ArrayList<>();
             List<ModuleSession.Entry> modules = new ArrayList<>();
-            int selected = -1;
-            if (version >= SESSION_VERSION_PROJECT) {
-                int documentCount = readCount(in);
-                for (int i = 0; i < documentCount; i++) {
-                    String name = readString(in);
-                    long documentId = -1;
-                    if (version >= SESSION_VERSION_DOCUMENT_IDS) {
-                        documentId = in.readLong();
-                        if (documentId <= 0) {
-                            throw new IllegalArgumentException(
-                                    "invalid document id");
-                        }
-                    }
-                    ProjectModel.Kind kind = enumValue(
-                            ProjectModel.Kind.class, in.readInt());
-                    ProgramEditorModel.Language language = enumValue(
-                            ProgramEditorModel.Language.class, in.readInt());
-                    boolean editable = in.readBoolean();
-                    boolean buildRequired = in.readBoolean();
-                    String source = readString(in);
-                    if (version >= SESSION_VERSION_DOCUMENT_IDS) {
-                        documents.add(ProjectModel.Document.restoredDocument(
-                                documentId, name, kind, language, source,
-                                editable, buildRequired));
-                    } else {
-                        documents.add(ProjectModel.Document.restoredDocument(
-                                name, kind, language, source, editable,
-                                buildRequired));
-                    }
+            int documentCount = readCount(in);
+            for (int i = 0; i < documentCount; i++) {
+                String name = readString(in);
+                long documentId = in.readLong();
+                if (documentId <= 0) {
+                    throw new IllegalArgumentException("invalid document id");
                 }
-                selected = in.readInt();
-                if (selected < 0 || selected >= documents.size()) {
+                ProjectModel.Kind kind = enumValue(
+                        ProjectModel.Kind.class, in.readInt());
+                ProgramEditorModel.Language language = enumValue(
+                        ProgramEditorModel.Language.class, in.readInt());
+                boolean editable = in.readBoolean();
+                boolean buildRequired = in.readBoolean();
+                String source = readString(in);
+                documents.add(ProjectModel.Document.restoredDocument(
+                        documentId, name, kind, language, source, editable,
+                        buildRequired));
+            }
+            int selected = in.readInt();
+            if (selected < 0 || selected >= documents.size()) {
+                throw new IllegalArgumentException(
+                        "invalid selected document index");
+            }
+            int moduleCount = readCount(in);
+            for (int i = 0; i < moduleCount; i++) {
+                ProjectModel.Kind kind = enumValue(
+                        ProjectModel.Kind.class, in.readInt());
+                String documentName = readString(in);
+                long documentId = in.readLong();
+                if (documentId == 0 || documentId < -1) {
                     throw new IllegalArgumentException(
-                            "invalid selected document index");
+                            "invalid module document id");
                 }
-                int moduleCount = readCount(in);
-                for (int i = 0; i < moduleCount; i++) {
-                    ProjectModel.Kind kind = enumValue(
-                            ProjectModel.Kind.class, in.readInt());
-                    String documentName = readString(in);
-                    long documentId = version >= SESSION_VERSION_DOCUMENT_IDS
-                            ? in.readLong() : -1;
-                    if (documentId == 0 || documentId < -1) {
-                        throw new IllegalArgumentException(
-                                "invalid module document id");
-                    }
-                    ProgramEditorModel.Language language = enumValue(
-                            ProgramEditorModel.Language.class, in.readInt());
-                    String source = readString(in);
-                    long moduleId = version >= SESSION_VERSION_MODULE_IDS
-                            ? in.readLong() : -1;
-                    int functionAddress = in.readInt();
-                    int vectorCount = readCount(in);
-                    Set<Integer> vectors = new LinkedHashSet<>();
-                    for (int vector = 0; vector < vectorCount; vector++) {
-                        vectors.add(in.readInt());
-                    }
-                    modules.add(new ModuleSession.Entry(kind, documentName,
-                            language, source, moduleId, functionAddress,
-                            vectors, documentId));
+                ProgramEditorModel.Language language = enumValue(
+                        ProgramEditorModel.Language.class, in.readInt());
+                String source = readString(in);
+                long moduleId = in.readLong();
+                int functionAddress = in.readInt();
+                int vectorCount = readCount(in);
+                Set<Integer> vectors = new LinkedHashSet<>();
+                for (int vector = 0; vector < vectorCount; vector++) {
+                    vectors.add(in.readInt());
                 }
+                modules.add(new ModuleSession.Entry(kind, documentName,
+                        language, source, moduleId, functionAddress, vectors,
+                        documentId));
             }
             return new SessionData(locale, theme, snapshot, documents,
                     selected, modules);
@@ -384,10 +296,6 @@ public final class SessionStore {
         private final int selectedDocumentIndex;
         private final List<ModuleSession.Entry> modules;
 
-        SessionData(Locale locale, Theme theme, byte[] snapshot) {
-            this(locale, theme, snapshot, List.of(), -1, List.of());
-        }
-
         SessionData(Locale locale, Theme theme, byte[] snapshot,
                 List<ProjectModel.Document> documents,
                 int selectedDocumentIndex,
@@ -428,17 +336,17 @@ public final class SessionStore {
             return snapshot;
         }
 
-        /** @return project documents; empty for versions 1 and 2 */
+        /** @return project documents */
         List<ProjectModel.Document> getDocuments() {
             return documents;
         }
 
-        /** @return selected document index, or -1 for old sessions */
+        /** @return selected document index */
         int getSelectedDocumentIndex() {
             return selectedDocumentIndex;
         }
 
-        /** @return installed module entries; empty for old sessions */
+        /** @return installed module entries */
         List<ModuleSession.Entry> getModules() {
             return modules;
         }

@@ -89,20 +89,17 @@ Ausbaustufe auch in Tests keinen Dateizugriff erlauben.
 Beim Speichern wird die Endung `.sysomat` automatisch ergänzt, falls sie
 fehlt. Beim Laden werden Maschinenzustand, der vollständige Projektbaum mit
 Quelltexten, die ausgewählte Datei, installierte OS-Module und die
-Ansichtseinstellungen wiederhergestellt. Versionen 1 und 2 bleiben lesbar;
-sie enthalten keine Projekt- oder Moduldaten. Version 3 enthält bereits das
-Projekt und die Module, aber noch keine IDs. Version 4 ergänzt stabile
-Dokument-IDs; die Module werden weiterhin über ihre gespeicherten Adressen
-zugeordnet. Die aktuelle Version 5 speichert zusätzlich die loader-lokalen
-Installations-IDs. Alte Oberflächenstil-Werte werden ignoriert, das
-gespeicherte Farbschema wird dagegen wiederhergestellt. Eine ungültige oder
-fremde Datei wird mit einer Fehlermeldung abgelehnt.
+Ansichtseinstellungen wiederhergestellt. Das Sitzungsformat verwendet
+Version 1 und speichert stabile Dokument-IDs sowie loader-lokale
+Installations-IDs. Das gespeicherte Farbschema wird wiederhergestellt.
+Ungültige oder fremde Dateien und abweichende Versionen werden mit einer
+Fehlermeldung abgelehnt.
 
 ### Menü „Ansicht“ / View
 
 - **Sprache / Language:** Deutsch oder Englisch; der Wechsel erfolgt zur
   Laufzeit ohne Neustart. Andere Systemsprachen fallen auf Englisch zurück.
-- **Theme / Theme:** Workbench (beiger 1980er-Arbeitsplatz, Standard) oder Phosphor (dunkles grünes CRT-Farbschema); der Wechsel erfolgt zur Laufzeit ohne Neustart. Ältere Sitzungen mit „hell“ oder „dunkel“ bleiben lesbar.
+- **Theme / Theme:** Workbench (beiger 1980er-Arbeitsplatz, Standard) oder Phosphor (dunkles grünes CRT-Farbschema); der Wechsel erfolgt zur Laufzeit ohne Neustart.
 
 Register-, Flag-, Assembler-, Strategie- und Fehlernamen sind technische
 Bezeichnungen und bleiben in beiden Sprachen unverändert.

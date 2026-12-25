@@ -350,7 +350,7 @@ final class TrapModuleInstaller {
     }
 
     /**
-     * Re-registers a legacy session entry by its saved IDT addresses.
+     * Re-registers a session entry by its saved IDT addresses.
      *
      * @param loader the restored machine, not {@code null}
      * @param vectors vectors installed by the saved module, not {@code null}
@@ -362,12 +362,12 @@ final class TrapModuleInstaller {
     /**
      * Re-registers the vectors of an already restored trap module. The IDT
      * bytes are part of the restored RAM; this method restores only the
-     * installer bookkeeping needed by a later selective reset. Current
-     * sessions identify the installation explicitly and require every gate to
-     * point into it. Legacy sessions use a consistent address fallback.
+     * installer bookkeeping needed by a later selective reset. Entries with
+     * an installation ID require every gate to point into that module;
+     * entries without an ID use a consistent address fallback.
      *
      * @param loader the restored machine, not {@code null}
-     * @param moduleId the saved installation ID, or -1 for a legacy entry
+     * @param moduleId the saved installation ID, or -1 for the address fallback
      * @param vectors vectors installed by the saved module, not {@code null}
      */
     void restore(Loader loader, long moduleId, Set<Integer> vectors) {

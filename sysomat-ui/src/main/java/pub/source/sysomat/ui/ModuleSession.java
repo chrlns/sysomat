@@ -20,10 +20,11 @@ import pub.source.sysomat.lang.Loader;
  * Headless description of the operating-system modules installed in a
  * session. A module is identified by its project document and loader-local
  * installation ID and stores the source used at installation time as well as
- * the runtime addresses needed to reattach it to a restored machine. Legacy
- * entries without an ID use a validated address fallback. The source is
- * retained separately from the editable document so later edits do not
- * silently change an installed module.
+ * the runtime addresses needed to reattach it to a restored machine. Entries
+ * without a module ID use a validated address fallback. A document ID of -1
+ * preserves an unresolved reference without marking a project document. The
+ * source is retained separately from the editable document so later edits do
+ * not silently change an installed module.
  */
 final class ModuleSession {
 

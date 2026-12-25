@@ -168,7 +168,7 @@ final class VictimModuleInstaller {
     }
 
     /**
-     * Reattaches a legacy session entry by its saved function address.
+     * Reattaches a session entry by its saved function address.
      *
      * @param loader the restored machine, not {@code null}
      * @param functionAddress the saved {@code page_victim} address
@@ -180,11 +180,11 @@ final class VictimModuleInstaller {
     /**
      * Reattaches an already mapped guest victim selector after a snapshot
      * restore. The frame pool and module mappings come from the snapshot.
-     * Current sessions use the installation ID and verify the relocated entry
-     * point. Legacy sessions without an ID use the address fallback.
+     * Entries with an installation ID verify the relocated entry point;
+     * entries without an ID use the address fallback.
      *
      * @param loader the restored machine, not {@code null}
-     * @param moduleId the saved installation ID, or -1 for a legacy entry
+     * @param moduleId the saved installation ID, or -1 for the address fallback
      * @param functionAddress the saved {@code page_victim} address
      */
     static void restore(Loader loader, long moduleId, int functionAddress) {
