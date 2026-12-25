@@ -177,9 +177,14 @@ keep that knowledge in its own module state.
 
 A SysC module can replace the Java `PageFaultHandler` completely by
 installing an IDT entry for vector 14 (`__interrupt(14)` function;
-`SyscKernelModules.installInterruptHandlers`). When the IDT entry is
-present, the machine delivers #PF to the guest handler instead of the
-Java handler (AGENTS.md section 3.3, "Dispatch"); Java FIFO never runs.
+`SyscKernelModules.installInterruptHandlers(loader, unit, handle)`). The
+handle returned by `Loader.loadKernelModule` supplies the relocated handler
+address; handler activation resolves all labels and restores previous gates
+on failure. When the IDT entry is present, the machine delivers #PF to the
+guest handler instead of the Java handler (AGENTS.md section 3.3, "Dispatch");
+Java FIFO never runs. Module replacement and reset use the same handle to
+unmap the retired installation and reclaim its frames after activation has
+moved away from it.
 
 A guest handler that manages the frame pool itself must:
 

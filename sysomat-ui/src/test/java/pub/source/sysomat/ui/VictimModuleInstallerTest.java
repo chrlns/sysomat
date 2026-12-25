@@ -10,6 +10,7 @@
  */
 package pub.source.sysomat.ui;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -261,6 +262,32 @@ class VictimModuleInstallerTest {
 
         // Reset is idempotent and safe without a module.
         VictimModuleInstaller.reset(loader);
+    }
+
+    @Test
+    void reloadDiscardsStaleVictimBookkeeping() throws Exception {
+        pub.source.sysomat.lang.Program user =
+                assemble(generateUser(threePageProgram()));
+        pub.source.sysomat.lang.Program module = VictimModuleInstaller
+                .buildModule(ProgramEditorModel.Language.SYSC,
+                        victimModule(FIFO_BODY), ENGLISH);
+        pub.source.sysomat.lang.Loader loader = newPoolLoader();
+        loader.load(user);
+        VictimModuleInstaller.install(loader, module, ENGLISH);
+        loader.load(user);
+        int allocatorNext = loader.getAllocatorNext();
+        byte[] ram = loader.getMemory().dump();
+
+        VictimModuleInstaller.reset(loader);
+
+        assertEquals(allocatorNext, loader.getAllocatorNext());
+        assertArrayEquals(ram, loader.getMemory().dump());
+        assertTrue(loader.getKernelModules().isEmpty());
+        assertNull(loader.getPageFaultHandler().getVictimSelector());
+        VictimModuleInstaller.install(loader, module, ENGLISH);
+        assertEquals(1, loader.getKernelModules().size());
+        VictimModuleInstaller.reset(loader);
+        assertTrue(loader.getKernelModules().isEmpty());
     }
 
     // --- no-pool machines (GUI-6a bug fix) ---

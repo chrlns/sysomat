@@ -57,6 +57,8 @@ Rules:
 - **Upcall:** The Java core calls the guest function in ring 0 with IF=0 on the kernel stack, with a limited instruction budget (default 100,000). It checks the result (PID is ready, frame is evictable). For an invalid result, exception, or budget overrun, the Java default decision applies (scheduler fallback or FIFO page replacement), and an event reports the reason. Before the arguments and sentinel are written, the complete kernel-stack range is preflighted page by page. Missing setup pages are served directly by the Java page-fault handler without guest IDT dispatch, and setup is retried with a bounded retry count; faults during guest execution retain the masked-vector fallback.
 - **Protection scope:** Only decisions are checked. Ring-0 guest code can corrupt memory; the machine then enters the defined state "crashed" or exhibits visibly incorrect behavior. The Java application itself must never crash.
 - **Guest page-fault handler:** It manages the frame pool itself. It uses the boot-info page and swap device and can optionally provide `void on_process_exit(int pid)`.
+- **Module installation:** The assembler records absolute 32-bit address references as relocations; relative branches and numeric constants are not relocated. Unsupported address algebra, narrow address fields, and duplicate or overlapping relocations are rejected before mutation. The loader assigns a first-fit, page-aligned range in `0xE0000000..0xEFFFFFFF`, applies one load delta, and returns a `LoadedKernelModule` handle for relocated symbols and lifetime control. Installations are atomic, use shared kernel mappings in every process address space, and flush the TLB after mapping changes. Process segments may not use the reserved module region or write through any shared kernel page table. GUI component activation keeps a single pending transaction until commit or abort; further module loads, unloads, and process creation are rejected while it is pending. Abort repeats the EIP and mapping safety checks and leaves the pending installation intact if they fail.
+- **Module lifetime:** Different component modules coexist in disjoint ranges. Replacing one component loads and activates its successor before unmapping the predecessor and reclaiming its data frames and empty page tables. Component reset detaches the Java fallback and unloads the module. Unload is refused when translating a live or saved EIP would release its instruction frame (including direct-map aliases), when mapping permissions or process links changed (apart from hardware A/D bits), when frame ownership is aliased, or when a frame is already free. Central machine Reset still restores the exact session baseline, including module registry and allocator free ranges.
 
 Java page replacement is deliberately **FIFO only**. LRU and Clock are exercises for guest SysC `page_victim` modules, not selectable Java strategies. Every failed or invalid guest victim choice falls back to FIFO.
 
@@ -143,6 +145,7 @@ Virtual layout of a process:
 | below `0xBFFFF000` | stack, growing downwards | User |
 | from `0xC0000000` | direct map of physical RAM (kernel code, kernel stacks, page tables) | Kernel |
 | `0xC0001000` | boot-info page: pool start, pool size, number of swap slots, maximum process count, `cr3` per PID | Kernel |
+| `0xE0000000..0xEFFFFFFF` | dynamically assigned, isolated kernel-module installations | Kernel |
 | `0xF0000000` | timer (MMIO) | Kernel |
 | `0xF0001000` | console (MMIO) | User |
 | `0xF0002000` | swap device (MMIO) | Kernel |
@@ -189,7 +192,7 @@ Logical time counts executed instructions and idle cycles, never wall-clock time
 ## 5. Programming model
 
 - **Assembler:** Mnemonics from 4.2, labels, `section .text|.data`, `org`, `db`, `dw` (16 bit), `dd` (32 bit), `equ`.
-- **Binary format:** Magic `SYSO`, version, entry address, segment list (virtual address, size, flags, data).
+- **Binary format:** Magic `SYSO`, version, entry address, segment list (virtual address, size, flags, data). Version 2 additionally preserves symbols, linearly address-valued symbols, unsupported address-symbol kinds, and relocation records needed by isolated kernel modules; version 1 remains readable. Address-valued direct branch targets move with the image and need no relocation; numeric or unsupported direct targets are marked and rejected. Address-valued `db`/`dw` fields and unsupported address algebra are likewise rejected for dynamic installation.
 - **SysC, stage 1:** Types `int` (32 bit with sign), `char` (8 bit), `void`, pointers, one-dimensional arrays, string literals. No `struct`, no `unsigned`, no `float`. Global and local variables, `if`/`while`/`for`/`return`, functions, arithmetic, logical, bit, and comparison operators. Pointer comparisons are unsigned. Attributes `__interrupt(n)` and `__kernel`, blocks `asm { ... }` (access to global variables by name, not local variables).
 - **Calling convention:** Arguments are pushed from right to left on the stack; the caller cleans up; the result is in `eax`; `ebx` and `ebp` are preserved by the called function.
 - **Listing:** The generated assembler is commented; every line can be traced back to a source line.
@@ -197,7 +200,7 @@ Logical time counts executed instructions and idle cycles, never wall-clock time
 ## 6. Observation and control
 
 - The core reports every state-relevant step as an event with the changed values (old/new), not with state copies. Exception deliveries (vectors 0–31) additionally emit an event when the delivery starts, before the trap frame is built, so a failed delivery and the resulting #DF cascade are visible in the event log.
-- Control: instruction step, micro-step (going through the events of an instruction in the display; execution remains atomic), run/pause, tempo, reset, breakpoints, saving and loading the complete machine state.
+- Control: instruction step, micro-step (going through the events of an instruction in the display; execution remains atomic), run/pause, tempo, reset, breakpoints, saving and loading the complete machine state. Current snapshot formats include the kernel-module registry and loader-frame free ranges; legacy formats remain readable with the documented ownership limitation.
 - Statistics: throughput, residence and waiting time, page-fault rate, TLB hit rate, working-set history. Export as CSV and PNG.
 
 ## 7. Working method

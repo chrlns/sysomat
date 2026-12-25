@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import pub.source.sysomat.kernel.GuestScheduler;
 import pub.source.sysomat.kernel.GuestVictimSelector;
 import pub.source.sysomat.kernel.Process;
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
@@ -259,11 +260,11 @@ class SyscUpcallTest {
         loader.createProcess(assemble(generateUser(charProgram('2'))));
         pub.source.sysomat.lang.Program moduleProgram =
                 assemble(assembleModule(module));
-        loader.loadKernelModule(moduleProgram);
+        LoadedKernelModule installedModule = loader.loadKernelModule(moduleProgram);
         SyscUnit moduleUnit = new SyscParser(module).parseUnit();
         SyscAnalyzer.analyze(moduleUnit);
         SyscKernelModules.installInterruptHandlers(loader, moduleUnit,
-                moduleProgram);
+                installedModule);
         int handlerAddress = moduleProgram.getSymbols().get("onFault");
         // The handler lives in the module region at a mapped, 16-byte
         // aligned address that collides with nothing; bit 0 of its
@@ -627,11 +628,11 @@ class SyscUpcallTest {
         loader.load(assemble(generateUser(threePageProgram())));
         pub.source.sysomat.lang.Program moduleProgram =
                 assemble(assembleModule(module));
-        loader.loadKernelModule(moduleProgram);
+        LoadedKernelModule installedModule = loader.loadKernelModule(moduleProgram);
         SyscUnit moduleUnit = new SyscParser(module).parseUnit();
         SyscAnalyzer.analyze(moduleUnit);
         SyscKernelModules.installInterruptHandlers(loader, moduleUnit,
-                moduleProgram);
+                installedModule);
 
         Process first = loader.getKernel().getRunning();
         assertEquals(0, runToEnd(loader, first, 200000));

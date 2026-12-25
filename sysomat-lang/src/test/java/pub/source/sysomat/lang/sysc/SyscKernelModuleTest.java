@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.lang.Assembler;
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.Program;
 import pub.source.sysomat.machine.cpu.CpuState;
@@ -230,11 +231,11 @@ class SyscKernelModuleTest {
                 "}");
         Loader loader = boot(user);
         Program moduleProgram = assembleModule(module);
-        loader.loadKernelModule(moduleProgram);
+        LoadedKernelModule installedModule = loader.loadKernelModule(moduleProgram);
         SyscUnit moduleUnit = new SyscParser(module).parseUnit();
         SyscAnalyzer.analyze(moduleUnit);
         SyscKernelModules.installInterruptHandlers(loader, moduleUnit,
-                moduleProgram);
+                installedModule);
 
         Process first = loader.getKernel().getRunning();
         // sum = 3 * (999 * 1000 / 2) = 1498500; 1498500 / 7 = 214071.
@@ -280,11 +281,11 @@ class SyscKernelModuleTest {
                 "}");
         Loader loader = boot(user);
         Program moduleProgram = assembleModule(module);
-        loader.loadKernelModule(moduleProgram);
+        LoadedKernelModule installedModule = loader.loadKernelModule(moduleProgram);
         SyscUnit moduleUnit = new SyscParser(module).parseUnit();
         SyscAnalyzer.analyze(moduleUnit);
         SyscKernelModules.installInterruptHandlers(loader, moduleUnit,
-                moduleProgram);
+                installedModule);
 
         Process first = loader.getKernel().getRunning();
         assertEquals(0, runToEnd(loader, first));
@@ -298,15 +299,34 @@ class SyscKernelModuleTest {
         Loader loader = boot("int main() { return 0; }");
         String module = "__interrupt(128) void onSyscall() { }";
         Program program = assembleModule(module);
-        loader.loadKernelModule(program);
+        LoadedKernelModule installedModule = loader.loadKernelModule(program);
         SyscUnit unit = new SyscParser(module).parseUnit();
         SyscAnalyzer.analyze(unit);
 
-        SyscKernelModules.installInterruptHandlers(loader, unit, program);
+        SyscKernelModules.installInterruptHandlers(loader, unit, installedModule);
 
         int entry = loader.getIdtFrame() + 128 * 8;
         assertEquals(7, loader.getMemory().readWord(entry + 4),
                 "present plus DPL 3 allows ring-3 int 0x80");
+    }
+
+    @Test
+    void missingLaterHandlerLeavesAllPreviousGatesUntouched() throws Exception {
+        Loader loader = boot("int main() { return 0; }");
+        Program program = assembleModule(
+                "__interrupt(32) void onTimer() { }");
+        LoadedKernelModule installed = loader.loadKernelModule(program);
+        SyscUnit unit = new SyscParser(String.join("\n",
+                "__interrupt(32) void onTimer() { }",
+                "__interrupt(128) void missingHandler() { }")).parseUnit();
+        SyscAnalyzer.analyze(unit);
+
+        assertThrows(SyscException.class, () ->
+                SyscKernelModules.installInterruptHandlers(loader, unit, installed));
+
+        assertEquals(0, loader.getMemory().readWord(loader.getIdtFrame() + 32 * 8 + 4));
+        assertEquals(0, loader.getMemory().readWord(loader.getIdtFrame() + 128 * 8 + 4));
+        loader.unloadKernelModule(installed);
     }
 
     @Test

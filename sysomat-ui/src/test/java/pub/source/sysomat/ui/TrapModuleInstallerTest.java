@@ -10,7 +10,10 @@
  */
 package pub.source.sysomat.ui;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.lang.Assembler;
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.Program;
 import pub.source.sysomat.lang.sysc.SyscAnalyzer;
@@ -239,6 +243,65 @@ class TrapModuleInstallerTest {
                 "the Assembler guest handler must write to the console");
     }
 
+    private static TrapModuleInstaller.BuiltModule timerModule(int value)
+            throws Exception {
+        return TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                        "section .text",
+                        "org 0xE0000000",
+                        "interrupt_32:",
+                        "    push eax",
+                        "    mov eax, [value]",
+                        "    out 0x60, eax",
+                        "    pop eax",
+                        "    iret",
+                        "section .data",
+                        "value:",
+                        "    dd " + value), ENGLISH);
+    }
+
+    @Test
+    void reinstallExecutesNewCodeAndDataWithWarmTlbAndReclaimsFrames()
+            throws Exception {
+        String user = String.join("\n",
+                "int main() {",
+                "  int i = 0;",
+                "  while (i < 2000) { i = i + 1; }",
+                "  return 0;",
+                "}");
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        Loader loader = boot(user);
+        LoadedKernelModule first = installer.install(loader, timerModule(65));
+        int oldHandler = idtAddress(loader, 32);
+        int oldValue = first.getSymbolAddress("value");
+        // Fill the TLB with both the old handler and its absolute data reference.
+        loader.getMmu().translateAddress(oldHandler, 0,
+                loader.getRegisters().getCr3(), false);
+        loader.getMmu().translateAddress(oldValue, 0,
+                loader.getRegisters().getCr3(), false);
+
+        LoadedKernelModule second = installer.install(loader, timerModule(66));
+
+        assertNotEquals(first.getBaseAddress(), second.getBaseAddress());
+        assertEquals(second.getSymbolAddress("interrupt_32"), idtAddress(loader, 32));
+        for (int frame : first.getFrameAddresses()) {
+            assertTrue(loader.isFrameFree(frame),
+                    "the retired module frame must be reusable");
+        }
+
+        Process firstProcess = loader.getKernel().getRunning();
+        assertEquals(0, runToEnd(loader, firstProcess));
+        assertTrue(loader.getConsole().getOutputText().contains("B"),
+                "the replacement handler and its relocated data must execute");
+        assertFalse(loader.getConsole().getOutputText().contains("A"),
+                "the warm TLB must not resurrect the retired handler");
+
+        installer.reset(loader);
+        for (int frame : second.getFrameAddresses()) {
+            assertTrue(loader.isFrameFree(frame));
+        }
+    }
+
     @Test
     void reinstallReplacesOldVectorsAndResetIsSelective() throws Exception {
         TrapModuleInstaller installer = new TrapModuleInstaller();
@@ -255,14 +318,39 @@ class TrapModuleInstallerTest {
         Loader loader = boot("int main() { return 0; }");
 
         installer.install(loader, first);
-        installer.install(loader, second);
+        LoadedKernelModule secondInstalled = installer.install(loader, second);
 
         assertEquals(0, idtFlags(loader, 128),
                 "a vector absent from the new module is cleared");
-        assertEquals(second.getProgram().getSymbols().get("interrupt_32"),
+        assertEquals(secondInstalled.getSymbolAddress("interrupt_32"),
                 idtAddress(loader, 32));
         installer.reset(loader);
         assertEquals(0, idtFlags(loader, 32));
+    }
+
+    @Test
+    void reloadDiscardsStaleTrapBookkeeping() throws Exception {
+        String user = "int main() { return 0; }";
+        Loader loader = boot(user);
+        TrapModuleInstaller installer = new TrapModuleInstaller();
+        installer.install(loader, timerModule(65));
+        loader.load(assembler.assemble(generateUser(user)));
+        int sentinel = 0xE1234000;
+        loader.setIdtHandler(32, sentinel, 0);
+        int allocatorNext = loader.getAllocatorNext();
+        byte[] ram = loader.getMemory().dump();
+
+        installer.reset(loader);
+
+        assertEquals(sentinel, idtAddress(loader, 32),
+                "stale vectors must not clear gates of the new machine");
+        assertEquals(allocatorNext, loader.getAllocatorNext());
+        assertArrayEquals(ram, loader.getMemory().dump());
+        assertTrue(loader.getKernelModules().isEmpty());
+        installer.install(loader, timerModule(66));
+        assertEquals(1, loader.getKernelModules().size());
+        installer.reset(loader);
+        assertTrue(loader.getKernelModules().isEmpty());
     }
 
     @Test

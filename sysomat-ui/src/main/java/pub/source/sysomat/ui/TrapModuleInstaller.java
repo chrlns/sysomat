@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.WeakHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +25,7 @@ import java.util.regex.Pattern;
 import pub.source.sysomat.kernel.Kernel;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.AssemblerException;
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.ListingLine;
 import pub.source.sysomat.lang.Program;
@@ -39,8 +41,9 @@ import pub.source.sysomat.lang.sysc.SyscUnit;
  * machine (GUI-6b). SysC modules declare handlers with
  * {@code __interrupt(n)}; Assembler modules declare them with labels
  * named {@code interrupt_<vector>}. Building never touches the machine.
- * Installation maps the module and writes its IDT entries, and reset
- * clears only the entries installed by this installer.
+ * Installation maps an isolated module and transactionally writes its IDT
+ * entries. Replacement and reset reclaim the retired installation after its
+ * gates and other references have been removed.
  */
 final class TrapModuleInstaller {
 
@@ -54,12 +57,12 @@ final class TrapModuleInstaller {
     /** One IDT handler decoded while building a module. */
     private static final class Handler {
         private final int vector;
-        private final int address;
+        private final String name;
         private final int dpl;
 
-        private Handler(int vector, int address, int dpl) {
+        private Handler(int vector, String name, int dpl) {
             this.vector = vector;
-            this.address = address;
+            this.name = name;
             this.dpl = dpl;
         }
     }
@@ -95,6 +98,9 @@ final class TrapModuleInstaller {
     /* Weak keys avoid retaining replaced machines for the window lifetime. */
     private final Map<Loader, Set<Integer>> installedVectors =
             new WeakHashMap<>();
+    private final Map<Loader, LoadedKernelModule> installedModules =
+            new WeakHashMap<>();
+    private final Map<Loader, Long> generations = new WeakHashMap<>();
 
     TrapModuleInstaller() {
     }
@@ -165,7 +171,7 @@ final class TrapModuleInstaller {
                         null);
             }
             Handler previous = handlers.putIfAbsent(vector,
-                    new Handler(vector, address, dplFor(vector)));
+                    new Handler(vector, function.getName(), dplFor(vector)));
             if (previous != null) {
                 throw new ProgramBuildException(function.getLine(),
                         function.getColumn(),
@@ -241,7 +247,7 @@ final class TrapModuleInstaller {
                         null);
             }
             Handler previous = handlers.putIfAbsent(vector,
-                    new Handler(vector, address, dplFor(vector)));
+                    new Handler(vector, label, dplFor(vector)));
             if (previous != null) {
                 throw new ProgramBuildException(1, 1,
                         messages.get(
@@ -271,54 +277,147 @@ final class TrapModuleInstaller {
     }
 
     /**
-     * Maps a validated module and installs all of its IDT handlers. The
-     * call must run under the machine write lock. Installing another
-     * trap module replaces handlers for vectors used by the new module
-     * and clears old vectors that are no longer present.
+     * Maps a validated module and installs all of its relocated IDT handlers.
+     * Previous gates are captured and restored on activation failure. The
+     * previous module is unloaded only after the new gates are active. The
+     * call must run under the machine write lock.
      *
      * @param loader the running machine, not {@code null}
      * @param module the validated module, not {@code null}
+     * @return the new installation handle
      */
-    void install(Loader loader, BuiltModule module) {
+    LoadedKernelModule install(Loader loader, BuiltModule module) {
         if (loader == null || module == null) {
             throw new IllegalArgumentException(
                     "loader and module must not be null");
         }
-        loader.loadKernelModule(module.program);
-        for (Handler handler : module.handlers) {
-            loader.setIdtHandler(handler.vector, handler.address, handler.dpl);
+        if (loader.getIdtFrame() < 0) {
+            throw new IllegalStateException("the machine is not loaded");
         }
-        Set<Integer> previous = installedVectors.get(loader);
-        if (previous != null) {
-            for (int vector : previous) {
-                if (!module.vectors.contains(vector)) {
-                    loader.clearIdtHandler(vector);
+        LoadedKernelModule previousModule = currentModule(loader);
+        if (previousModule != null) {
+            loader.validateKernelModuleUnload(previousModule);
+        }
+        Set<Integer> previousVectors = installedVectors.get(loader);
+        Set<Integer> affected = new TreeSet<>();
+        affected.addAll(module.vectors);
+        if (previousVectors != null) {
+            affected.addAll(previousVectors);
+        }
+        Map<Integer, int[]> previousGates = new TreeMap<>();
+        for (int vector : affected) {
+            int entry = loader.getIdtFrame() + vector * 8;
+            previousGates.put(vector, new int[] {
+                    loader.getMemory().readWord(entry),
+                    loader.getMemory().readWord(entry + 4)});
+        }
+        LoadedKernelModule installed = loader.loadKernelModuleForActivation(
+                module.program);
+        try {
+            for (Handler handler : module.handlers) {
+                loader.setIdtHandler(handler.vector,
+                        installed.getSymbolAddress(handler.name), handler.dpl);
+            }
+            if (previousVectors != null) {
+                for (int vector : previousVectors) {
+                    if (!module.vectors.contains(vector)) {
+                        loader.clearIdtHandler(vector);
+                    }
                 }
             }
+            loader.commitKernelModuleInstallation(installed);
+        } catch (RuntimeException e) {
+            for (Map.Entry<Integer, int[]> gate : previousGates.entrySet()) {
+                restoreGate(loader, gate.getKey(), gate.getValue());
+            }
+            loader.abortKernelModuleInstallation(installed);
+            throw e;
         }
-        installedVectors.put(loader, new LinkedHashSet<>(module.vectors));
+        rememberModule(loader, installed, module.vectors);
+        if (previousModule != null) {
+            loader.unloadKernelModule(previousModule);
+        }
+        return installed;
+    }
+
+    /** Restores one captured IDT gate during activation rollback. */
+    private static void restoreGate(Loader loader, int vector, int[] gate) {
+        if ((gate[1] & 1) == 0) {
+            loader.clearIdtHandler(vector);
+        } else {
+            loader.setIdtHandler(vector, gate[0], (gate[1] >>> 1) & 3);
+        }
     }
 
     /**
-     * Re-registers the vectors of an already restored trap module. The IDT
-     * bytes are part of the restored RAM; this method restores only the
-     * installer bookkeeping needed by a later selective reset.
+     * Re-registers a legacy session entry by its saved IDT addresses.
      *
      * @param loader the restored machine, not {@code null}
      * @param vectors vectors installed by the saved module, not {@code null}
      */
     void restore(Loader loader, Set<Integer> vectors) {
+        restore(loader, -1, vectors);
+    }
+
+    /**
+     * Re-registers the vectors of an already restored trap module. The IDT
+     * bytes are part of the restored RAM; this method restores only the
+     * installer bookkeeping needed by a later selective reset. Current
+     * sessions identify the installation explicitly and require every gate to
+     * point into it. Legacy sessions use a consistent address fallback.
+     *
+     * @param loader the restored machine, not {@code null}
+     * @param moduleId the saved installation ID, or -1 for a legacy entry
+     * @param vectors vectors installed by the saved module, not {@code null}
+     */
+    void restore(Loader loader, long moduleId, Set<Integer> vectors) {
         if (loader == null || vectors == null || vectors.isEmpty()) {
             throw new IllegalArgumentException(
                     "loader and a non-empty vector set are required");
         }
-        installedVectors.put(loader, new LinkedHashSet<>(vectors));
+        if (moduleId == 0 || moduleId < -1) {
+            throw new IllegalArgumentException("invalid module ID");
+        }
+        if (loader.getIdtFrame() < 0) {
+            throw new IllegalStateException("the machine is not loaded");
+        }
+        LoadedKernelModule identified = moduleId > 0
+                ? loader.getKernelModule(moduleId) : null;
+        if (moduleId > 0 && identified == null) {
+            throw new IllegalArgumentException(
+                    "saved trap module installation is missing");
+        }
+        LoadedKernelModule legacyModule = null;
+        for (int vector : vectors) {
+            int entry = loader.getIdtFrame() + vector * 8;
+            int address = loader.getMemory().readWord(entry);
+            boolean present = (loader.getMemory().readWord(entry + 4) & 1) != 0;
+            if (identified != null) {
+                if (!present || !identified.contains(address)) {
+                    throw new IllegalArgumentException(
+                            "saved trap gate does not match its installation");
+                }
+                continue;
+            }
+            LoadedKernelModule candidate = present
+                    ? loader.findKernelModule(address) : null;
+            if (candidate != null) {
+                if (legacyModule != null
+                        && legacyModule.getId() != candidate.getId()) {
+                    throw new IllegalArgumentException(
+                            "saved trap gates belong to different modules");
+                }
+                legacyModule = candidate;
+            }
+        }
+        rememberModule(loader, identified != null ? identified : legacyModule,
+                vectors);
     }
 
     /**
-     * Clears the IDT entries installed by this installer for {@code loader}
-     * and restores the normal Java-handler fallback. The call is
-     * idempotent and must run under the machine write lock.
+     * Clears this installer's IDT entries, restores the Java-handler fallback,
+     * and unloads the module after validating all retirement preconditions.
+     * The call is idempotent and must run under the machine write lock.
      *
      * @param loader the running machine, not {@code null}
      */
@@ -326,13 +425,59 @@ final class TrapModuleInstaller {
         if (loader == null) {
             throw new IllegalArgumentException("loader must not be null");
         }
-        Set<Integer> vectors = installedVectors.get(loader);
+        Set<Integer> vectors = currentVectors(loader);
         if (vectors == null) {
             return;
+        }
+        LoadedKernelModule installed = installedModules.get(loader);
+        if (installed != null) {
+            loader.validateKernelModuleUnload(installed);
         }
         for (int vector : vectors) {
             loader.clearIdtHandler(vector);
         }
+        if (installed != null) {
+            loader.unloadKernelModule(installed);
+        }
+        clearBookkeeping(loader);
+    }
+
+    /** Returns the module only if its bookkeeping matches this machine image. */
+    private LoadedKernelModule currentModule(Loader loader) {
+        Long generation = generations.get(loader);
+        LoadedKernelModule installed = installedModules.get(loader);
+        if (generation == null
+                || generation.longValue() != loader.getMachineGeneration()
+                || (installed != null
+                        && loader.getKernelModule(installed.getId()) != installed)) {
+            clearBookkeeping(loader);
+            return null;
+        }
+        return installed;
+    }
+
+    /** Returns vectors after validating their machine generation. */
+    private Set<Integer> currentVectors(Loader loader) {
+        currentModule(loader);
+        return installedVectors.get(loader);
+    }
+
+    /** Records module and vector bookkeeping for one machine generation. */
+    private void rememberModule(Loader loader, LoadedKernelModule module,
+            Set<Integer> vectors) {
+        if (module == null) {
+            installedModules.remove(loader);
+        } else {
+            installedModules.put(loader, module);
+        }
+        installedVectors.put(loader, new LinkedHashSet<>(vectors));
+        generations.put(loader, loader.getMachineGeneration());
+    }
+
+    /** Drops all trap bookkeeping for one loader. */
+    private void clearBookkeeping(Loader loader) {
+        installedModules.remove(loader);
         installedVectors.remove(loader);
+        generations.remove(loader);
     }
 }

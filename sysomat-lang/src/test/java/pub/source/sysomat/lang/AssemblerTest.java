@@ -317,6 +317,85 @@ class AssemblerTest {
     }
 
     @Test
+    void symbolicKernelOrgAndUnsignedLayoutWork() throws AssemblerException {
+        Program high = assembler.assemble(String.join("\n",
+                "org 0xE0000000",
+                "base:",
+                "    nop",
+                "org base+16",
+                "start:",
+                "    nop"));
+        assertEquals(0xE0000000, high.getEntryAddress());
+        assertEquals(0xE0000010, (int) high.getSymbols().get("start"));
+
+        Program crossing = assembler.assemble(String.join("\n",
+                "section .text",
+                "org 0x7FFFF000",
+                "first:",
+                "    nop",
+                "org 0x80000000",
+                "second:",
+                "    mov eax, second"));
+        Segment text = crossing.getSegment(".text");
+        assertEquals(0x7FFFF000, text.getVirtualAddress());
+        assertEquals(0x1010, text.getSize());
+        assertEquals(0x80000000, (int) crossing.getSymbols().get("second"));
+        assertEquals(0x80000000, readInt(text.getData(), 0x1008));
+        assertTrue(crossing.getRelocations().contains(new AddressRelocation(
+                0, 0x1008, AddressRelocation.Kind.ADD_32)));
+
+        Program relocated = crossing.relocate(0x1000);
+        assertEquals(0x80001000,
+                readInt(relocated.getSegments().get(0).getData(), 0x1008));
+        ListingLine last = relocated.getListing().get(
+                relocated.getListing().size() - 1);
+        assertEquals("mov eax, second", last.getText());
+        assertEquals(0x80001000, last.getAddress());
+        assertEquals(0x80001000, readInt(last.getBytes(), 8));
+
+        assertThrows(AssemblerException.class, () -> assembler.assemble(
+                "org 0xE0000000\nnop\norg 0x1000\nnop"));
+    }
+
+    @Test
+    void automaticDataBaseOverflowIsRejectedOnlyWhenUsed() throws AssemblerException {
+        Program textOnly = assembler.assemble(
+                "section .text\norg 0xFFFFF000\nnop");
+        assertEquals(0xFFFFF000, textOnly.getEntryAddress());
+        Program explicitOrigin = assembler.assemble(String.join("\n",
+                "section .text",
+                "org 0xFFFFF000",
+                "nop",
+                "section .data",
+                "org 0x1000",
+                "dd 1"));
+        assertEquals(0x1000,
+                explicitOrigin.getSegment(".data").getVirtualAddress());
+
+        assertThrows(AssemblerException.class, () -> assembler.assemble(
+                "section .text\norg 0xFFFFF000\nnop\nsection .data\ndd 1"));
+    }
+
+    @Test
+    void overlappingOrgWritesAreRejected() {
+        assertThrows(AssemblerException.class, () -> assembler.assemble(
+                "start: mov eax, start\norg start\nmov ebx, start"));
+    }
+
+    @Test
+    void dataOnlyImageOmitsEmptyTextSegment() throws AssemblerException {
+        Program program = assembler.assemble(String.join("\n",
+                "section .data",
+                "org 0xE0000000",
+                "value:",
+                "    dd 1"));
+
+        assertNull(program.getSegment(".text"));
+        assertNotNull(program.getSegment(".data"));
+        assertEquals(1, program.getSegments().size());
+    }
+
+    @Test
     void forwardAndBackwardReferencesResolve() throws AssemblerException {
         Program program = assembler.assemble(
                 "section .text\n"

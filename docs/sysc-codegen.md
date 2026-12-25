@@ -110,12 +110,19 @@ assembler (T4.1) shows the origin of each instruction.
 `main` check, and `__kernel`/`__interrupt` functions are allowed
 (they are rejected in user-program mode).
 
-**Layout.** `.text` starts at `KERNEL_MODULE_VA` (0xE0000000) via an
-`org` directive; the region sits above the largest kernel direct map
-(0xC0000000 + 256 MiB = 0xD0000000) and below the MMIO pages
-(0xF0000000), so module code and data never alias machine
-infrastructure. `.data` follows at the next page boundary, as for user
-programs.
+**Layout.** `.text` starts at the canonical link-time address
+`KERNEL_MODULE_VA` (0xE0000000) via an `org` directive, and `.data` follows
+at the next page boundary. This is the relocatable image layout, not a fixed
+runtime assignment. The loader reserves a first-fit, page-aligned range in
+`0xE0000000..0xEFFFFFFF`, above the largest kernel direct map and below the
+MMIO pages. It applies one load delta to the segment addresses, absolute
+32-bit relocation fields, and address-valued symbols. Relative branches with
+address-valued targets and numeric constants remain unchanged. Numeric or
+otherwise unsupported direct branch targets, unsupported address algebra,
+narrow address fields, and duplicate or overlapping relocations are rejected
+before the machine is mutated. Unsupported `equ` address algebra retains its
+own symbol kind in the binary image, so a binary or snapshot round trip cannot
+reclassify it as a numeric constant.
 
 **`__kernel` functions** are ordinary functions (`ret` epilogue).
 
@@ -133,20 +140,32 @@ handler never removes it by hand.
 
 **Installation.** Three steps after `Loader.load(program)`:
 
-1. `Loader.loadKernelModule(program)` copies the segments into fresh
-   frames and maps them at their virtual addresses with kernel
-   permissions in the shared tables; page tables created for the
-   module are linked into the directories of the processes that
-   already exist, and into every future process.
-2. `SyscKernelModules.installInterruptHandlers(loader, unit, program)`
-   resolves every `__interrupt(n)` function to its label address and
-   marks the IDT entry (8 bytes: handler address; flags with bit 0
-   present and bits 1 to 2 DPL) through
-   `Loader.setIdtHandler(vector, address, dpl)`. Vector `0x80` uses
-   DPL 3 so ring-3 `int 0x80` can reach the handler; all other vectors
-   use DPL 0.
+1. `Loader.loadKernelModule(program)` preflights the complete image and
+   capacity, relocates it into an isolated range, and transactionally copies
+   the segments into zeroed frames with kernel permissions in the shared
+   tables. New page tables are linked into every existing and future process
+   directory. The method flushes the TLB and returns a
+   `LoadedKernelModule` handle containing the original image, load delta,
+   reserved range, virtual pages, and owned data frames.
+2. `SyscKernelModules.installInterruptHandlers(loader, unit, handle)`
+   resolves every `__interrupt(n)` function through the handle and marks the
+   IDT entry (8 bytes: handler address; flags with bit 0 present and bits 1
+   to 2 DPL) through `Loader.setIdtHandler(vector, address, dpl)`. All labels
+   are resolved and previous gates captured before the first write; a failure
+   restores the previous gates. Vector `0x80` uses DPL 3 so ring-3 `int 0x80`
+   can reach the handler; all other vectors use DPL 0.
 3. The machine dispatches: a present IDT entry wins over a Java
    handler, a Java handler wins over #GP (AGENTS.md section 3.3).
+
+`Loader.loadKernelModule(program)` commits the mapping before returning.
+GUI component installers instead use
+`Loader.loadKernelModuleForActivation(program)`: they activate their
+scheduler, victim selector, or IDT gates and then commit, or restore the
+previous component state and abort with the complete page-table, registry,
+and allocator undo state. Another module load, any unload, and process creation
+are rejected while such an activation is pending, so independent undo states
+can never overwrite one another. Abort repeats the EIP and mapping safety
+checks and leaves the pending installation intact if they fail.
 
 GUI-6b also accepts Assembler kernel modules. An Assembler label named
 `interrupt_<vector>:` in `.text` marks the handler entry for that vector,
@@ -154,8 +173,20 @@ for example `interrupt_32:` for the timer. Decimal and `0x` hexadecimal
 vectors are accepted, and the prefix is case-insensitive; `.data` labels
 and `equ` constants are not handlers. The module uses the same kernel
 module layout and DPL rule as above. The GUI installer tracks the
-vectors it installed so reset can clear only those entries and restore
-the Java handlers.
+vectors and installation handle so reset can clear those entries, restore
+the Java handlers, and reclaim the module.
+
+**Replacement and reset.** Modules of different component kinds coexist.
+When one kind is replaced, its successor is fully loaded and activated before
+the predecessor is unmapped and its data frames and empty page tables are
+released. Component reset detaches the Java fallback and unloads the active
+module. Unload is refused if translating a live or saved EIP would release
+its instruction frame (including a direct-map alias), if mapping permissions
+or a process link changed (apart from hardware A/D bits), if frame ownership
+is aliased, or if a frame is already free. Breakpoints are raw virtual
+addresses and are not migrated when a module moves. Central
+machine Reset remains different: it restores the exact session baseline,
+including the module registry and allocator free ranges.
 
 A SysC timer handler that replaces the Java handler also takes over
 the duties the Java handler had: sleep wakeups and preemption. Unless

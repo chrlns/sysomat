@@ -40,7 +40,8 @@ import java.util.Map;
  * The full machine snapshot of task T5.4: everything that decides
  * what the machine does next — CPU registers and state, RAM, the TLB,
  * the devices (timer, console, swap), the kernel (process table,
- * timing records, scheduler rotation) and the loader configuration —
+ * timing records, scheduler rotation), the loader configuration and, in
+ * current formats, the kernel-module registry and physical free ranges —
  * in one portable byte sequence.
  *
  * <p>Restoring a snapshot rebuilds an equivalent machine:
@@ -48,7 +49,9 @@ import java.util.Map;
  * loader whose next step produces the same event as the original
  * (AGENTS.md section 4.7 determinism). The format is versioned; a
  * wrong magic or version is refused with an
- * {@link IllegalArgumentException}.</p>
+ * {@link IllegalArgumentException}. Versions 1 and 2 remain readable. They
+ * do not contain module ownership metadata, so frames leaked by the legacy
+ * fixed-base installer cannot be reclaimed safely after such a restore.</p>
  *
  * <p>The class is headless and uses no forbidden API (AGENTS.md
  * section 3.2): it serializes to and from a byte array; file access
@@ -58,10 +61,14 @@ public final class MachineSnapshot {
 
     /** Magic of the snapshot form, ASCII "SYSS". */
     public static final int MAGIC = 0x53595353;
-    /** Version of the original snapshot form. */
-    public static final int VERSION = 1;
-    /** Version of the session snapshot with pool and retained programs. */
-    public static final int SESSION_VERSION = 2;
+    /** Original machine-only snapshot form. */
+    public static final int LEGACY_VERSION = 1;
+    /** Original session form with pool and retained programs. */
+    public static final int LEGACY_SESSION_VERSION = 2;
+    /** Machine snapshot with the kernel-module registry and frame free list. */
+    public static final int VERSION = 3;
+    /** Session snapshot with module registry and frame free list. */
+    public static final int SESSION_VERSION = 4;
 
     private static final int MAX_PROGRAM_COUNT = 100_000;
     private static final int MAX_COLLECTION_COUNT = 1_000_000;
@@ -74,11 +81,20 @@ public final class MachineSnapshot {
     /** Bytes in one serialized timing record. */
     private static final int TIMING_RECORD_BYTES = 3 * 4 + 3 * 8 + 2 * 4;
 
+    private static boolean isSessionVersion(int version) {
+        return version == LEGACY_SESSION_VERSION || version == SESSION_VERSION;
+    }
+
+    private static boolean hasModuleState(int version) {
+        return version == VERSION || version == SESSION_VERSION;
+    }
+
     private MachineSnapshot() {
     }
 
     /**
-     * Saves the whole machine behind the loader.
+     * Saves the whole machine behind the loader as version 3, including the
+     * kernel-module registry and loader-frame free list.
      *
      * @param loader the machine to save, not {@code null}
      * @return the portable byte sequence
@@ -88,11 +104,11 @@ public final class MachineSnapshot {
     }
 
     /**
-     * Saves a machine for a GUI session. Unlike {@link #save(Loader)}, this
-     * version also carries the frame-pool configuration, the Java FIFO
-     * replacement setting and retained program images needed after a session
-     * restore. Legacy LRU/Clock strategy names are migrated to FIFO when read.
-     * The original snapshot format remains unchanged for existing callers.
+     * Saves a machine for a GUI session as version 4. Unlike
+     * {@link #save(Loader)}, this version also carries the frame-pool
+     * configuration, Java FIFO replacement setting, retained user program
+     * images, module registry, and loader-frame free list. Legacy LRU/Clock
+     * strategy names are migrated to FIFO when read.
      *
      * @param loader the machine to save, not {@code null}
      * @return the portable session snapshot bytes
@@ -114,7 +130,7 @@ public final class MachineSnapshot {
             out.writeInt(loader.getRamSize());
             out.writeInt(loader.getSwap().getSlotCount());
             out.writeInt(loader.getKernel().getTable().getMaxProcesses());
-            if (version == SESSION_VERSION) {
+            if (isSessionVersion(version)) {
                 // The session form starts with the hardware configuration
                 // needed to reconstruct a pooled loader before raw RAM.
                 int framePoolSize = loader.getFramePool() == null ? 0
@@ -226,7 +242,7 @@ public final class MachineSnapshot {
             Scheduler scheduler = loader.getKernel().getScheduler();
             RoundRobinScheduler roundRobin = scheduler
                     instanceof RoundRobinScheduler rr ? rr : null;
-            if (version == SESSION_VERSION && scheduler instanceof GuestScheduler guest
+            if (isSessionVersion(version) && scheduler instanceof GuestScheduler guest
                     && guest.getFallback() instanceof RoundRobinScheduler fallback) {
                 roundRobin = fallback;
             }
@@ -241,7 +257,7 @@ public final class MachineSnapshot {
                 out.writeInt(entry.getKey());
                 out.writeInt(entry.getValue());
             }
-            if (version == SESSION_VERSION) {
+            if (isSessionVersion(version)) {
                 // Retain program images for an explicit pool rebuild after a
                 // session restore. BinaryFormat carries segments and entry.
                 List<Program> programs = loader.getRetainedPrograms();
@@ -278,6 +294,9 @@ public final class MachineSnapshot {
                 out.writeInt(loader.getUpcallScratchFrame());
                 out.writeInt(loader.getSwapSlotCursor());
             }
+            if (hasModuleState(version)) {
+                writeModuleState(out, loader);
+            }
         } catch (IOException e) {
             // A ByteArrayOutputStream never fails; this cannot happen.
             throw new IllegalStateException("snapshot serialization failed", e);
@@ -302,8 +321,8 @@ public final class MachineSnapshot {
         try {
             int magic = in.readInt();
             int version = in.readInt();
-            if (magic != MAGIC
-                    || (version != VERSION && version != SESSION_VERSION)) {
+            if (magic != MAGIC || (version != LEGACY_VERSION
+                    && !isSessionVersion(version) && version != VERSION)) {
                 throw new IllegalArgumentException(
                         "unknown snapshot format: magic=0x"
                                 + Integer.toHexString(magic)
@@ -316,7 +335,7 @@ public final class MachineSnapshot {
                     data.length);
             int framePoolSize = 0;
             ReplacementStrategy replacementStrategy = ReplacementStrategy.FIFO;
-            if (version == SESSION_VERSION) {
+            if (isSessionVersion(version)) {
                 framePoolSize = in.readInt();
                 replacementStrategy = readReplacementStrategy(in);
                 checkConfiguration(ramSize, swapSlots, maxProcesses,
@@ -455,12 +474,7 @@ public final class MachineSnapshot {
 
             loader.restoreSharedPages(in.readInt(), in.readInt());
             loader.restoreAllocatorNext(in.readInt());
-            int sharedCount = readCount(in, MAX_COLLECTION_COUNT, 8);
-            Map<Integer, Integer> shared = new HashMap<>();
-            for (int i = 0; i < sharedCount; i++) {
-                shared.put(in.readInt(), in.readInt());
-            }
-            loader.restoreSharedTables(shared);
+            loader.restoreSharedTables(readSharedTables(in));
 
             boolean restoreGuestScheduler = false;
             int restoredSchedulerAddress = -1;
@@ -468,7 +482,7 @@ public final class MachineSnapshot {
             int restoredVictimAddress = -1;
             int restoredUpcallScratchFrame = -1;
             int restoredSwapSlotCursor = 0;
-            if (version == SESSION_VERSION) {
+            if (isSessionVersion(version)) {
                 int programCount = readCount(in, MAX_PROGRAM_COUNT, 16);
                 List<Program> retained = new ArrayList<>();
                 for (int i = 0; i < programCount; i++) {
@@ -496,8 +510,14 @@ public final class MachineSnapshot {
                 restoredUpcallScratchFrame = in.readInt();
                 restoredSwapSlotCursor = in.readInt();
             }
-
             loader.restoreUpcallScratchPage(restoredUpcallScratchFrame);
+            if (hasModuleState(version)) {
+                ModuleState state = readModuleState(in);
+                loader.restoreAllocatorState(loader.getAllocatorNext(),
+                        state.freeRanges);
+                loader.restoreKernelModules(state.modules, state.nextId);
+            }
+
             loader.restoreSwapSlotCursor(restoredSwapSlotCursor);
             // the fresh CPU has no handlers yet
             loader.registerKernelHandlers();
@@ -521,6 +541,104 @@ public final class MachineSnapshot {
             // runtime exception types. At this boundary they all describe
             // malformed input and must have one stable contract.
             throw new IllegalArgumentException("malformed snapshot", e);
+        }
+    }
+
+    /** Reads shared table links without silently overwriting duplicate keys. */
+    static Map<Integer, Integer> readSharedTables(DataInputStream in)
+            throws IOException {
+        int sharedCount = readCount(in, MAX_COLLECTION_COUNT, 8);
+        Map<Integer, Integer> shared = new HashMap<>();
+        for (int i = 0; i < sharedCount; i++) {
+            int index = in.readInt();
+            int table = in.readInt();
+            if (index < 0 || index >= 1024) {
+                throw new IllegalArgumentException("invalid shared table index");
+            }
+            if (shared.putIfAbsent(index, table) != null) {
+                throw new IllegalArgumentException("duplicate shared table index");
+            }
+        }
+        return shared;
+    }
+
+    /** Writes the module registry and loader-frame free list. */
+    private static void writeModuleState(DataOutputStream out, Loader loader)
+            throws IOException {
+        out.writeLong(loader.getNextKernelModuleId());
+        List<int[]> freeRanges = loader.getAllocatorFreeRanges();
+        out.writeInt(freeRanges.size());
+        for (int[] range : freeRanges) {
+            out.writeInt(range[0]);
+            out.writeInt(range[1]);
+        }
+        List<LoadedKernelModule> modules = loader.getKernelModules();
+        out.writeInt(modules.size());
+        for (LoadedKernelModule module : modules) {
+            out.writeLong(module.getId());
+            out.writeInt(module.getLoadDelta());
+            out.writeInt(module.getBaseAddress());
+            out.writeInt(module.getEndAddress());
+            byte[] image = BinaryFormat.write(module.getImage());
+            out.writeInt(image.length);
+            out.write(image);
+            List<Integer> pages = module.getVirtualPages();
+            List<Integer> frames = module.getFrameAddresses();
+            out.writeInt(pages.size());
+            for (int i = 0; i < pages.size(); i++) {
+                out.writeInt(pages.get(i));
+                out.writeInt(frames.get(i));
+            }
+        }
+    }
+
+    /** Reads and bounds-checks the module registry and frame free list. */
+    private static ModuleState readModuleState(DataInputStream in)
+            throws IOException {
+        long nextId = in.readLong();
+        if (nextId <= 0) {
+            throw new IllegalArgumentException("invalid next module identifier");
+        }
+        int freeCount = readCount(in, MAX_COLLECTION_COUNT, 2 * Integer.BYTES);
+        List<int[]> freeRanges = new ArrayList<>();
+        for (int i = 0; i < freeCount; i++) {
+            freeRanges.add(new int[] {in.readInt(), in.readInt()});
+        }
+        int moduleCount = readCount(in, MAX_PROGRAM_COUNT,
+                5 * Integer.BYTES + Long.BYTES);
+        List<LoadedKernelModule> modules = new ArrayList<>();
+        for (int i = 0; i < moduleCount; i++) {
+            long id = in.readLong();
+            int delta = in.readInt();
+            int base = in.readInt();
+            int end = in.readInt();
+            Program image = BinaryFormat.read(
+                    readByteArray(in, MAX_PROGRAM_BYTES));
+            int pageCount = readCount(in, MAX_COLLECTION_COUNT,
+                    2 * Integer.BYTES);
+            List<Integer> pages = new ArrayList<>();
+            List<Integer> frames = new ArrayList<>();
+            for (int page = 0; page < pageCount; page++) {
+                pages.add(in.readInt());
+                frames.add(in.readInt());
+            }
+            modules.add(new LoadedKernelModule(id, image, delta, base, end,
+                    pages, frames));
+        }
+        return new ModuleState(nextId, freeRanges, modules);
+    }
+
+    /** Decoded module-specific snapshot trailer. */
+    private static final class ModuleState {
+        final long nextId;
+        final List<int[]> freeRanges;
+        final List<LoadedKernelModule> modules;
+
+        ModuleState(long nextId, List<int[]> freeRanges,
+                List<LoadedKernelModule> modules) {
+            this.nextId = nextId;
+            this.freeRanges = freeRanges;
+            this.modules = modules;
         }
     }
 

@@ -41,6 +41,7 @@ import javax.swing.WindowConstants;
 import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.lang.Program;
 
 /**
@@ -397,21 +398,23 @@ public class MainWindow extends JFrame {
             Program module = VictimModuleInstaller.buildModule(
                     editor.getLanguage(), editor.getSource(),
                     model.getMessages());
+            LoadedKernelModule[] installed = new LoadedKernelModule[1];
             controller.mutateSync("install page-replacement module",
-                    loader -> VictimModuleInstaller.install(loader, module,
-                            model.getMessages()));
+                    loader -> installed[0] = VictimModuleInstaller.install(
+                            loader, module, model.getMessages()));
             ProjectModel.Document document = machineViews.getSelectedDocument();
             model.moduleInstalled(new ModuleSession.Entry(
                     ProjectModel.Kind.PAGE_REPLACEMENT, document.getName(),
                     editor.getLanguage(), editor.getSource(),
-                    module.getSymbols().get(VictimModuleInstaller.VICTIM_FUNCTION),
+                    installed[0].getId(), installed[0].getSymbolAddress(
+                            VictimModuleInstaller.VICTIM_FUNCTION),
                     java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
             setStatus(model.getMessages().get("status.pageReplacement.installed"));
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
-            installFailed(e);
+            installFailed();
         }
     }
 
@@ -424,7 +427,7 @@ public class MainWindow extends JFrame {
             machineViews.getEditorPanel().showModuleReset();
             setStatus(model.getMessages().get("status.pageReplacement.reset"));
         } catch (RuntimeException e) {
-            installFailed(e);
+            installFailed();
         }
     }
 
@@ -437,19 +440,21 @@ public class MainWindow extends JFrame {
             TrapModuleInstaller.BuiltModule module = TrapModuleInstaller
                     .buildModule(editor.getLanguage(), editor.getSource(),
                             model.getMessages());
+            LoadedKernelModule[] installed = new LoadedKernelModule[1];
             controller.mutateSync("install trap handler module",
-                    loader -> model.getTrapModuleInstaller().install(loader, module));
+                    loader -> installed[0] = model.getTrapModuleInstaller()
+                            .install(loader, module));
             ProjectModel.Document document = machineViews.getSelectedDocument();
             model.moduleInstalled(new ModuleSession.Entry(
                     ProjectModel.Kind.TRAP_HANDLER, document.getName(),
-                    editor.getLanguage(), editor.getSource(), -1,
-                    module.getVectors()));
+                    editor.getLanguage(), editor.getSource(),
+                    installed[0].getId(), -1, module.getVectors()));
             machineViews.getEditorPanel().showModuleInstalled();
             setStatus(model.getMessages().get("status.trapHandler.installed"));
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
-            installFailed(e);
+            installFailed();
         }
     }
 
@@ -462,7 +467,7 @@ public class MainWindow extends JFrame {
             machineViews.getEditorPanel().showModuleReset();
             setStatus(model.getMessages().get("status.trapHandler.reset"));
         } catch (RuntimeException e) {
-            installFailed(e);
+            installFailed();
         }
     }
 
@@ -478,20 +483,23 @@ public class MainWindow extends JFrame {
             Program module = SchedulerModuleInstaller.buildModule(
                     editor.getLanguage(), editor.getSource(),
                     model.getMessages());
+            LoadedKernelModule[] installed = new LoadedKernelModule[1];
             controller.mutateSync("install scheduler module",
-                    loader -> SchedulerModuleInstaller.install(loader, module));
+                    loader -> installed[0] = SchedulerModuleInstaller.install(
+                            loader, module));
             ProjectModel.Document document = machineViews.getSelectedDocument();
             model.moduleInstalled(new ModuleSession.Entry(
                     ProjectModel.Kind.SCHEDULER, document.getName(),
                     editor.getLanguage(), editor.getSource(),
-                    module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
+                    installed[0].getId(), installed[0].getSymbolAddress(
+                            SchedulerModuleInstaller.PICK_FUNCTION),
                     java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
             setStatus(model.getMessages().get("status.scheduler.installed"));
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
-            installFailed(e);
+            installFailed();
         }
     }
 
@@ -521,15 +529,14 @@ public class MainWindow extends JFrame {
             machineViews.getEditorPanel().showModuleReset();
             setStatus(model.getMessages().get("status.scheduler.reset"));
         } catch (RuntimeException e) {
-            installFailed(e);
+            installFailed();
         }
     }
 
-    private void installFailed(RuntimeException failure) {
+    private void installFailed() {
         setStatus(model.getMessages().get("status.moduleActionFailed"));
-        String detail = failure.getMessage() == null
-                ? failure.toString() : failure.getMessage();
-        machineViews.getEditorPanel().showUnpositionedError(detail);
+        machineViews.getEditorPanel().showUnpositionedError(
+                model.getMessages().get("editor.module.actionFailedDetail"));
     }
 
     /** Re-reads every visible string from the current messages. */

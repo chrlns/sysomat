@@ -31,6 +31,7 @@ import pub.source.sysomat.scheduler.RoundRobinScheduler;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,7 +59,11 @@ import java.util.Set;
  *       conventional {@code .text} and share one physical frame each
  *       across all processes;</li>
  *   <li>the boot-info page sits at physical {@link
- *       pub.source.sysomat.kernel.BootInfo#FRAME}.</li>
+ *       pub.source.sysomat.kernel.BootInfo#FRAME};</li>
+ *   <li>relocation-aware kernel modules receive isolated, dynamically
+ *       assigned ranges between {@link #KERNEL_MODULE_VA} and the MMIO base.
+ *       Their shared mappings and ownership handles are managed
+ *       transactionally.</li>
  * </ul>
  *
  * <p>The kernel direct map and the MMIO mappings are machine-wide: one
@@ -98,6 +103,8 @@ public class Loader {
     public static final int IDT_VA = 0x003FE000;
     /** Fixed virtual address of the shared syscall park loop. */
     public static final int PARK_VA = 0x003FF000;
+    /** First page of the dynamically managed kernel-module region. */
+    public static final int KERNEL_MODULE_VA = 0xE0000000;
 
     private static final int DEFAULT_SWAP_SLOTS = 1024;
     private static final int DEFAULT_STACK_PAGES = 4;
@@ -121,6 +128,7 @@ public class Loader {
     private final MmuBus mmuBus;
     private final T386SxCpu cpu;
     private final Kernel kernel;
+    private final RoundRobinScheduler javaScheduler = new RoundRobinScheduler();
     private final int ramSize;
     private final int stackPages;
     private final int kernelStackPages;
@@ -146,15 +154,26 @@ public class Loader {
             new FrameAllocator(FIRST_FRAME, PhysicalMemory.MAX_SIZE);
     /** Programs in process order, retained for an explicit pool rebuild. */
     private final List<Program> programs = new ArrayList<>();
-    /** Machine-wide page tables: kernel direct map and MMIO pages. */
+    /** Machine-wide page tables: direct map, MMIO, and kernel modules. */
     private final Map<Integer, Integer> sharedTables = new HashMap<>();
     /** The directory the tables are being built for right now. */
     private Map<Integer, Integer> buildingTables;
     private int buildingDirectory = -1;
+    /** Installed modules in installation order, keyed by loader-local ID. */
+    private final Map<Long, LoadedKernelModule> kernelModules =
+            new LinkedHashMap<>();
+    private long nextKernelModuleId = 1;
+    /** Undo state of the current atomic module installation, if any. */
+    private ModuleTransaction moduleTransaction;
+    /** Undo state of the latest mapped module until its activation commits. */
+    private ModuleTransaction pendingModuleTransaction;
+    private long pendingModuleId = -1;
 
     private int idtFrame = -1;
     private int parkFrame = -1;
     private boolean kernelHandlersRegistered;
+    /** Identifies one rebuild of this loader for UI installation bookkeeping. */
+    private long machineGeneration;
 
     /**
      * Builds a loader with the default RAM size, swap slot count and
@@ -267,8 +286,7 @@ public class Loader {
         // the TLB (task T6.6).
         this.cpu.setTlb(mmuBus.getMmu().getTlb());
         this.kernel = new Kernel(registers, memory, mmuBus.getMmu(),
-                cpu, console, new RoundRobinScheduler(),
-                poolStart, poolBytes,
+                cpu, console, javaScheduler, poolStart, poolBytes,
                 swapSlots, maxProcesses);
         if (framePoolSize > 0) {
             this.framePool = new FramePool(poolStart,
@@ -302,9 +320,17 @@ public class Loader {
         if (program == null) {
             throw new IllegalArgumentException("program must not be null");
         }
+        machineGeneration++;
+        boolean reloading = idtFrame >= 0;
         allocator.reset();
         sharedTables.clear();
         programs.clear();
+        kernelModules.clear();
+        nextKernelModuleId = 1;
+        moduleTransaction = null;
+        pendingModuleTransaction = null;
+        pendingModuleId = -1;
+        kernel.setScheduler(javaScheduler);
         kernel.reset();
         swapSlotCursor = 0;
         if (pageFaultHandler != null) {
@@ -316,13 +342,16 @@ public class Loader {
         // The upcall scratch page (task T6.6) takes the next free frame,
         // after the boot mappings and the first process, so the frames
         // those already own keep their addresses.
-        upcallScratchFrame = allocator.allocate();
+        upcallScratchFrame = allocateFrame();
         for (int i = 0; i < Mmu.PAGE_SIZE; i++) {
             memory.writeByte(upcallScratchFrame + i, 0);
         }
         kernel.setUpcallScratchPage(KERNEL_MAP_VA + upcallScratchFrame,
                 upcallScratchFrame);
         establishSystemState();
+        if (reloading) {
+            mmuBus.getMmu().getTlb().reload(registers.getCr3());
+        }
         kernel.switchTo(first);
         registerKernelHandlers();
         return first;
@@ -349,14 +378,20 @@ public class Loader {
      *
      * @param program the program to load, not {@code null}
      * @return the new process
-     * @throws IllegalStateException when the process table is full
+     * @throws IllegalStateException when the process table is full or a
+     *         kernel-module activation is pending
      */
     public Process createProcess(Program program) {
         if (program == null) {
             throw new IllegalArgumentException("program must not be null");
         }
+        if (moduleTransaction != null || pendingModuleTransaction != null) {
+            throw new IllegalStateException(
+                    "commit or abort the pending module activation first");
+        }
+        validateProcessLayout(program);
         buildingTables = new HashMap<>();
-        buildingDirectory = allocator.allocate();
+        buildingDirectory = allocateFrame();
         for (int i = 0; i < Mmu.PAGE_SIZE / 4; i++) {
             memory.writeWord(buildingDirectory + i * 4, 0);
         }
@@ -384,51 +419,554 @@ public class Loader {
     }
 
     /**
-     * Maps a kernel module (task T6.5): every segment is copied into
-     * fresh physical frames and mapped at its own virtual address with
-     * kernel permissions (present, writable, never user). The module
-     * must live in kernel space and may not overlap the kernel direct
-     * map or the MMIO pages; the SysC generator places modules at
-     * {@code SyscCodeGenerator.KERNEL_MODULE_VA}. The mappings land in
-     * the shared tables, so every process directory sees them and
-     * ring-0 code reaches the module from any process context.
+     * Installs a kernel module in a fresh, isolated virtual address range.
+     * Absolute addresses recorded by the assembler are relocated by one
+     * common delta; relative branches and numeric constants stay unchanged.
+     * The complete layout, relocation set and physical capacity are checked
+     * before the machine is mutated. A transaction undoes page-table and
+     * allocator changes if mapping nevertheless fails.
      *
-     * <p>Call after {@link #load(Program)}: loading rebuilds the
-     * machine and drops the mappings. The module's interrupt handlers
-     * take effect once {@link #setIdtHandler(int, int, int)} marks
-     * their vectors.</p>
+     * <p>The installation is committed before this method returns. Component
+     * installers that must activate references atomically use
+     * {@link #loadKernelModuleForActivation(Program)} instead. The returned
+     * handle is required to resolve entry points and to unload the
+     * installation. Callers must remove scheduler, victim and IDT references
+     * before calling {@link #unloadKernelModule}.</p>
      *
-     * @param module the assembled kernel module, not {@code null}
-     * @throws IllegalArgumentException if the module has no segments or
-     *         a segment leaves kernel space or overlaps the direct map
-     *         or MMIO
+     * @param module the assembled, relocation-aware kernel module
+     * @return the handle of the new isolated installation
+     * @throws IllegalArgumentException if the image or its relocations are invalid
+     * @throws IllegalStateException if the machine is not loaded or capacity is exhausted
      */
-    public void loadKernelModule(Program module) {
+    public LoadedKernelModule loadKernelModule(Program module) {
+        LoadedKernelModule loaded = loadKernelModuleForActivation(module);
+        commitKernelModuleInstallation(loaded);
+        return loaded;
+    }
+
+    /**
+     * Maps a module and keeps its complete undo state until the caller
+     * activates the component references. Further module loads and all module
+     * unloads are rejected while this activation is pending; callers must use
+     * {@link #commitKernelModuleInstallation} or
+     * {@link #abortKernelModuleInstallation} before any other lifetime change.
+     *
+     * @param module the assembled, relocation-aware kernel module
+     * @return the pending installation handle
+     */
+    public LoadedKernelModule loadKernelModuleForActivation(Program module) {
         if (module == null) {
             throw new IllegalArgumentException("module must not be null");
         }
         if (module.getSegments().isEmpty()) {
             throw new IllegalArgumentException("module has no segments");
         }
-        Set<Integer> knownDirectories = new HashSet<>(sharedTables.keySet());
-        buildingTables = sharedTables;
-        buildingDirectory = -1;
-        for (Segment segment : module.getSegments()) {
-            mapKernelSegment(segment);
+        if (idtFrame < 0) {
+            throw new IllegalStateException(
+                    "the machine is not loaded; call load() first");
         }
-        buildingTables = null;
-        // Mapping may have created page tables; the directories of the
-        // processes that already exist must link them, or they would
-        // never see the module.
-        for (Map.Entry<Integer, Integer> entry : sharedTables.entrySet()) {
-            if (knownDirectories.contains(entry.getKey())) {
-                continue;
+        ModulePreparation preparation = prepareKernelModule(module);
+        Program relocated = module.relocate(preparation.delta);
+        Set<Integer> knownDirectories = new HashSet<>(sharedTables.keySet());
+        List<Integer> virtualPages = new ArrayList<>();
+        List<Integer> frames = new ArrayList<>();
+        beginModuleTransaction();
+        ModuleTransaction transaction = moduleTransaction;
+        try {
+            buildingTables = sharedTables;
+            buildingDirectory = -1;
+            for (Segment segment : relocated.getSegments()) {
+                mapIsolatedKernelSegment(segment, virtualPages, frames);
+            }
+            // Link newly created machine-wide tables into every existing
+            // process directory. Future directories link all shared tables.
+            for (Map.Entry<Integer, Integer> entry : sharedTables.entrySet()) {
+                if (knownDirectories.contains(entry.getKey())) {
+                    continue;
+                }
+                for (Process process : kernel.getTable().getAll()) {
+                    int directory = process.getContext().getCr3();
+                    writeWordTransactional(directory + entry.getKey() * 4,
+                            entry.getValue() | Mmu.ENTRY_PRESENT);
+                }
+            }
+            mmuBus.getMmu().getTlb().reload(registers.getCr3());
+            LoadedKernelModule loaded = new LoadedKernelModule(
+                    nextKernelModuleId, module, preparation.delta,
+                    preparation.baseAddress, preparation.endAddress,
+                    virtualPages, frames);
+            kernelModules.put(nextKernelModuleId, loaded);
+            nextKernelModuleId++;
+            moduleTransaction = null;
+            pendingModuleTransaction = transaction;
+            pendingModuleId = loaded.getId();
+            return loaded;
+        } catch (RuntimeException e) {
+            rollbackModuleTransaction();
+            throw e;
+        } finally {
+            buildingTables = null;
+            buildingDirectory = -1;
+        }
+    }
+
+    /**
+     * Commits the latest module activation and discards its installation undo
+     * state. Component installers call this after all scheduler, selector or
+     * IDT references have been activated successfully.
+     *
+     * @param module the latest installation returned by {@link
+     *        #loadKernelModuleForActivation(Program)}
+     */
+    public void commitKernelModuleInstallation(LoadedKernelModule module) {
+        if (!isPendingModule(module)) {
+            throw new IllegalArgumentException(
+                    "kernel module is not awaiting activation commit");
+        }
+        clearPendingModule();
+    }
+
+    /**
+     * Rolls back the latest mapped module after component activation fails.
+     * The caller must first restore the component references that it changed.
+     * The same side-effect-free EIP and mapping checks as for normal unload
+     * run first; if they fail, the pending installation remains intact and the
+     * caller must restore a safe execution state before retrying. A successful
+     * abort returns page-table words, process links, the registry and the
+     * complete allocator state to their values from before {@link
+     * #loadKernelModuleForActivation(Program)}.
+     *
+     * @param module the latest installation returned by {@link
+     *        #loadKernelModuleForActivation(Program)}
+     */
+    public void abortKernelModuleInstallation(LoadedKernelModule module) {
+        if (!isPendingModule(module)) {
+            throw new IllegalArgumentException(
+                    "kernel module is not awaiting activation commit");
+        }
+        prepareKernelModuleUnload(module);
+        ModuleTransaction transaction = pendingModuleTransaction;
+        restoreModuleTransaction(transaction);
+        kernelModules.remove(module.getId());
+        nextKernelModuleId = transaction.nextKernelModuleId;
+        clearPendingModule();
+        mmuBus.getMmu().getTlb().reload(registers.getCr3());
+    }
+
+    /** Returns whether the handle is the latest uncommitted installation. */
+    private boolean isPendingModule(LoadedKernelModule module) {
+        return module != null && moduleTransaction == null
+                && pendingModuleTransaction != null
+                && pendingModuleId == module.getId()
+                && kernelModules.get(module.getId()) == module;
+    }
+
+    /** Discards undo state after an activation decision or machine restore. */
+    private void clearPendingModule() {
+        pendingModuleTransaction = null;
+        pendingModuleId = -1;
+    }
+
+    /**
+     * Validates every precondition for retiring a module without changing the
+     * machine. Installers call this before activating a replacement; the
+     * unload operation repeats the complete check immediately before mutation.
+     *
+     * @param module the installation to retire
+     * @throws IllegalArgumentException if the handle does not belong to this loader
+     * @throws IllegalStateException if execution or mappings would be stranded
+     */
+    public void validateKernelModuleUnload(LoadedKernelModule module) {
+        prepareKernelModuleUnload(module);
+    }
+
+    /**
+     * Unmaps an installation and returns its data frames and empty page
+     * tables to the loader allocator. The caller must already have removed
+     * every executable reference to the module, including IDT entries and
+     * guest scheduler/victim selectors.
+     *
+     * @param module a handle returned by {@link #loadKernelModule(Program)}
+     * @throws IllegalArgumentException if the handle does not belong to this loader
+     * @throws IllegalStateException if its mappings were changed behind the loader
+     */
+    public void unloadKernelModule(LoadedKernelModule module) {
+        if (pendingModuleTransaction != null) {
+            throw new IllegalStateException(
+                    "commit or abort the pending module activation first");
+        }
+        UnloadPlan plan = prepareKernelModuleUnload(module);
+        for (int leafAddress : plan.clearAddresses) {
+            memory.writeWord(leafAddress, 0);
+        }
+        for (Map.Entry<Integer, Integer> entry : plan.emptyTables.entrySet()) {
+            int directoryIndex = entry.getKey();
+            int table = entry.getValue();
+            sharedTables.remove(directoryIndex);
+            for (Process process : kernel.getTable().getAll()) {
+                memory.writeWord(process.getContext().getCr3()
+                        + directoryIndex * 4, 0);
+            }
+            releaseFrame(table);
+        }
+        for (int frame : module.getFrameAddresses()) {
+            releaseFrame(frame);
+        }
+        kernelModules.remove(module.getId());
+        mmuBus.getMmu().getTlb().reload(registers.getCr3());
+    }
+
+    /** Builds a complete, side-effect-free unload plan. */
+    private UnloadPlan prepareKernelModuleUnload(LoadedKernelModule module) {
+        if (module == null || kernelModules.get(module.getId()) != module) {
+            throw new IllegalArgumentException(
+                    "kernel module does not belong to this loader");
+        }
+        if (module.contains(registers.getEip())) {
+            throw new IllegalStateException(
+                    "cannot unload the module containing the current EIP");
+        }
+        for (Process process : kernel.getTable().getAll()) {
+            if (module.contains(process.getContext().getEip())) {
+                throw new IllegalStateException(
+                        "cannot unload the module containing a saved EIP");
+            }
+        }
+        List<Integer> pages = module.getVirtualPages();
+        List<Integer> frames = module.getFrameAddresses();
+        Set<Integer> clearAddresses = new HashSet<>();
+        Set<Integer> affectedTables = new HashSet<>();
+        for (int i = 0; i < pages.size(); i++) {
+            int virtual = pages.get(i);
+            int directoryIndex = (virtual >>> 22) & 0x3FF;
+            Integer table = sharedTables.get(directoryIndex);
+            if (table == null) {
+                throw new IllegalStateException(
+                        "kernel module page table is missing");
+            }
+            int leafAddress = table + ((virtual >>> 12) & 0x3FF) * 4;
+            int leaf = memory.readWord(leafAddress);
+            int frame = frames.get(i);
+            if (!hasExactMappingFlags(leaf,
+                        Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW)
+                    || (leaf & Mmu.FRAME_MASK) != frame
+                    || allocator.isFree(frame)) {
+                throw new IllegalStateException(
+                        "kernel module mapping changed; unload refused");
             }
             for (Process process : kernel.getTable().getAll()) {
-                int directory = process.getContext().getCr3();
-                memory.writeWord(directory + entry.getKey() * 4,
-                        entry.getValue() | Mmu.ENTRY_PRESENT);
+                int linkAddress = process.getContext().getCr3()
+                        + directoryIndex * 4;
+                int link = memory.readWord(linkAddress);
+                if (!hasExactMappingFlags(link, Mmu.ENTRY_PRESENT)
+                        || (link & Mmu.FRAME_MASK) != table) {
+                    throw new IllegalStateException(
+                            "process link changed; module unload refused");
+                }
             }
+            clearAddresses.add(leafAddress);
+            affectedTables.add(directoryIndex);
+        }
+        Map<Integer, Integer> emptyTables = new HashMap<>();
+        for (int directoryIndex : affectedTables) {
+            int table = sharedTables.get(directoryIndex);
+            boolean empty = true;
+            for (int leaf = 0; leaf < Mmu.PAGE_SIZE / 4; leaf++) {
+                int address = table + leaf * 4;
+                if (!clearAddresses.contains(address)
+                        && memory.readWord(address) != 0) {
+                    empty = false;
+                    break;
+                }
+            }
+            if (!empty) {
+                continue;
+            }
+            if (allocator.isFree(table)) {
+                throw new IllegalStateException(
+                        "module page table is already free; unload refused");
+            }
+            emptyTables.put(directoryIndex, table);
+        }
+        Set<Integer> releasedFrames = new HashSet<>();
+        for (int frame : frames) {
+            if (!releasedFrames.add(frame)) {
+                throw new IllegalStateException(
+                        "module frame ownership is aliased; unload refused");
+            }
+        }
+        for (int table : emptyTables.values()) {
+            if (!releasedFrames.add(table)) {
+                throw new IllegalStateException(
+                        "module page-table ownership is aliased; unload refused");
+            }
+        }
+        checkUnloadEip(registers.getEip(), registers.getCr3(), releasedFrames,
+                "current");
+        for (Process process : kernel.getTable().getAll()) {
+            checkUnloadEip(process.getContext().getEip(),
+                    process.getContext().getCr3(), releasedFrames, "saved");
+        }
+        return new UnloadPlan(clearAddresses, emptyTables);
+    }
+
+    /** Refuses to release the frame from which an EIP would execute. */
+    private void checkUnloadEip(int eip, int cr3, Set<Integer> releasedFrames,
+            String description) {
+        int frame = physicalFrameForEip(eip, cr3);
+        if (frame >= 0 && releasedFrames.contains(frame)) {
+            throw new IllegalStateException(
+                    "cannot unload a frame containing the " + description + " EIP");
+        }
+    }
+
+    /**
+     * Walks one instruction address without touching the TLB or accessed and
+     * dirty bits. A non-present walk has no executable backing frame.
+     */
+    private int physicalFrameForEip(int eip, int cr3) {
+        requirePhysicalPage(cr3);
+        int directoryIndex = (eip >>> 22) & 0x3FF;
+        int directoryEntry = memory.readWord(cr3 + directoryIndex * 4);
+        if ((directoryEntry & Mmu.ENTRY_PRESENT) == 0) {
+            return -1;
+        }
+        int table = directoryEntry & Mmu.FRAME_MASK;
+        requirePhysicalPage(table);
+        int leafIndex = (eip >>> 12) & 0x3FF;
+        int leaf = memory.readWord(table + leafIndex * 4);
+        if ((leaf & Mmu.ENTRY_PRESENT) == 0) {
+            return -1;
+        }
+        int frame = leaf & Mmu.FRAME_MASK;
+        requirePhysicalPage(frame);
+        return frame;
+    }
+
+    /** Validates a page-table walk address without accessing the MMU. */
+    private void requirePhysicalPage(int frame) {
+        if (frame < 0 || (frame & Mmu.OFFSET_MASK) != 0
+                || (long) frame + Mmu.PAGE_SIZE > ramSize) {
+            throw new IllegalStateException(
+                    "cannot validate module unload through an invalid page table");
+        }
+    }
+
+    /** @return the installed modules in installation order */
+    public List<LoadedKernelModule> getKernelModules() {
+        return List.copyOf(kernelModules.values());
+    }
+
+    /**
+     * Returns an installation by its loader-local identifier.
+     *
+     * @param id the installation identifier
+     * @return the matching handle, or {@code null} if it is not installed
+     */
+    public LoadedKernelModule getKernelModule(long id) {
+        return kernelModules.get(id);
+    }
+
+    /**
+     * Finds the installation whose reserved range contains an address.
+     *
+     * @param virtualAddress the relocated virtual address
+     * @return the matching handle, or {@code null} if there is none
+     */
+    public LoadedKernelModule findKernelModule(int virtualAddress) {
+        for (LoadedKernelModule module : kernelModules.values()) {
+            if (module.contains(virtualAddress)) {
+                return module;
+            }
+        }
+        return null;
+    }
+
+    /** Validates an image and chooses its isolated range without mutation. */
+    private ModulePreparation prepareKernelModule(Program module) {
+        Program.validateRelocations(module.getSegments(), module.getRelocations());
+        long regionBase = KERNEL_MODULE_VA & 0xFFFFFFFFL;
+        long regionEnd = MMIO_BASE & 0xFFFFFFFFL;
+        long minimum = Long.MAX_VALUE;
+        long maximum = -1;
+        long previousEnd = -1;
+        int segmentPages = 0;
+        for (Segment segment : module.getSegments()) {
+            long start = segment.getVirtualAddress() & 0xFFFFFFFFL;
+            long end = start + Math.max(segment.getSize(), 1);
+            long pageStart = start & ~Mmu.OFFSET_MASK;
+            long pageEnd = (end + Mmu.OFFSET_MASK) & ~Mmu.OFFSET_MASK;
+            if (start < regionBase || end > regionEnd) {
+                throw new IllegalArgumentException(String.format(
+                        "kernel module segment 0x%08X..0x%08X leaves"
+                                + " the module region",
+                        segment.getVirtualAddress(),
+                        segment.getVirtualAddress() + segment.getSize()));
+            }
+            if (pageStart < previousEnd) {
+                throw new IllegalArgumentException(
+                        "kernel module segments overlap or are out of order");
+            }
+            previousEnd = pageEnd;
+            minimum = Math.min(minimum, pageStart);
+            maximum = Math.max(maximum, pageEnd);
+            segmentPages += segmentPages(segment);
+        }
+        long span = maximum - minimum;
+        long candidate = regionBase;
+        while (candidate + span <= regionEnd
+                && !isModuleRangeFree(candidate, span)) {
+            candidate += Mmu.PAGE_SIZE;
+        }
+        if (candidate + span > regionEnd) {
+            throw new IllegalStateException(
+                    "no contiguous virtual range for kernel module");
+        }
+        int delta = (int) (candidate - minimum);
+        Set<Integer> newTables = new HashSet<>();
+        for (Segment segment : module.getSegments()) {
+            long pageStart = (segment.getVirtualAddress() & 0xFFFFFFFFL)
+                    & ~Mmu.OFFSET_MASK;
+            int pages = segmentPages(segment);
+            for (int page = 0; page < pages; page++) {
+                long virtual = pageStart + delta + (long) page * Mmu.PAGE_SIZE;
+                int directoryIndex = (int) ((virtual >>> 22) & 0x3FF);
+                if (!sharedTables.containsKey(directoryIndex)) {
+                    newTables.add(directoryIndex);
+                }
+            }
+        }
+        int requiredFrames = segmentPages + newTables.size();
+        if (allocator.availablePages() < requiredFrames) {
+            throw new IllegalStateException(
+                    "out of physical memory while installing kernel module");
+        }
+        return new ModulePreparation((int) candidate,
+                (int) (candidate + span), delta);
+    }
+
+    /** Checks registry reservations and real leaves, including legacy images. */
+    private boolean isModuleRangeFree(long base, long span) {
+        long end = base + span;
+        if (containsSavedEip(base, end)
+                || !areModuleDirectoryLinksCompatible(base, end)) {
+            return false;
+        }
+        for (LoadedKernelModule module : kernelModules.values()) {
+            long otherBase = module.getBaseAddress() & 0xFFFFFFFFL;
+            long otherEnd = module.getEndAddress() & 0xFFFFFFFFL;
+            if (base < otherEnd && otherBase < end) {
+                return false;
+            }
+        }
+        for (long virtual = base; virtual < end; virtual += Mmu.PAGE_SIZE) {
+            if (isVirtualPageMapped(virtual)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Prevents a new mapping from appearing below a live or saved EIP. */
+    private boolean containsSavedEip(long base, long end) {
+        long current = registers.getEip() & 0xFFFFFFFFL;
+        if (current >= base && current < end) {
+            return true;
+        }
+        for (Process process : kernel.getTable().getAll()) {
+            long saved = process.getContext().getEip() & 0xFFFFFFFFL;
+            if (saved >= base && saved < end) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Compares mapping flags while ignoring the frame and hardware-managed
+     * accessed/dirty bits. All other changes make ownership validation fail.
+     */
+    private static boolean hasExactMappingFlags(int entry, int expected) {
+        int ignored = Mmu.FRAME_MASK | Mmu.ENTRY_ACCESSED | Mmu.ENTRY_DIRTY;
+        return (entry & ~ignored) == expected;
+    }
+
+    /**
+     * Proves that publishing a shared table cannot replace a private or
+     * divergent process directory entry. Existing shared tables must be
+     * linked identically in every process before another module uses them.
+     */
+    private boolean areModuleDirectoryLinksCompatible(long base, long end) {
+        long directoryBase = base & ~0x3FFFFFL;
+        while (directoryBase < end) {
+            int directoryIndex = (int) ((directoryBase >>> 22) & 0x3FF);
+            Integer shared = sharedTables.get(directoryIndex);
+            for (Process process : kernel.getTable().getAll()) {
+                int directory = process.getContext().getCr3();
+                int link = memory.readWord(directory + directoryIndex * 4);
+                if (shared == null) {
+                    if (link != 0) {
+                        return false;
+                    }
+                } else if (!hasExactMappingFlags(link, Mmu.ENTRY_PRESENT)
+                        || (link & Mmu.FRAME_MASK) != shared) {
+                    return false;
+                }
+            }
+            directoryBase += 0x400000L;
+        }
+        return true;
+    }
+
+    /** Checks shared and process-private leaves before reusing a VA page. */
+    private boolean isVirtualPageMapped(long virtual) {
+        int directoryIndex = (int) ((virtual >>> 22) & 0x3FF);
+        int leafIndex = (int) ((virtual >>> 12) & 0x3FF);
+        Integer shared = sharedTables.get(directoryIndex);
+        if (shared != null && memory.readWord(shared + leafIndex * 4) != 0) {
+            return true;
+        }
+        for (Process process : kernel.getTable().getAll()) {
+            int directory = process.getContext().getCr3();
+            int link = memory.readWord(directory + directoryIndex * 4);
+            if ((link & Mmu.ENTRY_PRESENT) == 0) {
+                continue;
+            }
+            int table = link & Mmu.FRAME_MASK;
+            if (shared != null && table == shared) {
+                continue;
+            }
+            if (memory.readWord(table + leafIndex * 4) != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Maps one relocated segment page by page so freed frames are reusable. */
+    private void mapIsolatedKernelSegment(Segment segment,
+            List<Integer> virtualPages, List<Integer> frames) {
+        int virtual = segment.getVirtualAddress();
+        int size = segment.getSize();
+        byte[] data = segment.getData();
+        int pageStart = virtual & ~Mmu.OFFSET_MASK;
+        int offsetInPage = virtual & Mmu.OFFSET_MASK;
+        int pages = segmentPages(segment);
+        for (int page = 0; page < pages; page++) {
+            int frame = allocateFrame();
+            zeroFrame(frame);
+            int from = (int) Math.max(0,
+                    (long) page * Mmu.PAGE_SIZE - offsetInPage);
+            int to = (int) Math.min(size,
+                    (long) (page + 1) * Mmu.PAGE_SIZE - offsetInPage);
+            for (int i = from; i < to; i++) {
+                memory.writeByte(frame + ((offsetInPage + i) & Mmu.OFFSET_MASK),
+                        data[i] & 0xFF);
+            }
+            int pageAddress = pageStart + page * Mmu.PAGE_SIZE;
+            mapPage(pageAddress, frame, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
+            virtualPages.add(pageAddress);
+            frames.add(frame);
         }
     }
 
@@ -721,6 +1259,17 @@ public class Loader {
     }
 
     /**
+     * Returns the rebuild generation of this loader. The value changes on
+     * every {@link #load(Program)} call, allowing UI installers to discard
+     * bookkeeping for modules that belonged to an earlier machine image.
+     *
+     * @return the current loader-local machine generation
+     */
+    public long getMachineGeneration() {
+        return machineGeneration;
+    }
+
+    /**
      * Returns the configured physical RAM size.
      *
      * @return the physical RAM size in bytes
@@ -780,6 +1329,17 @@ public class Loader {
     }
 
     /**
+     * Checks the loader allocator's real free list rather than inferring
+     * availability from the bump cursor.
+     *
+     * @param frame the physical frame byte address
+     * @return whether the frame is currently available for allocation
+     */
+    public boolean isFrameFree(int frame) {
+        return allocator.isFree(frame);
+    }
+
+    /**
      * Restores the frame pool cursor (snapshot restore).
      *
      * @param next the physical address the pool continues at
@@ -803,9 +1363,198 @@ public class Loader {
      * @param tables the directory index to physical table map
      */
     public void restoreSharedTables(Map<Integer, Integer> tables) {
-        sharedTables.clear();
+        Map<Integer, Integer> validated = new HashMap<>();
+        Set<Integer> frames = new HashSet<>();
         if (tables != null) {
-            sharedTables.putAll(tables);
+            for (Map.Entry<Integer, Integer> entry : tables.entrySet()) {
+                Integer index = entry.getKey();
+                Integer table = entry.getValue();
+                if (index == null || table == null || index < 0 || index >= 1024) {
+                    throw new IllegalArgumentException("invalid shared table index");
+                }
+                validateRestoredFrame(table, "shared page table");
+                if (!frames.add(table)) {
+                    throw new IllegalArgumentException(
+                            "shared page-table frames must be unique");
+                }
+                validated.put(index, table);
+            }
+        }
+        sharedTables.clear();
+        sharedTables.putAll(validated);
+    }
+
+    /** Validates one loader-owned physical frame in a current snapshot. */
+    private void validateRestoredFrame(int frame, String description) {
+        if (frame < FIRST_FRAME || frame >= allocator.limit
+                || (frame & Mmu.OFFSET_MASK) != 0 || allocator.isFree(frame)) {
+            throw new IllegalArgumentException(
+                    "invalid restored " + description + ": " + frame);
+        }
+    }
+
+    /** @return a deep copy of the physical free ranges for snapshots */
+    List<int[]> getAllocatorFreeRanges() {
+        return allocator.getFreeRanges();
+    }
+
+    /** Restores the bump cursor and physical free list after a snapshot. */
+    void restoreAllocatorState(int next, List<int[]> freeRanges) {
+        allocator.restoreState(next, freeRanges);
+    }
+
+    /** @return the next loader-local module identifier for snapshots */
+    long getNextKernelModuleId() {
+        return nextKernelModuleId;
+    }
+
+    /** Restores module handles after their images and mappings were read. */
+    void restoreKernelModules(List<LoadedKernelModule> modules, long nextId) {
+        if (modules == null || nextId <= 0) {
+            throw new IllegalArgumentException("invalid module registry");
+        }
+        Map<Long, LoadedKernelModule> restored = new LinkedHashMap<>();
+        Set<Integer> usedFrames = collectRestoredOwnedFrames();
+        for (LoadedKernelModule module : modules) {
+            if (module == null || module.getId() <= 0
+                    || module.getId() >= nextId
+                    || restored.containsKey(module.getId())) {
+                throw new IllegalArgumentException("invalid module identifier");
+            }
+            long base = module.getBaseAddress() & 0xFFFFFFFFL;
+            long end = module.getEndAddress() & 0xFFFFFFFFL;
+            if (base < (KERNEL_MODULE_VA & 0xFFFFFFFFL)
+                    || end > (MMIO_BASE & 0xFFFFFFFFL) || base >= end) {
+                throw new IllegalArgumentException("invalid module range");
+            }
+            for (LoadedKernelModule other : restored.values()) {
+                long otherBase = other.getBaseAddress() & 0xFFFFFFFFL;
+                long otherEnd = other.getEndAddress() & 0xFFFFFFFFL;
+                if (base < otherEnd && otherBase < end) {
+                    throw new IllegalArgumentException("overlapping module range");
+                }
+            }
+            validateRestoredModule(module, usedFrames);
+            restored.put(module.getId(), module);
+        }
+        kernelModules.clear();
+        kernelModules.putAll(restored);
+        nextKernelModuleId = nextId;
+        clearPendingModule();
+    }
+
+    /**
+     * Collects frames whose ownership is already known before module handles
+     * are validated. Shared tables may occur once per process link, but every
+     * other page table and all process directories must have unique ownership.
+     */
+    private Set<Integer> collectRestoredOwnedFrames() {
+        Set<Integer> usedFrames = new HashSet<>();
+        Set<Integer> sharedFrames = new HashSet<>();
+        for (int table : sharedTables.values()) {
+            validateRestoredFrame(table, "shared page table");
+            if (!sharedFrames.add(table) || !usedFrames.add(table)) {
+                throw new IllegalArgumentException(
+                        "shared page-table frames must be unique");
+            }
+        }
+        for (Process process : kernel.getTable().getAll()) {
+            int directory = process.getContext().getCr3();
+            validateRestoredFrame(directory, "process directory");
+            if (!usedFrames.add(directory)) {
+                throw new IllegalArgumentException(
+                        "process directory ownership is aliased");
+            }
+            for (int index = 0; index < 1024; index++) {
+                int link = memory.readWord(directory + index * 4);
+                Integer expectedShared = sharedTables.get(index);
+                if (expectedShared != null) {
+                    if (!hasExactMappingFlags(link, Mmu.ENTRY_PRESENT)
+                            || (link & Mmu.FRAME_MASK) != expectedShared) {
+                        throw new IllegalArgumentException(
+                                "shared process link mismatch");
+                    }
+                    continue;
+                }
+                if ((link & Mmu.ENTRY_PRESENT) == 0) {
+                    continue;
+                }
+                int table = link & Mmu.FRAME_MASK;
+                validateRestoredFrame(table, "process page table");
+                if (sharedFrames.contains(table) || !usedFrames.add(table)) {
+                    throw new IllegalArgumentException(
+                            "process page-table ownership is aliased");
+                }
+            }
+        }
+        for (int frame : new int[] {idtFrame, parkFrame, upcallScratchFrame}) {
+            if (frame >= 0) {
+                validateRestoredFrame(frame, "shared loader page");
+                if (!usedFrames.add(frame)) {
+                    throw new IllegalArgumentException(
+                            "shared loader page ownership is aliased");
+                }
+            }
+        }
+        return usedFrames;
+    }
+
+    /** Proves that a restored handle agrees with its image and real PTEs. */
+    private void validateRestoredModule(LoadedKernelModule module,
+            Set<Integer> usedFrames) {
+        if ((module.getBaseAddress() & Mmu.OFFSET_MASK) != 0
+                || (module.getEndAddress() & Mmu.OFFSET_MASK) != 0) {
+            throw new IllegalArgumentException("unaligned module range");
+        }
+        Program relocated = module.getImage().relocate(module.getLoadDelta());
+        List<Integer> expectedPages = new ArrayList<>();
+        long minimum = Long.MAX_VALUE;
+        long maximum = -1;
+        for (Segment segment : relocated.getSegments()) {
+            long start = segment.getVirtualAddress() & 0xFFFFFFFFL;
+            long end = start + Math.max(segment.getSize(), 1);
+            long pageStart = start & ~Mmu.OFFSET_MASK;
+            long pageEnd = (end + Mmu.OFFSET_MASK) & ~Mmu.OFFSET_MASK;
+            minimum = Math.min(minimum, pageStart);
+            maximum = Math.max(maximum, pageEnd);
+            int pages = segmentPages(segment);
+            for (int page = 0; page < pages; page++) {
+                expectedPages.add((int) (pageStart + page * Mmu.PAGE_SIZE));
+            }
+        }
+        if (minimum != (module.getBaseAddress() & 0xFFFFFFFFL)
+                || maximum != (module.getEndAddress() & 0xFFFFFFFFL)
+                || !expectedPages.equals(module.getVirtualPages())) {
+            throw new IllegalArgumentException("module image/range mismatch");
+        }
+        for (int i = 0; i < expectedPages.size(); i++) {
+            int virtual = expectedPages.get(i);
+            int frame = module.getFrameAddresses().get(i);
+            validateRestoredFrame(frame, "module frame");
+            if (!usedFrames.add(frame)) {
+                throw new IllegalArgumentException(
+                        "module frame ownership is aliased");
+            }
+            int directoryIndex = (virtual >>> 22) & 0x3FF;
+            Integer table = sharedTables.get(directoryIndex);
+            if (table == null) {
+                throw new IllegalArgumentException("module page table is missing");
+            }
+            int leaf = memory.readWord(
+                    table + ((virtual >>> 12) & 0x3FF) * 4);
+            if (!hasExactMappingFlags(leaf,
+                        Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW)
+                    || (leaf & Mmu.FRAME_MASK) != frame) {
+                throw new IllegalArgumentException("module PTE mismatch");
+            }
+            for (Process process : kernel.getTable().getAll()) {
+                int link = memory.readWord(process.getContext().getCr3()
+                        + directoryIndex * 4);
+                if (!hasExactMappingFlags(link, Mmu.ENTRY_PRESENT)
+                        || (link & Mmu.FRAME_MASK) != table) {
+                    throw new IllegalArgumentException("module process link mismatch");
+                }
+            }
         }
     }
 
@@ -822,11 +1571,11 @@ public class Loader {
         buildingDirectory = -1;
         mapKernelDirectMap();
         mapDevicePages();
-        idtFrame = allocator.allocate();
+        idtFrame = allocateFrame();
         for (int i = 0; i < Mmu.PAGE_SIZE; i++) {
             memory.writeByte(idtFrame + i, 0);
         }
-        parkFrame = allocator.allocate();
+        parkFrame = allocateFrame();
         writeSelfJump(parkFrame);
         buildingTables = null;
         buildingDirectory = -1;
@@ -860,6 +1609,40 @@ public class Loader {
     }
 
     // --- per-process address space ------------------------------------
+
+    /**
+     * Rejects process layouts that could write through any shared kernel
+     * table. The complete module region is reserved for ring-0 installations,
+     * even while it is empty, and every check runs before frame allocation.
+     */
+    private void validateProcessLayout(Program program) {
+        if (program.getSegments().isEmpty()) {
+            throw new IllegalArgumentException("program has no segments");
+        }
+        long regionBase = KERNEL_MODULE_VA & 0xFFFFFFFFL;
+        long regionEnd = MMIO_BASE & 0xFFFFFFFFL;
+        for (Segment segment : program.getSegments()) {
+            long start = segment.getVirtualAddress() & 0xFFFFFFFFL;
+            long end = start + Math.max(segment.getSize(), 1);
+            if (end > 0x1_0000_0000L) {
+                throw new IllegalArgumentException(
+                        "process segment wraps the 32-bit address space");
+            }
+            if (start < regionEnd && regionBase < end) {
+                throw new IllegalArgumentException(
+                        "process segment overlaps the reserved kernel module region");
+            }
+            long pageStart = start & ~Mmu.OFFSET_MASK;
+            long pageEnd = (end + Mmu.OFFSET_MASK) & ~Mmu.OFFSET_MASK;
+            for (long page = pageStart; page < pageEnd; page += Mmu.PAGE_SIZE) {
+                int directoryIndex = (int) ((page >>> 22) & 0x3FF);
+                if (sharedTables.containsKey(directoryIndex)) {
+                    throw new IllegalArgumentException(
+                            "process segment overlaps a shared kernel page table");
+                }
+            }
+        }
+    }
 
     /**
      * Maps every segment of the program at its own virtual address and
@@ -902,7 +1685,7 @@ public class Loader {
         int pageStart = virtual & ~Mmu.OFFSET_MASK;
         int offsetInPage = virtual & Mmu.OFFSET_MASK;
         int pages = segmentPages(segment);
-        int frameBase = allocator.allocatePages(pages);
+        int frameBase = allocateFrames(pages);
         for (int i = 0; i < size; i++) {
             memory.writeByte(frameBase + offsetInPage + i, data[i] & 0xFF);
         }
@@ -998,7 +1781,7 @@ public class Loader {
     }
 
     private void mapStack() {
-        int frameBase = allocator.allocatePages(stackPages);
+        int frameBase = allocateFrames(stackPages);
         int permissions = Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US;
         for (int page = 0; page < stackPages; page++) {
             int virtual = STACK_TOP_VA - (page + 1) * Mmu.PAGE_SIZE;
@@ -1029,31 +1812,8 @@ public class Loader {
      *         {@code ksp} value
      */
     private int mapKernelStack() {
-        int frameBase = allocator.allocatePages(kernelStackPages);
+        int frameBase = allocateFrames(kernelStackPages);
         return KERNEL_MAP_VA + frameBase + kernelStackPages * Mmu.PAGE_SIZE;
-    }
-
-    /**
-     * Maps one segment of a kernel module with kernel permissions; the
-     * segment must stay in kernel space and clear the direct map and
-     * the MMIO pages, so it cannot alias machine infrastructure.
-     */
-    private void mapKernelSegment(Segment segment) {
-        int virtual = segment.getVirtualAddress();
-        int size = Math.max(segment.getSize(), 1);
-        // Addresses are 32-bit patterns: kernel addresses such as
-        // 0xE0000000 are negative ints, so the ranges compare as longs.
-        long v = virtual & 0xFFFFFFFFL;
-        long end = v + size;
-        long kernelMap = KERNEL_MAP_VA & 0xFFFFFFFFL;
-        if (v < kernelMap || end > (MMIO_BASE & 0xFFFFFFFFL)
-                || (v < kernelMap + ramSize && end > kernelMap)) {
-            throw new IllegalArgumentException(String.format(
-                    "kernel module segment 0x%08X..0x%08X leaves kernel"
-                            + " space or overlaps the direct map or MMIO",
-                    virtual, virtual + size));
-        }
-        mapSegmentAt(segment, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
     }
 
     private void establishSystemState() {
@@ -1089,24 +1849,29 @@ public class Loader {
 
     /**
      * Returns the physical page table for the directory entry of
-     * {@code virtualBase}, allocating and linking it on first use.
-     * Machine-wide indices (kernel direct map, MMIO) resolve to the
-     * shared tables and are not relinked.
+     * {@code virtualBase}, allocating and linking it on first use. Process
+     * construction never falls back to a shared table: shared mappings are
+     * built only while {@code buildingTables == sharedTables}.
      */
     private int tableFor(int virtualBase) {
+        long address = virtualBase & 0xFFFFFFFFL;
         int directoryIndex = (virtualBase >>> 22) & 0x3FF;
-        Integer table = buildingTables.get(directoryIndex);
-        if (table == null && buildingTables != sharedTables) {
-            table = sharedTables.get(directoryIndex);
+        if (buildingTables != sharedTables
+                && ((address >= (KERNEL_MODULE_VA & 0xFFFFFFFFL)
+                        && address < (MMIO_BASE & 0xFFFFFFFFL))
+                        || sharedTables.containsKey(directoryIndex))) {
+            throw new IllegalStateException(
+                    "a process mapping cannot use a shared kernel page table");
         }
+        Integer table = buildingTables.get(directoryIndex);
         if (table == null) {
-            table = allocator.allocate();
+            table = allocateFrame();
             for (int i = 0; i < Mmu.PAGE_SIZE / 4; i++) {
                 memory.writeWord(table + i * 4, 0);
             }
             buildingTables.put(directoryIndex, table);
             if (buildingDirectory >= 0) {
-                memory.writeWord(buildingDirectory + directoryIndex * 4,
+                writeWordTransactional(buildingDirectory + directoryIndex * 4,
                         table | Mmu.ENTRY_PRESENT);
             }
         }
@@ -1116,7 +1881,7 @@ public class Loader {
     private void mapPage(int virtualBase, int physicalBase, int permissions) {
         int table = tableFor(virtualBase);
         int leafIndex = (virtualBase >>> 12) & 0x3FF;
-        memory.writeWord(table + leafIndex * 4,
+        writeWordTransactional(table + leafIndex * 4,
                 (physicalBase & Mmu.FRAME_MASK) | permissions);
     }
 
@@ -1134,10 +1899,135 @@ public class Loader {
         memory.writeWord(physicalAddress + 12, 0);
     }
 
-    /** A simple bump allocator over physical frames. */
+    /** Allocates one frame and records it in an active module transaction. */
+    private int allocateFrame() {
+        int frame = allocator.allocate();
+        if (moduleTransaction != null) {
+            moduleTransaction.frames.add(frame);
+        }
+        return frame;
+    }
+
+    /** Allocates a contiguous range and records it in a module transaction. */
+    private int allocateFrames(int count) {
+        int base = allocator.allocatePages(count);
+        if (moduleTransaction != null) {
+            for (int page = 0; page < count; page++) {
+                moduleTransaction.frames.add(base + page * Mmu.PAGE_SIZE);
+            }
+        }
+        return base;
+    }
+
+    private void zeroFrame(int frame) {
+        for (int i = 0; i < Mmu.PAGE_SIZE; i++) {
+            memory.writeByte(frame + i, 0);
+        }
+    }
+
+    /** Returns one frame to the free list and clears it before reuse. */
+    private void releaseFrame(int frame) {
+        allocator.free(frame);
+        zeroFrame(frame);
+    }
+
+    private void beginModuleTransaction() {
+        if (moduleTransaction != null || pendingModuleTransaction != null) {
+            throw new IllegalStateException(
+                    "the previous kernel module activation is still pending");
+        }
+        moduleTransaction = new ModuleTransaction(sharedTables,
+                allocator.getNext(), allocator.getFreeRanges(), nextKernelModuleId);
+    }
+
+    /** Saves the old value of every existing word changed by a transaction. */
+    private void writeWordTransactional(int address, int value) {
+        if (moduleTransaction == null) {
+            memory.writeWord(address, value);
+            return;
+        }
+        moduleTransaction.wordBackups.putIfAbsent(address,
+                memory.readWord(address));
+        memory.writeWord(address, value);
+    }
+
+    /** Restores all visible and allocator state after a failed installation. */
+    private void rollbackModuleTransaction() {
+        ModuleTransaction transaction = moduleTransaction;
+        if (transaction == null) {
+            return;
+        }
+        restoreModuleTransaction(transaction);
+        moduleTransaction = null;
+    }
+
+    /** Restores the word, table and allocator state captured by a transaction. */
+    private void restoreModuleTransaction(ModuleTransaction transaction) {
+        for (Map.Entry<Integer, Integer> entry
+                : transaction.wordBackups.entrySet()) {
+            memory.writeWord(entry.getKey(), entry.getValue());
+        }
+        sharedTables.clear();
+        sharedTables.putAll(transaction.sharedTables);
+        allocator.restoreState(transaction.allocatorNext,
+                transaction.freeRanges);
+        for (int frame : transaction.frames) {
+            zeroFrame(frame);
+        }
+    }
+
+    /** The chosen virtual range and relocation delta of one installation. */
+    private static final class ModulePreparation {
+        final int baseAddress;
+        final int endAddress;
+        final int delta;
+
+        ModulePreparation(int baseAddress, int endAddress, int delta) {
+            this.baseAddress = baseAddress;
+            this.endAddress = endAddress;
+            this.delta = delta;
+        }
+    }
+
+    /** Validated leaf and table changes needed to retire one module. */
+    private static final class UnloadPlan {
+        final Set<Integer> clearAddresses;
+        final Map<Integer, Integer> emptyTables;
+
+        UnloadPlan(Set<Integer> clearAddresses, Map<Integer, Integer> emptyTables) {
+            this.clearAddresses = clearAddresses;
+            this.emptyTables = emptyTables;
+        }
+    }
+
+    /** Undo state captured before an atomic module installation. */
+    private static final class ModuleTransaction {
+        final Map<Integer, Integer> wordBackups = new HashMap<>();
+        final Map<Integer, Integer> sharedTables;
+        final int allocatorNext;
+        final List<int[]> freeRanges;
+        final long nextKernelModuleId;
+        final List<Integer> frames = new ArrayList<>();
+
+        ModuleTransaction(Map<Integer, Integer> sharedTables, int allocatorNext,
+                List<int[]> freeRanges, long nextKernelModuleId) {
+            this.sharedTables = new HashMap<>(sharedTables);
+            this.allocatorNext = allocatorNext;
+            this.freeRanges = freeRanges;
+            this.nextKernelModuleId = nextKernelModuleId;
+        }
+    }
+
+    /**
+     * A bump allocator with a coalescing free list. Ordinary allocations stay
+     * contiguous; released module pages are reused before the bump cursor
+     * advances. All addresses are physical byte addresses.
+     */
     private static final class FrameAllocator {
         private int limit;
         private int next;
+        /** Sorted ranges, each containing {first byte address, page count}. */
+        private final List<int[]> freeRanges = new ArrayList<>();
 
         FrameAllocator(int start, int limit) {
             this.next = start;
@@ -1150,6 +2040,7 @@ public class Loader {
 
         void reset() {
             next = FIRST_FRAME;
+            freeRanges.clear();
         }
 
         int getNext() {
@@ -1157,10 +2048,27 @@ public class Loader {
         }
 
         void setNext(int value) {
+            if (value < FIRST_FRAME || value > limit
+                    || (value & Mmu.OFFSET_MASK) != 0) {
+                throw new IllegalArgumentException("invalid allocator cursor");
+            }
             next = value;
         }
 
         int allocate() {
+            for (int index = 0; index < freeRanges.size(); index++) {
+                int[] range = freeRanges.get(index);
+                if (range[1] == 0) {
+                    continue;
+                }
+                int frame = range[0];
+                range[0] += Mmu.PAGE_SIZE;
+                range[1]--;
+                if (range[1] == 0) {
+                    freeRanges.remove(index);
+                }
+                return frame;
+            }
             if (next + Mmu.PAGE_SIZE > limit) {
                 throw new IllegalStateException("out of physical memory");
             }
@@ -1170,11 +2078,121 @@ public class Loader {
         }
 
         int allocatePages(int count) {
-            int base = next;
-            for (int i = 0; i < count; i++) {
-                allocate();
+            if (count <= 0) {
+                throw new IllegalArgumentException("page count must be positive");
             }
+            for (int index = 0; index < freeRanges.size(); index++) {
+                int[] range = freeRanges.get(index);
+                if (range[1] < count) {
+                    continue;
+                }
+                int base = range[0];
+                range[0] += count * Mmu.PAGE_SIZE;
+                range[1] -= count;
+                if (range[1] == 0) {
+                    freeRanges.remove(index);
+                }
+                return base;
+            }
+            long bytes = (long) count * Mmu.PAGE_SIZE;
+            if ((long) next + bytes > limit) {
+                throw new IllegalStateException("out of physical memory");
+            }
+            int base = next;
+            next += (int) bytes;
             return base;
+        }
+
+        /** Returns one frame, rejecting duplicate or overlapping frees. */
+        void free(int frame) {
+            if (frame < FIRST_FRAME || frame >= next || frame >= limit
+                    || (frame & Mmu.OFFSET_MASK) != 0) {
+                throw new IllegalArgumentException("invalid frame free: " + frame);
+            }
+            List<int[]> sorted = new ArrayList<>();
+            for (int[] range : freeRanges) {
+                sorted.add(range.clone());
+            }
+            sorted.add(new int[] {frame, 1});
+            sorted.sort((a, b) -> Integer.compare(a[0], b[0]));
+            List<int[]> merged = new ArrayList<>();
+            for (int[] range : sorted) {
+                if (!merged.isEmpty()) {
+                    int[] previous = merged.get(merged.size() - 1);
+                    long previousEnd = (long) previous[0]
+                            + (long) previous[1] * Mmu.PAGE_SIZE;
+                    if (previousEnd == range[0]) {
+                        previous[1] += range[1];
+                        continue;
+                    }
+                    if (previousEnd > range[0]) {
+                        throw new IllegalArgumentException(
+                                "duplicate or overlapping frame free");
+                    }
+                }
+                merged.add(range);
+            }
+            freeRanges.clear();
+            freeRanges.addAll(merged);
+        }
+
+        boolean isFree(int frame) {
+            if ((frame & Mmu.OFFSET_MASK) != 0) {
+                return false;
+            }
+            if (frame >= next && frame < limit) {
+                return true;
+            }
+            for (int[] range : freeRanges) {
+                long end = (long) range[0]
+                        + (long) range[1] * Mmu.PAGE_SIZE;
+                if (frame >= range[0] && frame < end) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        int availablePages() {
+            long available = (limit - next) / Mmu.PAGE_SIZE;
+            for (int[] range : freeRanges) {
+                available += range[1];
+            }
+            return (int) Math.min(Integer.MAX_VALUE, available);
+        }
+
+        List<int[]> getFreeRanges() {
+            List<int[]> copy = new ArrayList<>();
+            for (int[] range : freeRanges) {
+                copy.add(range.clone());
+            }
+            return copy;
+        }
+
+        void restoreState(int restoredNext, List<int[]> ranges) {
+            setNext(restoredNext);
+            if (ranges == null) {
+                throw new IllegalArgumentException("free ranges must not be null");
+            }
+            long previousEnd = FIRST_FRAME;
+            List<int[]> copy = new ArrayList<>();
+            for (int[] range : ranges) {
+                if (range == null || range.length != 2 || range[1] <= 0
+                        || range[0] < FIRST_FRAME
+                        || (range[0] & Mmu.OFFSET_MASK) != 0
+                        || range[0] < previousEnd) {
+                    throw new IllegalArgumentException("invalid free range");
+                }
+                long end = (long) range[0]
+                        + (long) range[1] * Mmu.PAGE_SIZE;
+                if (end > restoredNext || end > limit) {
+                    throw new IllegalArgumentException("invalid free range end");
+                }
+                copy.add(range.clone());
+                previousEnd = end;
+            }
+            freeRanges.clear();
+            freeRanges.addAll(copy);
         }
     }
 }

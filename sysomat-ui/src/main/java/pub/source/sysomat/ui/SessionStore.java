@@ -29,18 +29,19 @@ import pub.source.sysomat.lang.MachineSnapshot;
 
 /**
  * Serialises a session: a machine snapshot together with the view settings
- * and, in version 3, the complete project and installed OS-module records.
+ * and, since version 3, the complete project and installed OS-module records.
  * The byte form is versioned; file access lives in this UI module because
  * AGENTS.md section 3.2 keeps file I/O out of core and lang.
  *
  * <p>Versions 1 and 2 retain their original layout. Version 1 has no legacy
  * visual-variant field; version 2 adds one. Version 3 adds the project
  * documents and the installed module entries after the opaque
- * {@link MachineSnapshot} bytes. The variant field is now ignored: current
- * sessions write the former normal value only to preserve the byte layout.
- * Strings in the project part use an explicit UTF-8 byte length rather than
- * {@link DataOutputStream#writeUTF}, so source files are not limited to
- * 65,535 bytes.</p>
+ * {@link MachineSnapshot} bytes. Version 4 adds the loader-local installation
+ * ID to each module entry; older entries use the address fallback. The variant
+ * field is now ignored: current sessions write the former normal value only to
+ * preserve the byte layout. Strings in the project part use an explicit UTF-8
+ * byte length rather than {@link DataOutputStream#writeUTF}, so source files
+ * are not limited to 65,535 bytes.</p>
  */
 public final class SessionStore {
 
@@ -52,6 +53,8 @@ public final class SessionStore {
     public static final int SESSION_VERSION_VARIANT = 2;
     /** Version of the session form with project and module state. */
     public static final int SESSION_VERSION_PROJECT = 3;
+    /** Version of the session form with loader-local module identifiers. */
+    public static final int SESSION_VERSION_MODULE_IDS = 4;
 
     /** Value written into the ignored variant slot of current sessions. */
     private static final String LEGACY_VARIANT_NORMAL = "NORMAL";
@@ -78,7 +81,7 @@ public final class SessionStore {
     }
 
     /**
-     * Builds a version 3 session with the complete editable project and the
+     * Builds a current session with the complete editable project and the
      * currently installed OS modules.
      *
      * @param locale view language
@@ -100,7 +103,7 @@ public final class SessionStore {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         try {
-            writeHeader(out, locale, theme, SESSION_VERSION_PROJECT);
+            writeHeader(out, locale, theme, SESSION_VERSION_MODULE_IDS);
             writeBytes(out, snapshot);
             List<ProjectModel.Document> documents = project.getDocuments();
             int selected = selectedIndex(project, documents);
@@ -120,6 +123,7 @@ public final class SessionStore {
                 writeString(out, module.getDocumentName());
                 out.writeInt(module.getLanguage().ordinal());
                 writeString(out, module.getSource());
+                out.writeLong(module.getModuleId());
                 out.writeInt(module.getFunctionAddress());
                 out.writeInt(module.getVectors().size());
                 for (int vector : module.getVectors()) {
@@ -170,7 +174,7 @@ public final class SessionStore {
         out.writeUTF(locale == null ? "en" : locale.getLanguage());
         out.writeUTF((theme == null ? Theme.WORKBENCH : theme).name());
         if (version >= SESSION_VERSION_VARIANT) {
-            // Keep the version 2/3 byte layout readable by older tools.
+            // Keep the version 2 and later header layout consistent.
             // The value is ignored on load and is not an active UI setting.
             out.writeUTF(LEGACY_VARIANT_NORMAL);
         }
@@ -201,7 +205,7 @@ public final class SessionStore {
     }
 
     /**
-     * Reads version 1, 2, or 3 session bytes back.
+     * Reads version 1 through 4 session bytes back.
      *
      * @param data the session bytes
      * @return the restored session data
@@ -219,7 +223,7 @@ public final class SessionStore {
             int magic = in.readInt();
             int version = in.readInt();
             if (magic != SESSION_MAGIC || version < SESSION_VERSION
-                    || version > SESSION_VERSION_PROJECT) {
+                    || version > SESSION_VERSION_MODULE_IDS) {
                 throw new IllegalArgumentException(
                         "unknown session format: magic=0x"
                                 + Integer.toHexString(magic)
@@ -236,7 +240,7 @@ public final class SessionStore {
             List<ProjectModel.Document> documents = new ArrayList<>();
             List<ModuleSession.Entry> modules = new ArrayList<>();
             int selected = -1;
-            if (version == SESSION_VERSION_PROJECT) {
+            if (version >= SESSION_VERSION_PROJECT) {
                 int documentCount = readCount(in);
                 for (int i = 0; i < documentCount; i++) {
                     String name = readString(in);
@@ -264,6 +268,8 @@ public final class SessionStore {
                     ProgramEditorModel.Language language = enumValue(
                             ProgramEditorModel.Language.class, in.readInt());
                     String source = readString(in);
+                    long moduleId = version >= SESSION_VERSION_MODULE_IDS
+                            ? in.readLong() : -1;
                     int functionAddress = in.readInt();
                     int vectorCount = readCount(in);
                     Set<Integer> vectors = new LinkedHashSet<>();
@@ -271,7 +277,7 @@ public final class SessionStore {
                         vectors.add(in.readInt());
                     }
                     modules.add(new ModuleSession.Entry(kind, documentName,
-                            language, source, functionAddress, vectors));
+                            language, source, moduleId, functionAddress, vectors));
                 }
             }
             return new SessionData(locale, theme, snapshot, documents,

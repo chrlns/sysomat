@@ -104,12 +104,25 @@ for one address space. On its first fault, a legacy registration is
 adopted into that faulting `cr3`; a second address space must use the
 explicit-`cr3` registration overloads rather than relying on adoption.
 
-The original `MachineSnapshot.save(Loader)` format remains version 1 and
-therefore retains its historical limitation: a loader restored from that
-format has no retained `Program` objects and rejects this rebuild. GUI-6
-sessions use `MachineSnapshot.saveForSession(Loader)` (session snapshot
-version 2), which additionally stores the pool geometry, retained program
-images, Java page-fault registrations and counters, pool free-list state,
-the fixed FIFO strategy, and guest scheduler/victim addresses. Legacy
-LRU/Clock names migrate to FIFO as described above. The original snapshot
-API and its format remain unchanged.
+Current machine-only snapshots use version 3 and current GUI sessions use
+version 4. Both add the kernel-module registry, original relocation-aware
+module images, load deltas, page/frame ownership, and the loader-frame free
+list. Session versions 2 and 4 additionally retain user program images, pool
+geometry and handler state, and guest scheduler/victim addresses. Machine-only
+formats do not retain user `Program` objects and therefore reject an explicit
+pool rebuild after restore. Versions 1 and 2 remain readable; legacy LRU/Clock
+names migrate to FIFO as described above. `BinaryFormat` version 2 preserves
+symbols, linear and unsupported address-symbol kinds, and non-overlapping
+relocation metadata, while version 1 images remain readable. Current snapshot
+restore rejects duplicate page-directory keys and aliased ownership between
+module frames, page tables, and process directories before returning a loader.
+
+Legacy machine snapshots do not contain module ownership or free-list
+metadata. Their raw mappings and absolute guest addresses are restored, and
+new installations check the real shared and process-private page tables before
+reusing an address. However, frames already leaked by the old fixed-base
+installer cannot be reconstructed safely: legacy component reset detaches the
+Java fallback but cannot reclaim those frames. Current snapshots restore the
+full handles, so replacement, reset, and subsequent installation reclaim them
+normally. Component reset is distinct from central Reset: it unloads one active
+component, whereas central Reset restores the exact baseline.

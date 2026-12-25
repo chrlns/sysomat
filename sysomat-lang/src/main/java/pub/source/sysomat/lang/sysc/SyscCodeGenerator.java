@@ -10,6 +10,7 @@
  */
 package pub.source.sysomat.lang.sysc;
 
+import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.sysc.SyscExpression.Assign;
 import pub.source.sysomat.lang.sysc.SyscExpression.Binary;
 import pub.source.sysomat.lang.sysc.SyscExpression.BinaryOp;
@@ -55,14 +56,12 @@ import java.util.Map;
 public final class SyscCodeGenerator {
 
     /**
-     * The virtual address a kernel module's {@code .text} starts at
-     * (task T6.5). The region sits above the largest kernel direct
-     * map (0xC0000000 + 256 MiB = 0xD0000000) and below the MMIO
-     * pages (0xF0000000), so module code and data never alias the
-     * direct map or a device. {@code .data} follows at the next page
-     * boundary, as for user programs.
+     * The canonical link-time address of a kernel module's {@code .text}.
+     * The loader relocates this image into a dynamically assigned range
+     * between this address and the MMIO base. {@code .data} follows at the
+     * next page boundary, as for user programs.
      */
-    public static final int KERNEL_MODULE_VA = 0xE0000000;
+    public static final int KERNEL_MODULE_VA = Loader.KERNEL_MODULE_VA;
 
     private final StringBuilder out = new StringBuilder();
     private final List<String> dataLines = new ArrayList<>();
@@ -199,9 +198,10 @@ public final class SyscCodeGenerator {
     }
 
     /**
-     * The header of a kernel module (task T6.5): {@code .text} at the
-     * kernel module address, no {@code _start} entry. The loader maps
-     * the segments at their virtual addresses with kernel permissions.
+     * The header of a kernel module: {@code .text} at the canonical
+     * link-time address and no {@code _start} entry. The loader applies
+     * the installation delta before mapping the segments with kernel
+     * permissions.
      */
     private void emitModuleHeader() {
         out.append("section .text\n");

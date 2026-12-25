@@ -362,7 +362,11 @@ class SnapshotTest {
         int headerOldEnd = headerOffset + 2 + headerOldLength;
 
         // The session trailer is two boolean module flags and two integers.
-        int handlerEnd = image.length - 2 - 2 * Integer.BYTES;
+        // Current snapshots append an empty module state: next ID (long),
+        // free-range count (int) and module count (int).
+        int emptyModuleStateLength = Long.BYTES + 2 * Integer.BYTES;
+        int handlerEnd = image.length - emptyModuleStateLength
+                - 2 - 2 * Integer.BYTES;
         assertEquals(0, image[handlerEnd], "no guest scheduler");
         assertEquals(0, image[handlerEnd + 1], "no guest victim selector");
         assertEquals(0, image[handlerEnd - 1], "no fallback reason");

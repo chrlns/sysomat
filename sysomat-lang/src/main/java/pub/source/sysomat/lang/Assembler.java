@@ -15,10 +15,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The two-pass assembler of task T4.1 (AGENTS.md section 5): source
@@ -296,11 +298,15 @@ public final class Assembler {
         int dataCounter;
         boolean dataCounterSet;
         int dataBase = -1;
+        boolean dataBaseOverflow;
         int textEnd = DEFAULT_TEXT_VA;
         final Map<String, Integer> symbols = new HashMap<>();
         final Map<String, List<Token>> equExpressions = new HashMap<>();
         final Set<String> evaluatedEqu = new HashSet<>();
         final Set<String> evaluatingEqu = new HashSet<>();
+        final Set<String> labelSymbols = new HashSet<>();
+        final Map<String, ExpressionKind> equKinds = new HashMap<>();
+        final Set<String> evaluatingEquKinds = new HashSet<>();
     }
 
     private void assignTextAddresses(List<RawLine> raw, Layout layout)
@@ -336,7 +342,9 @@ public final class Assembler {
                 layout.textEnd = layout.textCounter;
             }
         }
-        layout.dataBase = pageAlignUp(layout.textEnd);
+        long dataBase = pageAlignUp(layout.textEnd);
+        layout.dataBaseOverflow = dataBase > 0xFFFF_FFFFL;
+        layout.dataBase = (int) dataBase;
     }
 
     private void assignDataAddresses(List<RawLine> raw, Layout layout)
@@ -345,10 +353,7 @@ public final class Assembler {
         for (RawLine line : raw) {
             if (line.keyword == null) {
                 if (line.label != null && section.equals(".data")) {
-                    if (!layout.dataCounterSet) {
-                        layout.dataCounter = layout.dataBase;
-                        layout.dataCounterSet = true;
-                    }
+                    initializeDataCounter(layout, line.number);
                     define(line.label, layout.dataCounter, line.number, layout);
                 }
                 continue;
@@ -360,9 +365,8 @@ public final class Assembler {
             if (!section.equals(".data")) {
                 continue;
             }
-            if (!layout.dataCounterSet) {
-                layout.dataCounter = layout.dataBase;
-                layout.dataCounterSet = true;
+            if (line.label != null || emitsData(line.keyword)) {
+                initializeDataCounter(layout, line.number);
             }
             if (line.label != null) {
                 define(line.label, layout.dataCounter, line.number, layout);
@@ -371,15 +375,38 @@ public final class Assembler {
         }
     }
 
+    /** Initializes the automatic data base only when an address needs it. */
+    private static void initializeDataCounter(Layout layout, int lineNumber)
+            throws AssemblerException {
+        if (layout.dataCounterSet) {
+            return;
+        }
+        if (layout.dataBaseOverflow) {
+            throw new AssemblerException(lineNumber,
+                    AssemblerException.Reason.INVALID_DIRECTIVE,
+                    "next page boundary exceeds the 32-bit address space");
+        }
+        layout.dataCounter = layout.dataBase;
+        layout.dataCounterSet = true;
+    }
+
+    /** Mirrors the counter advance: org and equ need no automatic data base. */
+    private static boolean emitsData(String keyword) {
+        return !keyword.isEmpty() && !keyword.equals("org")
+                && !keyword.equals("equ");
+    }
+
     /**
      * Aligns an address up to a page boundary, treating the address as
      * unsigned 32-bit: kernel addresses such as 0xE0000000 parse to a
      * negative {@code int}, and signed division would round the wrong
-     * way.
+     * way. The long result deliberately preserves 2^32 so lazy data-base
+     * initialization can reject an unrepresentable boundary instead of
+     * wrapping to 0.
      */
-    private static int pageAlignUp(int address) {
-        long end = address & 0xFFFFFFFFL;
-        return (int) ((end + PAGE - 1) / PAGE * PAGE);
+    private static long pageAlignUp(int address) {
+        long end = Integer.toUnsignedLong(address);
+        return (end + PAGE - 1) / PAGE * PAGE;
     }
 
     /** Moves the location counter of the current section past one line. */
@@ -387,19 +414,9 @@ public final class Assembler {
             throws AssemblerException {
         if (line.keyword.equals("org")) {
             List<Token> operand = line.operands.get(0);
-            int value;
-            if (operand.size() == 1 && operand.get(0).kind == KIND_NUMBER) {
-                // A single literal names any 32-bit address; kernel
-                // addresses such as 0xE0000000 parse to a negative int.
-                value = operand.get(0).value;
-            } else {
-                value = evalTokens(operand, layout, true);
-                if (value < 0) {
-                    throw new AssemblerException(line.number,
-                            AssemblerException.Reason.INVALID_DIRECTIVE,
-                            "org needs a non-negative address");
-                }
-            }
+            // Every int bit pattern names an unsigned 32-bit address. This
+            // also permits symbolic kernel addresses such as base+16.
+            int value = evalTokens(operand, layout, true);
             if (text) {
                 layout.textCounter = value;
                 layout.textCounterSet = true;
@@ -450,11 +467,22 @@ public final class Assembler {
                     "symbol '" + name + "' is defined twice");
         }
         layout.symbols.put(name, value);
+        layout.labelSymbols.add(name);
     }
 
     // ------------------------------------------------------------------
     // expressions
     // ------------------------------------------------------------------
+
+    /** The relocation behavior of an expression under a uniform delta. */
+    private enum ExpressionKind {
+        /** Independent of virtual addresses; never relocated. */
+        NUMERIC,
+        /** Changes by exactly the delta; suitable for an ADD_32 field. */
+        ADDRESS,
+        /** Address-dependent, but not safely adjustable by one delta. */
+        UNSUPPORTED
+    }
 
     /**
      * Evaluates a token expression. In pass one ({@code partial}) only
@@ -587,22 +615,159 @@ public final class Assembler {
         }
     }
 
+    /**
+     * Classifies an expression independently of its numeric value. The
+     * classification is recursive through {@code equ} definitions, so
+     * forward references do not depend on evaluation order.
+     */
+    private ExpressionKind expressionKind(List<Token> tokens, Layout layout)
+            throws AssemblerException {
+        if (tokens.isEmpty()) {
+            throw new AssemblerException(0,
+                    AssemblerException.Reason.INVALID_EXPRESSION, "empty expression");
+        }
+        int[] pos = {0};
+        ExpressionKind result = evalKindExpr(tokens, pos, layout);
+        if (pos[0] != tokens.size()) {
+            throw new AssemblerException(tokens.get(0).line,
+                    AssemblerException.Reason.INVALID_EXPRESSION,
+                    "trailing tokens in expression");
+        }
+        return result;
+    }
+
+    private ExpressionKind evalKindExpr(List<Token> tokens, int[] pos, Layout layout)
+            throws AssemblerException {
+        ExpressionKind left = evalKindTerm(tokens, pos, layout);
+        while (pos[0] < tokens.size()
+                && (tokens.get(pos[0]).isPunct("+") || tokens.get(pos[0]).isPunct("-"))) {
+            boolean subtract = tokens.get(pos[0]).isPunct("-");
+            pos[0]++;
+            ExpressionKind right = evalKindTerm(tokens, pos, layout);
+            left = combineKinds(left, right, subtract);
+        }
+        return left;
+    }
+
+    private ExpressionKind evalKindTerm(List<Token> tokens, int[] pos, Layout layout)
+            throws AssemblerException {
+        ExpressionKind left = evalKindFactor(tokens, pos, layout);
+        while (pos[0] < tokens.size()
+                && (tokens.get(pos[0]).isPunct("*") || tokens.get(pos[0]).isPunct("/"))) {
+            pos[0]++;
+            ExpressionKind right = evalKindFactor(tokens, pos, layout);
+            left = left == ExpressionKind.NUMERIC && right == ExpressionKind.NUMERIC
+                    ? ExpressionKind.NUMERIC : ExpressionKind.UNSUPPORTED;
+        }
+        return left;
+    }
+
+    private ExpressionKind evalKindFactor(List<Token> tokens, int[] pos, Layout layout)
+            throws AssemblerException {
+        if (pos[0] >= tokens.size()) {
+            throw new AssemblerException(tokens.get(tokens.size() - 1).line,
+                    AssemblerException.Reason.INVALID_EXPRESSION,
+                    "expression ends unexpectedly");
+        }
+        Token token = tokens.get(pos[0]);
+        if (token.isPunct("+")) {
+            pos[0]++;
+            return evalKindFactor(tokens, pos, layout);
+        }
+        if (token.isPunct("-")) {
+            pos[0]++;
+            ExpressionKind nested = evalKindFactor(tokens, pos, layout);
+            return nested == ExpressionKind.NUMERIC
+                    ? ExpressionKind.NUMERIC : ExpressionKind.UNSUPPORTED;
+        }
+        if (token.isPunct("(")) {
+            pos[0]++;
+            ExpressionKind nested = evalKindExpr(tokens, pos, layout);
+            if (pos[0] >= tokens.size() || !tokens.get(pos[0]).isPunct(")")) {
+                throw new AssemblerException(token.line,
+                        AssemblerException.Reason.INVALID_EXPRESSION,
+                        "missing closing parenthesis");
+            }
+            pos[0]++;
+            return nested;
+        }
+        if (token.kind == KIND_NUMBER) {
+            pos[0]++;
+            return ExpressionKind.NUMERIC;
+        }
+        if (token.kind == KIND_IDENT) {
+            pos[0]++;
+            return resolveKind(token.text, token.line, layout);
+        }
+        throw new AssemblerException(token.line,
+                AssemblerException.Reason.INVALID_EXPRESSION,
+                "unexpected token '" + token.text + "' in expression");
+    }
+
+    private ExpressionKind resolveKind(String name, int lineNumber, Layout layout)
+            throws AssemblerException {
+        if (layout.labelSymbols.contains(name)) {
+            return ExpressionKind.ADDRESS;
+        }
+        if (!layout.equExpressions.containsKey(name)) {
+            throw new AssemblerException(lineNumber,
+                    AssemblerException.Reason.UNKNOWN_SYMBOL,
+                    "unknown symbol '" + name + "'");
+        }
+        ExpressionKind known = layout.equKinds.get(name);
+        if (known != null) {
+            return known;
+        }
+        if (!layout.evaluatingEquKinds.add(name)) {
+            throw new AssemblerException(lineNumber,
+                    AssemblerException.Reason.CIRCULAR_EXPRESSION,
+                    "constant '" + name + "' refers to itself");
+        }
+        try {
+            ExpressionKind kind = expressionKind(layout.equExpressions.get(name), layout);
+            layout.equKinds.put(name, kind);
+            return kind;
+        } finally {
+            layout.evaluatingEquKinds.remove(name);
+        }
+    }
+
+    private static ExpressionKind combineKinds(ExpressionKind left,
+            ExpressionKind right, boolean subtract) {
+        if (left == ExpressionKind.UNSUPPORTED || right == ExpressionKind.UNSUPPORTED) {
+            return ExpressionKind.UNSUPPORTED;
+        }
+        if (subtract) {
+            if (left == ExpressionKind.ADDRESS && right == ExpressionKind.ADDRESS) {
+                return ExpressionKind.NUMERIC;
+            }
+            if (left == ExpressionKind.ADDRESS) {
+                return ExpressionKind.ADDRESS;
+            }
+            return right == ExpressionKind.ADDRESS
+                    ? ExpressionKind.UNSUPPORTED : ExpressionKind.NUMERIC;
+        }
+        if (left == ExpressionKind.ADDRESS && right == ExpressionKind.ADDRESS) {
+            return ExpressionKind.UNSUPPORTED;
+        }
+        return left == ExpressionKind.ADDRESS || right == ExpressionKind.ADDRESS
+                ? ExpressionKind.ADDRESS : ExpressionKind.NUMERIC;
+    }
+
     // ------------------------------------------------------------------
     // pass two: encoding and listing
     // ------------------------------------------------------------------
 
-    /** A growable byte area at virtual addresses, zero-filled. */
+    /** A growable byte area at unsigned 32-bit virtual addresses. */
     private static final class ByteSegment {
         final String name;
         final int flags;
         int base;
         boolean baseSet;
-        /**
-         * Starts at the lowest possible value so that the first write
-         * wins even at kernel addresses, which parse to a negative
-         * {@code int}.
-         */
-        int maxUsed = Integer.MIN_VALUE;
+        /** Highest exclusive unsigned address written so far. */
+        long maxUsed;
+        /** Written ranges by unsigned start address, with exclusive ends. */
+        final TreeMap<Long, Long> writes = new TreeMap<>();
         byte[] bytes = new byte[64];
 
         ByteSegment(String name, int flags) {
@@ -612,32 +777,84 @@ public final class Assembler {
 
         void put(int virtualAddress, byte[] data, int lineNumber)
                 throws AssemblerException {
+            long start = Integer.toUnsignedLong(virtualAddress);
+            long end = start + data.length;
+            if (end > 0x1_0000_0000L) {
+                throw new AssemblerException(lineNumber,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        name + " wraps the 32-bit address space");
+            }
             if (!baseSet) {
                 base = virtualAddress;
                 baseSet = true;
             }
-            if (virtualAddress < base) {
+            long baseAddress = Integer.toUnsignedLong(base);
+            if (start < baseAddress) {
                 throw new AssemblerException(lineNumber,
                         AssemblerException.Reason.INVALID_DIRECTIVE,
                         "org moves below the start of " + name);
             }
-            int required = virtualAddress + data.length - base;
+            Map.Entry<Long, Long> previous = writes.floorEntry(start);
+            Map.Entry<Long, Long> next = writes.ceilingEntry(start);
+            if ((previous != null && previous.getValue() > start)
+                    || (next != null && end > next.getKey())) {
+                throw new AssemblerException(lineNumber,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        "org overlaps earlier data in " + name);
+            }
+            long required = end - baseAddress;
+            if (required > Integer.MAX_VALUE) {
+                throw new AssemblerException(lineNumber,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        name + " is too large for a Java byte array");
+            }
             if (required > bytes.length) {
-                int grown = bytes.length;
+                long grown = bytes.length;
                 while (grown < required) {
+                    if (grown > Integer.MAX_VALUE / 2) {
+                        grown = required;
+                        break;
+                    }
                     grown *= 2;
                 }
-                bytes = Arrays.copyOf(bytes, grown);
+                bytes = Arrays.copyOf(bytes, (int) grown);
             }
-            System.arraycopy(data, 0, bytes, virtualAddress - base, data.length);
-            maxUsed = Math.max(maxUsed, virtualAddress + data.length);
+            System.arraycopy(data, 0, bytes, (int) (start - baseAddress), data.length);
+            writes.put(start, end);
+            maxUsed = Math.max(maxUsed, end);
         }
 
         Segment finish() {
             if (!baseSet) {
                 return new Segment(name, 0, flags, new byte[0]);
             }
-            return new Segment(name, base, flags, Arrays.copyOf(bytes, maxUsed - base));
+            int size = (int) (maxUsed - Integer.toUnsignedLong(base));
+            return new Segment(name, base, flags, Arrays.copyOf(bytes, size));
+        }
+    }
+
+    /** An encoded field whose expression kind is resolved after pass two. */
+    private static final class PendingRelocation {
+        final ByteSegment target;
+        final int address;
+        final List<Token> expression;
+        final boolean supportsAdd32;
+        final int line;
+        final boolean directRelative;
+
+        PendingRelocation(ByteSegment target, int address, List<Token> expression,
+                boolean supportsAdd32, int line) {
+            this(target, address, expression, supportsAdd32, line, false);
+        }
+
+        PendingRelocation(ByteSegment target, int address, List<Token> expression,
+                boolean supportsAdd32, int line, boolean directRelative) {
+            this.target = target;
+            this.address = address;
+            this.expression = new ArrayList<>(expression);
+            this.supportsAdd32 = supportsAdd32;
+            this.line = line;
+            this.directRelative = directRelative;
         }
     }
 
@@ -646,6 +863,7 @@ public final class Assembler {
         ByteSegment text = new ByteSegment(".text", Segment.FLAG_EXECUTABLE);
         ByteSegment data = new ByteSegment(".data", Segment.FLAG_WRITABLE);
         List<ListingLine> listing = new ArrayList<>();
+        List<PendingRelocation> pendingRelocations = new ArrayList<>();
         String section = ".text";
         int textCounter = DEFAULT_TEXT_VA;
         int dataCounter = layout.dataBase;
@@ -692,6 +910,9 @@ public final class Assembler {
                 StringBuilder text2 = new StringBuilder(line.keyword);
                 for (int i = 0; i < line.operands.size(); i++) {
                     int value = evalTokens(line.operands.get(i), layout, false);
+                    pendingRelocations.add(new PendingRelocation(target,
+                            address + i * per, line.operands.get(i), per == Integer.BYTES,
+                            line.number));
                     for (int b = 0; b < per; b++) {
                         bytes[i * per + b] = (byte) (value >>> (8 * b));
                     }
@@ -712,6 +933,7 @@ public final class Assembler {
             // instruction
             int address = section.equals(".text") ? textCounter : dataCounter;
             byte[] instruction = encodeInstruction(line, address, layout);
+            recordInstructionRelocations(line, address, target, pendingRelocations);
             target.put(address, instruction, line.number);
             listing.add(new ListingLine(line.number, address,
                     line.text.trim(), instruction));
@@ -724,7 +946,7 @@ public final class Assembler {
         List<Segment> segments = new ArrayList<>();
         Segment textSegment = text.finish();
         Segment dataSegment = data.finish();
-        if (textSegment.getSize() > 0 || text.base >= 0) {
+        if (text.baseSet) {
             segments.add(textSegment);
         }
         // .data joins the program only when bytes were actually
@@ -737,8 +959,77 @@ public final class Assembler {
         if (segments.isEmpty()) {
             segments.add(textSegment);
         }
+        List<AddressRelocation> relocations = finishRelocations(pendingRelocations,
+                text, textSegment, dataSegment, segments, layout);
+        Set<String> addressSymbols = findAddressSymbols(layout);
+        Set<String> unsupportedSymbols = findUnsupportedSymbols(layout);
         int entry = segments.get(0).getVirtualAddress();
-        return new Program(segments, entry, layout.symbols, new Listing(listing));
+        return new Program(segments, entry, layout.symbols, new Listing(listing),
+                relocations, addressSymbols, unsupportedSymbols);
+    }
+
+    private List<AddressRelocation> finishRelocations(
+            List<PendingRelocation> pendingRelocations, ByteSegment text,
+            Segment textSegment, Segment dataSegment, List<Segment> segments,
+            Layout layout) throws AssemblerException {
+        List<AddressRelocation> result = new ArrayList<>();
+        for (PendingRelocation pending : pendingRelocations) {
+            ExpressionKind expressionKind = expressionKind(pending.expression, layout);
+            if ((expressionKind == ExpressionKind.NUMERIC && !pending.directRelative)
+                    || (pending.directRelative
+                            && expressionKind == ExpressionKind.ADDRESS)) {
+                continue;
+            }
+            Segment segment = pending.target == text ? textSegment : dataSegment;
+            int segmentIndex = segments.indexOf(segment);
+            long offset = Integer.toUnsignedLong(pending.address)
+                    - Integer.toUnsignedLong(segment.getVirtualAddress());
+            AddressRelocation.Kind kind = !pending.directRelative
+                    && expressionKind == ExpressionKind.ADDRESS && pending.supportsAdd32
+                    ? AddressRelocation.Kind.ADD_32 : AddressRelocation.Kind.UNSUPPORTED;
+            int width = kind == AddressRelocation.Kind.ADD_32 ? Integer.BYTES : 1;
+            if (segmentIndex < 0 || offset < 0 || offset + width > segment.getSize()) {
+                throw new AssemblerException(pending.line,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        "address relocation lies outside its segment");
+            }
+            result.add(new AddressRelocation(segmentIndex, (int) offset, kind));
+        }
+        return result;
+    }
+
+    private Set<String> findAddressSymbols(Layout layout) throws AssemblerException {
+        Set<String> result = new LinkedHashSet<>();
+        List<String> names = new ArrayList<>(layout.symbols.keySet());
+        names.sort(String::compareTo);
+        for (String name : names) {
+            if (layout.labelSymbols.contains(name)) {
+                result.add(name);
+            } else if (layout.equExpressions.containsKey(name)) {
+                List<Token> expression = layout.equExpressions.get(name);
+                int line = expression.isEmpty() ? 0 : expression.get(0).line;
+                if (resolveKind(name, line, layout) == ExpressionKind.ADDRESS) {
+                    result.add(name);
+                }
+            }
+        }
+        return result;
+    }
+
+    /** Finds equ symbols whose address algebra cannot take one load delta. */
+    private Set<String> findUnsupportedSymbols(Layout layout)
+            throws AssemblerException {
+        Set<String> result = new LinkedHashSet<>();
+        List<String> names = new ArrayList<>(layout.equExpressions.keySet());
+        names.sort(String::compareTo);
+        for (String name : names) {
+            List<Token> expression = layout.equExpressions.get(name);
+            int line = expression.isEmpty() ? 0 : expression.get(0).line;
+            if (resolveKind(name, line, layout) == ExpressionKind.UNSUPPORTED) {
+                result.add(name);
+            }
+        }
+        return result;
     }
 
     private static int currentAddress(String section, int textCounter, int dataCounter) {
@@ -747,6 +1038,78 @@ public final class Assembler {
 
     private static String hex(int value) {
         return "0x" + Integer.toHexString(value);
+    }
+
+    /**
+     * Captures the fixed-width fields of an instruction after its encoding
+     * has succeeded. Direct branches never receive an ADD_32 relocation:
+     * their immediate is a PC-relative displacement. Address-valued targets
+     * need no adjustment; numeric targets and unsupported address algebra
+     * are retained as UNSUPPORTED so they cannot be relocated silently.
+     */
+    private void recordInstructionRelocations(RawLine line, int address,
+            ByteSegment target, List<PendingRelocation> pendingRelocations)
+            throws AssemblerException {
+        boolean directRelativeJump = isDirectRelativeJump(line.keyword);
+        for (int i = 0; i < line.operands.size(); i++) {
+            List<Token> tokens = line.operands.get(i);
+            if ((line.keyword.equals("movzx") || line.keyword.equals("movsx"))
+                    && i == 1 && tokens.size() >= 1 && tokens.get(0).kind == KIND_IDENT
+                    && (tokens.get(0).text.equalsIgnoreCase("byte")
+                    || tokens.get(0).text.equalsIgnoreCase("word"))) {
+                tokens = tokens.subList(1, tokens.size());
+            }
+            Operand operand = parseOperand(tokens, line.number);
+            if (operand.kind == OP_MEM && operand.dispTokens != null) {
+                pendingRelocations.add(new PendingRelocation(target, address + 4,
+                        operand.dispTokens, true, line.number));
+            } else if (operand.kind == OP_IMM) {
+                pendingRelocations.add(new PendingRelocation(target, address + 8,
+                        operand.immTokens,
+                        !directRelativeJump && isWideImmediate(line.keyword),
+                        line.number, directRelativeJump));
+            }
+        }
+    }
+
+    private static boolean isDirectRelativeJump(String mnemonic) {
+        switch (mnemonic) {
+            case "jmp":
+            case "je":
+            case "jz":
+            case "jne":
+            case "jnz":
+            case "jl":
+            case "jg":
+            case "jle":
+            case "jge":
+            case "ja":
+            case "jae":
+            case "jnb":
+            case "jb":
+            case "jc":
+            case "jbe":
+            case "call":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean isWideImmediate(String mnemonic) {
+        switch (mnemonic) {
+            case "mov":
+            case "add":
+            case "sub":
+            case "cmp":
+            case "and":
+            case "or":
+            case "xor":
+            case "test":
+                return true;
+            default:
+                return false;
+        }
     }
 
     // ------------------------------------------------------------------

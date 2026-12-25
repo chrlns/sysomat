@@ -301,7 +301,6 @@ public final class PageFrameMapModel
         FramePool pool = loader.getFramePool();
         Set<Integer> poolFree = pool == null
                 ? Set.of() : new HashSet<>(pool.getFreeFrames());
-        int allocatorNext = loader.getAllocatorNext();
         List<FrameRow> frames = new ArrayList<>(frameCount);
         for (int index = 0; index < frameCount; index++) {
             int address = index * Mmu.PAGE_SIZE;
@@ -315,8 +314,8 @@ public final class PageFrameMapModel
                 state = poolFree.contains(address)
                         ? FrameState.FREE : FrameState.RESERVED;
             } else {
-                state = address < allocatorNext
-                        ? FrameState.RESERVED : FrameState.FREE;
+                state = loader.isFrameFree(address)
+                        ? FrameState.FREE : FrameState.RESERVED;
             }
             frames.add(new FrameRow(index, address, state,
                     directMap[index], poolFrame, frameMappings));

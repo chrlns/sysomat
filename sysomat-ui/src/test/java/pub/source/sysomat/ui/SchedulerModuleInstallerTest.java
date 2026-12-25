@@ -10,8 +10,10 @@
  */
 package pub.source.sysomat.ui;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,13 +21,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import pub.source.sysomat.kernel.GuestScheduler;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.scheduler.RoundRobinScheduler;
+import pub.source.sysomat.scheduler.Scheduler;
 
 /**
  * Tests for GUI-5: the UI installs a SysC scheduler kernel module
@@ -96,6 +102,15 @@ class SchedulerModuleInstallerTest {
         assertEquals(ProcessState.TERMINATED, first.getState(),
                 "faultVector " + first.getFaultVector());
         assertEquals(CpuState.STOPPED, loader.getCpu().getState());
+    }
+
+    private static boolean[] frameFreeStates(
+            pub.source.sysomat.lang.Loader loader) {
+        boolean[] states = new boolean[loader.getRamSize() / Mmu.PAGE_SIZE];
+        for (int i = 0; i < states.length; i++) {
+            states[i] = loader.isFrameFree(i * Mmu.PAGE_SIZE);
+        }
+        return states;
     }
 
     /**
@@ -189,6 +204,68 @@ class SchedulerModuleInstallerTest {
         }
     }
 
+    @Test
+    void schedulerAndTrapModulesCoexistAndBothExecute() throws Exception {
+        String schedulerSource = String.join("\n",
+                "__kernel int sched_pick(int current, int* ready, int n) {",
+                "  int best = -1;",
+                "  int i = 0;",
+                "  while (i < n) {",
+                "    if (best < 0 || ready[i] > best) { best = ready[i]; }",
+                "    i = i + 1;",
+                "  }",
+                "  return best;",
+                "}");
+        pub.source.sysomat.lang.Loader loader =
+                new pub.source.sysomat.lang.Loader(RAM);
+        loader.load(assemble(generateUser(charProgram('1'))));
+        loader.createProcess(assemble(generateUser(charProgram('2'))));
+        loader.createProcess(assemble(generateUser(charProgram('3'))));
+        pub.source.sysomat.lang.Program schedulerModule =
+                SchedulerModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.SYSC, schedulerSource, ENGLISH);
+        LoadedKernelModule scheduler = SchedulerModuleInstaller.install(
+                loader, schedulerModule);
+
+        TrapModuleInstaller traps = new TrapModuleInstaller();
+        TrapModuleInstaller.BuiltModule trapModule = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, String.join("\n",
+                        "int ticks;",
+                        "__interrupt(32) void onTimer() {",
+                        "  ticks = ticks + 1;",
+                        "}"), ENGLISH);
+        LoadedKernelModule trap = traps.install(loader, trapModule);
+
+        assertNotEquals(scheduler.getBaseAddress(), trap.getBaseAddress());
+        assertEquals(2, loader.getKernelModules().size());
+        loader.getTimer().setReload(20);
+        loader.getTimer().setEnabled(true);
+
+        runToEnd(loader, loader.getKernel().getRunning(), 200000);
+
+        assertEquals("132", loader.getConsole().getOutputText(),
+                "the relocated guest scheduler still steers all processes");
+        int ticks = readVirtualWord(loader, trap.getSymbolAddress("ticks"));
+        assertTrue(ticks > 0, "the coexisting trap module must also execute");
+
+        traps.reset(loader);
+        SchedulerModuleInstaller.reset(loader);
+        assertTrue(loader.getKernelModules().isEmpty());
+        for (int frame : scheduler.getFrameAddresses()) {
+            assertTrue(loader.isFrameFree(frame));
+        }
+        for (int frame : trap.getFrameAddresses()) {
+            assertTrue(loader.isFrameFree(frame));
+        }
+    }
+
+    private static int readVirtualWord(
+            pub.source.sysomat.lang.Loader loader, int virtual) throws Exception {
+        int physical = loader.getMmu().translateAddress(virtual, 0,
+                loader.getRegisters().getCr3(), false);
+        return loader.getMemory().readWord(physical);
+    }
+
     // --- acceptance: reset restores the Java strategy ---
 
     @Test
@@ -217,6 +294,76 @@ class SchedulerModuleInstallerTest {
 
         // Reset is idempotent and safe without a module.
         SchedulerModuleInstaller.reset(loader);
+    }
+
+    @Test
+    void failedActivationRestoresMachineAndAllocatorExactly() throws Exception {
+        pub.source.sysomat.lang.Loader loader =
+                new pub.source.sysomat.lang.Loader(RAM);
+        loader.load(assemble(generateUser(charProgram('1'))));
+        pub.source.sysomat.lang.Program invalid = assemble(String.join("\n",
+                "section .text",
+                "org 0xE0000000",
+                "entry:",
+                "    ret"));
+        int oldEip = loader.getRegisters().getEip();
+        loader.getRegisters().setEip(
+                pub.source.sysomat.lang.Loader.KERNEL_MODULE_VA);
+        Scheduler scheduler = loader.getKernel().getScheduler();
+        int allocatorNext = loader.getAllocatorNext();
+        Map<Integer, Integer> tables = loader.getSharedTablesCopy();
+        byte[] ram = loader.getMemory().dump();
+        boolean[] freeStates = frameFreeStates(loader);
+
+        IllegalArgumentException failure = assertThrows(
+                IllegalArgumentException.class,
+                () -> SchedulerModuleInstaller.install(loader, invalid));
+
+        assertTrue(failure.getMessage().contains("unknown symbol"),
+                "the activation failure must not be masked by rollback");
+        assertSame(scheduler, loader.getKernel().getScheduler());
+        assertEquals(allocatorNext, loader.getAllocatorNext());
+        assertEquals(tables, loader.getSharedTablesCopy());
+        assertArrayEquals(ram, loader.getMemory().dump());
+        assertArrayEquals(freeStates, frameFreeStates(loader));
+        assertTrue(loader.getKernelModules().isEmpty());
+
+        loader.getRegisters().setEip(oldEip);
+        pub.source.sysomat.lang.Program valid = SchedulerModuleInstaller
+                .buildModule(ProgramEditorModel.Language.SYSC,
+                        "__kernel int sched_pick(int current, int* ready, int n) {"
+                                + " return current; }", ENGLISH);
+        SchedulerModuleInstaller.install(loader, valid);
+        assertEquals(1, loader.getKernelModules().size());
+        SchedulerModuleInstaller.reset(loader);
+        assertTrue(loader.getKernelModules().isEmpty());
+    }
+
+    @Test
+    void reloadDiscardsStaleSchedulerBookkeeping() throws Exception {
+        pub.source.sysomat.lang.Loader loader =
+                new pub.source.sysomat.lang.Loader(RAM);
+        pub.source.sysomat.lang.Program user =
+                assemble(generateUser(charProgram('1')));
+        pub.source.sysomat.lang.Program module = SchedulerModuleInstaller
+                .buildModule(ProgramEditorModel.Language.SYSC,
+                        "__kernel int sched_pick(int current, int* ready, int n) {"
+                                + " return current; }", ENGLISH);
+        loader.load(user);
+        SchedulerModuleInstaller.install(loader, module);
+        loader.load(user);
+        int allocatorNext = loader.getAllocatorNext();
+        byte[] ram = loader.getMemory().dump();
+
+        SchedulerModuleInstaller.reset(loader);
+
+        assertEquals(allocatorNext, loader.getAllocatorNext());
+        assertArrayEquals(ram, loader.getMemory().dump());
+        assertTrue(loader.getKernelModules().isEmpty());
+        SchedulerModuleInstaller.install(loader, module);
+        assertEquals(1, loader.getKernelModules().size());
+        SchedulerModuleInstaller.reset(loader);
+        assertTrue(loader.getKernelModules().isEmpty());
     }
 
     // --- build guards ---

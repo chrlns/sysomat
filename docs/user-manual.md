@@ -90,9 +90,13 @@ Beim Speichern wird die Endung `.sysomat` automatisch ergänzt, falls sie
 fehlt. Beim Laden werden Maschinenzustand, der vollständige Projektbaum mit
 Quelltexten, die ausgewählte Datei, installierte OS-Module und die
 Ansichtseinstellungen wiederhergestellt. Versionen 1 und 2 bleiben lesbar;
-sie enthalten keine Projekt- oder Moduldaten. Alte Oberflächenstil-Werte
-werden ignoriert, das gespeicherte Farbschema wird dagegen wiederhergestellt.
-Eine ungültige oder fremde Datei wird mit einer Fehlermeldung abgelehnt.
+sie enthalten keine Projekt- oder Moduldaten. Version 3 enthält bereits das
+Projekt und die Module, aber noch keine Installations-IDs; diese Sitzungen
+werden über ihre gespeicherten Adressen wieder zugeordnet. Die aktuelle
+Version 4 speichert zusätzlich die loader-lokalen Installations-IDs. Alte
+Oberflächenstil-Werte werden ignoriert, das gespeicherte Farbschema wird
+dagegen wiederhergestellt. Eine ungültige oder fremde Datei wird mit einer
+Fehlermeldung abgelehnt.
 
 ### Menü „Ansicht“ / View
 
@@ -647,7 +651,28 @@ dezimale und `0x`-hexadezimale Vektoren sind erlaubt); der Stub für ein
 neues Dokument enthält `interrupt_14:`. Vektor `0x80` wird mit DPL 3
 installiert, damit `int 0x80` aus Ring 3 funktioniert; alle anderen
 Vektoren verwenden DPL 0. **Zurücksetzen** löscht die installierten
-Gast-Gates und stellt die Java-Handler wieder her.
+Gast-Gates, stellt die Java-Handler wieder her und gibt das Modul frei.
+
+Für alle OS-Modultypen gilt: Der Loader weist jeder Installation einen
+eigenen Seitenbereich zwischen `0xE0000000` und `0xEFFFFFFF` zu. Der
+Assembler merkt sich absolute 32-Bit-Adressreferenzen; relative Sprünge mit
+adresswertigen Zielen und numerische Konstanten bleiben bei der Verschiebung
+unverändert. Numerische oder nicht sicher verschiebbare Sprungziele,
+doppelte oder überlappende Relocations sowie nicht linear verschiebbare
+`equ`-Adressausdrücke werden vor der Installation abgelehnt. Module
+verschiedener Komponenten können deshalb gleichzeitig aktiv sein. Beim
+Ersetzen wird das neue Modul zuerst vollständig geladen und aktiviert; erst
+danach wird das vorherige Modul derselben Komponente entmappt und seine
+Rahmen werden wiederverwendbar. Schlägt die Installation fehl, bleibt das
+bisherige Modul aktiv. Das Entladen wird abgelehnt, wenn ein aktueller oder
+gespeicherter `eip` – auch über einen Alias im direkten Kernel-Mapping – auf
+einen freizugebenden Rahmen zeigt oder wenn Mappings, deren Zugriffsrechte
+oder Prozessverknüpfungen verändert wurden. Haltepunkte sind rohe virtuelle
+Adressen und werden nicht automatisch mitverschoben. Die zentrale
+**Reset**-Funktion stellt dagegen weiterhin den letzten Session-Basisstand
+einschließlich der Module wieder her. Bei alten Snapshots ohne
+Modul-Besitzmetadaten bleiben nicht mehr zuordenbare Rahmen aus
+Sicherheitsgründen reserviert.
 
 ### `asm`-Blöcke
 

@@ -449,8 +449,8 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /**
-     * Clears page registrations, frame owners and fault counters.
-     * Statistics listeners remain registered for a reload.
+     * Clears page registrations, frame owners, the guest victim selector and
+     * fault counters. Statistics listeners remain registered for a reload.
      */
     public void reset() {
         pages.clear();
@@ -458,6 +458,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         loadTimes.clear();
         accessTimes.clear();
         frameOwners.clear();
+        victimSelector = null;
         faultCounts.clear();
         servedFaultCounts.clear();
         totalFaults = 0;

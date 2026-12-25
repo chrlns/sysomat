@@ -88,8 +88,11 @@ The `.sysomat` extension is appended automatically when saving if it is
 missing. Loading restores the machine state, the complete project tree and
 its source texts, the selected document, installed OS modules, and view
 settings. Versions 1 and 2 remain readable; they contain no project or module
-data. Legacy interface-style values are ignored, while the saved colour theme
-is restored. An invalid or foreign file is rejected with an error message.
+data. Version 3 already contains the project and modules, but no installation
+IDs; these sessions are reattached through their saved addresses. Current
+version 4 additionally stores the loader-local installation IDs. Legacy
+interface-style values are ignored, while the saved colour theme is restored.
+An invalid or foreign file is rejected with an error message.
 
 ### View menu
 
@@ -621,7 +624,26 @@ use a `.text` label `interrupt_<vector>:` (for example `interrupt_32:`;
 decimal and `0x` hexadecimal vectors are accepted); the new-document stub
 contains `interrupt_14:`. Vector `0x80` is installed
 with DPL 3 so ring-3 `int 0x80` works; all other vectors use DPL 0.
-**Reset** clears the installed guest gates and restores the Java handlers.
+**Reset** clears the installed guest gates, restores the Java handlers, and
+unloads the module.
+
+The same rules apply to every OS module type: the loader assigns each
+installation its own page range between `0xE0000000` and `0xEFFFFFFF`. The
+assembler records absolute 32-bit address references; relative branches with
+address-valued targets and numeric constants remain unchanged when the image
+moves. Numeric or otherwise unsafe branch targets, duplicate or overlapping
+relocations, and `equ` address expressions that cannot be relocated linearly
+are rejected before installation. Modules belonging to different components
+can therefore be active at the same time. During replacement, the new module
+is fully loaded and activated first; only then is the previous module of that
+component unmapped and its frames made reusable. If installation fails, the
+previous module remains active. Unloading is refused when a live or saved
+`eip` points to a frame being released, including through a direct-kernel-map
+alias, or when mappings, their permissions, or process links have changed.
+Breakpoints are raw virtual addresses and are not migrated automatically.
+Central **Reset** still restores the last session baseline, including its
+modules. Frames that cannot be assigned an owner in legacy snapshots remain
+reserved for safety.
 
 ### `asm` blocks
 

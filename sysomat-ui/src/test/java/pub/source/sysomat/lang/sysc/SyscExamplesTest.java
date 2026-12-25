@@ -23,6 +23,7 @@ import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.ExampleSources;
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.Program;
 import pub.source.sysomat.machine.EventLog;
@@ -87,9 +88,9 @@ class SyscExamplesTest {
         Loader loader = poolLoader();
         loader.load(userProgram("11-page-fault-handler-user.sysc"));
         Program module = kernelModule("11-page-fault-handler.sysc");
-        loader.loadKernelModule(module);
+        LoadedKernelModule installed = loader.loadKernelModule(module);
         SyscUnit unit = parse("11-page-fault-handler.sysc");
-        SyscKernelModules.installInterruptHandlers(loader, unit, module);
+        SyscKernelModules.installInterruptHandlers(loader, unit, installed);
 
         Process first = loader.getKernel().getRunning();
         assertEquals(0, runToEnd(loader, first, 200000));

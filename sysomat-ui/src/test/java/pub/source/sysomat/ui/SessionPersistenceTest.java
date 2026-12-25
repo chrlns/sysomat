@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -25,6 +26,7 @@ import pub.source.sysomat.kernel.GuestVictimSelector;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.lang.Assembler;
+import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.MachineSnapshot;
 import pub.source.sysomat.lang.Program;
@@ -69,20 +71,27 @@ class SessionPersistenceTest {
 
     @Test
     void schedulerModuleIsReattachedAndSurvivesReset() throws Exception {
-        String source = "__kernel int sched_pick(int current, int* ready, int n) {\n"
+        String firstSource = "__kernel int sched_pick(int current, int* ready, int n) {\n"
                 + "    return current;\n}\n";
+        String replacementSource = "__kernel int sched_pick(int current, int* ready, int n) {\n"
+                + "    return ready[0];\n}\n";
         AppModel model = model(TestMachines.sampleLoader());
+        Program firstModule = SchedulerModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, firstSource, ENGLISH);
+        SchedulerModuleInstaller.install(model.getLoader(), firstModule);
+        Program replacement = SchedulerModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, replacementSource, ENGLISH);
+        LoadedKernelModule installed = SchedulerModuleInstaller.install(
+                model.getLoader(), replacement);
+        int installedAddress = installed.getSymbolAddress(
+                SchedulerModuleInstaller.PICK_FUNCTION);
         ProjectModel.Document document = model.getProjectModel().addDocument(
                 "Scheduler", ProjectModel.Kind.SCHEDULER,
-                ProgramEditorModel.Language.SYSC, source);
-        Program module = SchedulerModuleInstaller.buildModule(
-                ProgramEditorModel.Language.SYSC, source, ENGLISH);
-        SchedulerModuleInstaller.install(model.getLoader(), module);
+                ProgramEditorModel.Language.SYSC, replacementSource);
         model.moduleInstalled(new ModuleSession.Entry(
                 ProjectModel.Kind.SCHEDULER, document.getName(),
-                ProgramEditorModel.Language.SYSC, source,
-                module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
-                Set.of()));
+                ProgramEditorModel.Language.SYSC, replacementSource,
+                installed.getId(), installedAddress, Set.of()));
 
         int scratchFrame = model.getLoader().getUpcallScratchFrame();
         byte[] saved = model.saveSession();
@@ -91,12 +100,40 @@ class SessionPersistenceTest {
         assertEquals(scratchFrame, model.getLoader().getUpcallScratchFrame());
         assertTrue(model.getLoader().getKernel().getScheduler()
                 instanceof GuestScheduler);
-        assertEquals(module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
+        assertEquals(installedAddress,
                 ((GuestScheduler) model.getLoader().getKernel().getScheduler())
                         .getFunctionAddress());
+        assertEquals(installed.getId(),
+                model.getActiveModules().get(0).getModuleId());
         model.resetMachine();
         assertTrue(model.getLoader().getKernel().getScheduler()
                 instanceof GuestScheduler);
+
+        // The restored session must find the handle as well as the raw address.
+        SchedulerModuleInstaller.reset(model.getLoader());
+        assertTrue(model.getLoader().getKernelModules().isEmpty());
+        for (int frame : installed.getFrameAddresses()) {
+            assertTrue(model.getLoader().isFrameFree(frame));
+        }
+    }
+
+    @Test
+    void currentSessionRejectsMismatchedModuleId() throws Exception {
+        String source = "__kernel int sched_pick(int current, int* ready, int n) {\n"
+                + "    return current;\n}\n";
+        AppModel model = model(TestMachines.sampleLoader());
+        Program module = SchedulerModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, source, ENGLISH);
+        LoadedKernelModule installed = SchedulerModuleInstaller.install(
+                model.getLoader(), module);
+        ModuleSession.Entry entry = new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, "Scheduler",
+                ProgramEditorModel.Language.SYSC, source, installed.getId() + 1,
+                installed.getSymbolAddress(SchedulerModuleInstaller.PICK_FUNCTION),
+                Set.of());
+
+        assertThrows(IllegalArgumentException.class, () -> ModuleSession.restore(
+                model.getLoader(), entry, model.getTrapModuleInstaller()));
     }
 
     @Test
@@ -185,19 +222,25 @@ class SessionPersistenceTest {
 
     @Test
     void trapModuleIsReattachedAndCanBeResetAfterLoad() throws Exception {
-        String source = "section .text\norg 0xE0000000\n"
+        String firstSource = "section .text\norg 0xE0000000\n"
                 + "interrupt_32:\n    iret\n";
+        String replacementSource = firstSource
+                + "section .data\nvalue:\n    dd 1\n";
         AppModel model = model(TestMachines.sampleLoader());
+        TrapModuleInstaller.BuiltModule first = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.ASSEMBLER, firstSource, ENGLISH);
+        model.getTrapModuleInstaller().install(model.getLoader(), first);
+        TrapModuleInstaller.BuiltModule replacement = TrapModuleInstaller.buildModule(
+                ProgramEditorModel.Language.ASSEMBLER, replacementSource, ENGLISH);
+        LoadedKernelModule installed = model.getTrapModuleInstaller().install(
+                model.getLoader(), replacement);
         ProjectModel.Document document = model.getProjectModel().addDocument(
                 "Traps", ProjectModel.Kind.TRAP_HANDLER,
-                ProgramEditorModel.Language.ASSEMBLER, source);
-        TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
-                ProgramEditorModel.Language.ASSEMBLER, source, ENGLISH);
-        model.getTrapModuleInstaller().install(model.getLoader(), module);
+                ProgramEditorModel.Language.ASSEMBLER, replacementSource);
         model.moduleInstalled(new ModuleSession.Entry(
                 ProjectModel.Kind.TRAP_HANDLER, document.getName(),
-                ProgramEditorModel.Language.ASSEMBLER, source, -1,
-                module.getVectors()));
+                ProgramEditorModel.Language.ASSEMBLER, replacementSource,
+                installed.getId(), -1, replacement.getVectors()));
 
         byte[] saved = model.saveSession();
         model.newSession();
@@ -205,10 +248,16 @@ class SessionPersistenceTest {
         int vector = 32;
         int flagsAddress = model.getLoader().getIdtFrame() + vector * 8 + 4;
         assertTrue(model.getLoader().getMemory().readWord(flagsAddress) != 0);
+        assertEquals(installed.getId(),
+                model.getActiveModules().get(0).getModuleId());
 
         model.getTrapModuleInstaller().reset(model.getLoader());
         assertEquals(0,
                 model.getLoader().getMemory().readWord(flagsAddress));
+        assertTrue(model.getLoader().getKernelModules().isEmpty());
+        for (int frame : installed.getFrameAddresses()) {
+            assertTrue(model.getLoader().isFrameFree(frame));
+        }
     }
 
     @Test
@@ -244,11 +293,12 @@ class SessionPersistenceTest {
                 ProgramEditorModel.Language.SYSC, source);
         Program module = VictimModuleInstaller.buildModule(
                 ProgramEditorModel.Language.SYSC, source, ENGLISH);
-        VictimModuleInstaller.install(loader, module, ENGLISH);
+        LoadedKernelModule installed = VictimModuleInstaller.install(
+                loader, module, ENGLISH);
         model.moduleInstalled(new ModuleSession.Entry(
                 ProjectModel.Kind.PAGE_REPLACEMENT, document.getName(),
-                ProgramEditorModel.Language.SYSC, source,
-                module.getSymbols().get(VictimModuleInstaller.VICTIM_FUNCTION),
+                ProgramEditorModel.Language.SYSC, source, installed.getId(),
+                installed.getSymbolAddress(VictimModuleInstaller.VICTIM_FUNCTION),
                 Set.of()));
         for (int i = 0; i < 12; i++) {
             loader.getCpu().step();
@@ -264,6 +314,8 @@ class SessionPersistenceTest {
         assertEquals(2, model.getLoader().getFramePool().getCapacity());
         assertTrue(model.getLoader().getPageFaultHandler().getVictimSelector()
                 instanceof GuestVictimSelector);
+        assertEquals(installed.getId(),
+                model.getActiveModules().get(0).getModuleId());
         assertEquals(faultCount,
                 model.getLoader().getPageFaultHandler().getPageFaultCount());
         assertEquals(freeFrames, model.getLoader().getFramePool().getFreeFrames());
