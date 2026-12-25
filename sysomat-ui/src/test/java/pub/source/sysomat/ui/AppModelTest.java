@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -219,6 +220,28 @@ class AppModelTest {
         model.newSession();
         assertEquals(0, model.getFramePoolFrames());
         assertEquals(ReplacementStrategy.FIFO, model.getReplacementStrategy());
+    }
+
+    @Test
+    @DisplayName("scheduler description names the installed document and keeps a fallback")
+    void schedulerDescriptionUsesInstalledDocumentName() {
+        AppModel model = model(Locale.GERMAN, Theme.WORKBENCH);
+        assertEquals("Java Round Robin",
+                model.getSchedulerDescription("RoundRobinScheduler"));
+        assertEquals("GuestScheduler",
+                model.getSchedulerDescription("GuestScheduler"));
+
+        model.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, "09-round-robin-scheduler",
+                ProgramEditorModel.Language.SYSC, "source", 1, Set.of()));
+
+        assertEquals("09-round-robin-scheduler",
+                model.getSchedulerDescription("GuestScheduler"));
+        assertEquals("Java Round Robin",
+                model.getSchedulerDescription("RoundRobinScheduler"));
+        model.moduleReset(ProjectModel.Kind.SCHEDULER);
+        assertEquals("GuestScheduler",
+                model.getSchedulerDescription("GuestScheduler"));
     }
 
     @Test

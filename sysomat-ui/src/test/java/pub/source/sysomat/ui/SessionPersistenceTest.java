@@ -11,14 +11,21 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import pub.source.sysomat.kernel.BootInfo;
 import pub.source.sysomat.kernel.GuestScheduler;
@@ -76,6 +83,7 @@ class SessionPersistenceTest {
         String replacementSource = "__kernel int sched_pick(int current, int* ready, int n) {\n"
                 + "    return ready[0];\n}\n";
         AppModel model = model(TestMachines.sampleLoader());
+        ProjectModel project = model.getProjectModel();
         Program firstModule = SchedulerModuleInstaller.buildModule(
                 ProgramEditorModel.Language.SYSC, firstSource, ENGLISH);
         SchedulerModuleInstaller.install(model.getLoader(), firstModule);
@@ -85,9 +93,13 @@ class SessionPersistenceTest {
                 model.getLoader(), replacement);
         int installedAddress = installed.getSymbolAddress(
                 SchedulerModuleInstaller.PICK_FUNCTION);
-        ProjectModel.Document document = model.getProjectModel().addDocument(
+        ProjectModel.Document document = project.addDocument(
                 "Scheduler", ProjectModel.Kind.SCHEDULER,
                 ProgramEditorModel.Language.SYSC, replacementSource);
+        ProjectModel.Document duplicate = project.addDocument(
+                "Scheduler", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, replacementSource);
+        project.select(document);
         model.moduleInstalled(new ModuleSession.Entry(
                 ProjectModel.Kind.SCHEDULER, document.getName(),
                 ProgramEditorModel.Language.SYSC, replacementSource,
@@ -105,15 +117,83 @@ class SessionPersistenceTest {
                         .getFunctionAddress());
         assertEquals(installed.getId(),
                 model.getActiveModules().get(0).getModuleId());
+        ProjectModel.Document restoredDocument = project.getDocuments().stream()
+                .filter(candidate -> candidate.getId() == document.getId())
+                .findFirst().orElseThrow();
+        ProjectModel.Document restoredDuplicate = project.getDocuments().stream()
+                .filter(candidate -> candidate.getId() == duplicate.getId())
+                .findFirst().orElseThrow();
+        assertEquals(restoredDocument.getId(),
+                model.getActiveModules().get(0).getDocumentId());
+        assertTrue(model.isModuleInstalled(restoredDocument),
+                "the restored document keeps its installation marker");
+        assertFalse(model.isModuleInstalled(restoredDuplicate),
+                "an equal name and source must not share the marker");
+        assertEquals("Scheduler",
+                model.getSchedulerDescription("GuestScheduler"));
+
         model.resetMachine();
         assertTrue(model.getLoader().getKernel().getScheduler()
                 instanceof GuestScheduler);
+        assertEquals(installed.getId(),
+                model.getActiveModules().get(0).getModuleId());
+        assertTrue(model.isModuleInstalled(restoredDocument));
+        assertFalse(model.isModuleInstalled(restoredDuplicate));
 
         // The restored session must find the handle as well as the raw address.
         SchedulerModuleInstaller.reset(model.getLoader());
         assertTrue(model.getLoader().getKernelModules().isEmpty());
         for (int frame : installed.getFrameAddresses()) {
             assertTrue(model.getLoader().isFrameFree(frame));
+        }
+    }
+
+    @Test
+    void mismatchedVersionFourDocumentIdsStayUnmarked() throws Exception {
+        String source = "__kernel int sched_pick(int current, int* ready, int n) {\n"
+                + "    return current;\n}\n";
+        AppModel base = model(TestMachines.sampleLoader());
+        ProjectModel project = base.getProjectModel();
+        ProjectModel.Document valid = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, source);
+        ProjectModel.Document readOnly = project.addReadOnlyDocument(
+                "Scheduler", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.ASSEMBLER, "information");
+        ProjectModel.Document wrongKind = project.addDocument("Scheduler",
+                ProjectModel.Kind.TRAP_HANDLER,
+                ProgramEditorModel.Language.SYSC, source);
+        ProjectModel.Document wrongName = project.addDocument("Other",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, source);
+        Program module = SchedulerModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, source, ENGLISH);
+        LoadedKernelModule installed = SchedulerModuleInstaller.install(
+                base.getLoader(), module);
+        ModuleSession.Entry entry = new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, valid.getName(),
+                ProgramEditorModel.Language.SYSC, source,
+                installed.getSymbolAddress(SchedulerModuleInstaller.PICK_FUNCTION),
+                Set.of());
+        byte[] snapshot = MachineSnapshot.saveForSession(base.getLoader());
+        List<Long> invalidIds = List.of(Long.MAX_VALUE, readOnly.getId(),
+                wrongKind.getId(), wrongName.getId());
+
+        for (long invalidId : invalidIds) {
+            byte[] saved = versionFourSession(base, snapshot,
+                    List.of(entry.withDocumentId(invalidId)));
+            AppModel restored = model(TestMachines.sampleLoader());
+            restored.loadSession(saved);
+
+            assertEquals(-1,
+                    restored.getActiveModules().get(0).getDocumentId(),
+                    "invalid target ID " + invalidId);
+            assertEquals(-1,
+                    restored.getActiveModules().get(0).getModuleId(),
+                    "version 4 uses the legacy address fallback");
+            assertTrue(restored.getProjectModel().getDocuments().stream()
+                    .noneMatch(restored::isModuleInstalled),
+                    "invalid target ID must not mark a document: " + invalidId);
         }
     }
 
@@ -134,6 +214,74 @@ class SessionPersistenceTest {
 
         assertThrows(IllegalArgumentException.class, () -> ModuleSession.restore(
                 model.getLoader(), entry, model.getTrapModuleInstaller()));
+    }
+
+    @Test
+    void versionThreeModuleRecordIsAssociatedAfterLoad() throws Exception {
+        String source = "__kernel int sched_pick(int current, int* ready, int n) {\n"
+                + "    return current;\n}\n";
+        AppModel model = model(TestMachines.sampleLoader());
+        ProjectModel.Document document = model.getProjectModel().addDocument(
+                "Legacy scheduler", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, source);
+        Program module = SchedulerModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, source, ENGLISH);
+        SchedulerModuleInstaller.install(model.getLoader(), module);
+        ModuleSession.Entry entry = new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, document.getName(),
+                ProgramEditorModel.Language.SYSC, source,
+                module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
+                Set.of());
+        byte[] saved = versionThreeSession(model, List.of(entry));
+
+        model.newSession();
+        model.loadSession(saved);
+
+        ProjectModel.Document restored = model.getProjectModel().getDocuments()
+                .stream().filter(candidate -> candidate.getName().equals(
+                        document.getName())).findFirst().orElseThrow();
+        assertTrue(model.isModuleInstalled(restored));
+        assertEquals(restored.getId(),
+                model.getActiveModules().get(0).getDocumentId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ambiguousVersionThreeModuleRecordStaysUnmarked(
+            boolean editInstalledSource) throws Exception {
+        String source = "__kernel int sched_pick(int current, int* ready, int n) {\n"
+                + "    return current;\n}\n";
+        AppModel model = model(TestMachines.sampleLoader());
+        ProjectModel project = model.getProjectModel();
+        ProjectModel.Document installed = project.addDocument("Duplicate",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, source);
+        project.addDocument("Duplicate", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, source);
+        if (editInstalledSource) {
+            installed.getModel().setSource("edited after installation");
+        }
+        Program module = SchedulerModuleInstaller.buildModule(
+                ProgramEditorModel.Language.SYSC, source, ENGLISH);
+        SchedulerModuleInstaller.install(model.getLoader(), module);
+        ModuleSession.Entry entry = new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, "Duplicate",
+                ProgramEditorModel.Language.SYSC, source,
+                module.getSymbols().get(SchedulerModuleInstaller.PICK_FUNCTION),
+                Set.of());
+        byte[] saved = versionThreeSession(model, List.of(entry));
+
+        model.newSession();
+        model.loadSession(saved);
+
+        List<ProjectModel.Document> restored = project.getDocuments().stream()
+                .filter(candidate -> candidate.isEditable()
+                        && candidate.getKind() == ProjectModel.Kind.SCHEDULER)
+                .toList();
+        assertEquals(2, restored.size());
+        assertTrue(restored.stream().noneMatch(model::isModuleInstalled),
+                "an ambiguous legacy record must not guess a document");
+        assertEquals(-1, model.getActiveModules().get(0).getDocumentId());
     }
 
     @Test
@@ -324,5 +472,69 @@ class SessionPersistenceTest {
         assertEquals(2, model.getLoader().getFramePool().getCapacity());
         assertTrue(model.getLoader().getPageFaultHandler().getVictimSelector()
                 instanceof GuestVictimSelector);
+    }
+
+    private static byte[] versionThreeSession(AppModel model,
+            List<ModuleSession.Entry> modules) throws IOException {
+        return legacyProjectSession(model,
+                MachineSnapshot.saveForSession(model.getLoader()), modules,
+                SessionStore.SESSION_VERSION_PROJECT);
+    }
+
+    private static byte[] versionFourSession(AppModel model, byte[] snapshot,
+            List<ModuleSession.Entry> modules) throws IOException {
+        return legacyProjectSession(model, snapshot, modules,
+                SessionStore.SESSION_VERSION_DOCUMENT_IDS);
+    }
+
+    private static byte[] legacyProjectSession(AppModel model, byte[] snapshot,
+            List<ModuleSession.Entry> modules, int version) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(SessionStore.SESSION_MAGIC);
+        out.writeInt(version);
+        out.writeUTF(model.getLocale().getLanguage());
+        out.writeUTF(model.getTheme().name());
+        out.writeUTF("NORMAL");
+        out.writeInt(snapshot.length);
+        out.write(snapshot);
+        List<ProjectModel.Document> documents =
+                model.getProjectModel().getDocuments();
+        out.writeInt(documents.size());
+        for (ProjectModel.Document document : documents) {
+            writeString(out, document.getName());
+            if (version >= SessionStore.SESSION_VERSION_DOCUMENT_IDS) {
+                out.writeLong(document.getId());
+            }
+            out.writeInt(document.getKind().ordinal());
+            out.writeInt(document.getModel().getLanguage().ordinal());
+            out.writeBoolean(document.isEditable());
+            out.writeBoolean(document.getModel().isBuildRequired());
+            writeString(out, document.getModel().getSource());
+        }
+        out.writeInt(documents.indexOf(model.getProjectModel().getSelected()));
+        out.writeInt(modules.size());
+        for (ModuleSession.Entry module : modules) {
+            out.writeInt(module.getKind().ordinal());
+            writeString(out, module.getDocumentName());
+            if (version >= SessionStore.SESSION_VERSION_DOCUMENT_IDS) {
+                out.writeLong(module.getDocumentId());
+            }
+            out.writeInt(module.getLanguage().ordinal());
+            writeString(out, module.getSource());
+            out.writeInt(module.getFunctionAddress());
+            out.writeInt(module.getVectors().size());
+            for (int vector : module.getVectors()) {
+                out.writeInt(vector);
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void writeString(DataOutputStream out, String value)
+            throws IOException {
+        byte[] encoded = value.getBytes(StandardCharsets.UTF_8);
+        out.writeInt(encoded.length);
+        out.write(encoded);
     }
 }

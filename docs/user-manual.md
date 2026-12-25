@@ -91,12 +91,12 @@ fehlt. Beim Laden werden Maschinenzustand, der vollständige Projektbaum mit
 Quelltexten, die ausgewählte Datei, installierte OS-Module und die
 Ansichtseinstellungen wiederhergestellt. Versionen 1 und 2 bleiben lesbar;
 sie enthalten keine Projekt- oder Moduldaten. Version 3 enthält bereits das
-Projekt und die Module, aber noch keine Installations-IDs; diese Sitzungen
-werden über ihre gespeicherten Adressen wieder zugeordnet. Die aktuelle
-Version 4 speichert zusätzlich die loader-lokalen Installations-IDs. Alte
-Oberflächenstil-Werte werden ignoriert, das gespeicherte Farbschema wird
-dagegen wiederhergestellt. Eine ungültige oder fremde Datei wird mit einer
-Fehlermeldung abgelehnt.
+Projekt und die Module, aber noch keine IDs. Version 4 ergänzt stabile
+Dokument-IDs; die Module werden weiterhin über ihre gespeicherten Adressen
+zugeordnet. Die aktuelle Version 5 speichert zusätzlich die loader-lokalen
+Installations-IDs. Alte Oberflächenstil-Werte werden ignoriert, das
+gespeicherte Farbschema wird dagegen wiederhergestellt. Eine ungültige oder
+fremde Datei wird mit einer Fehlermeldung abgelehnt.
 
 ### Menü „Ansicht“ / View
 

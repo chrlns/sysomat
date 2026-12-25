@@ -10,9 +10,15 @@
  */
 package pub.source.sysomat.ui;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.RenderingHints;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -25,7 +31,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import javax.accessibility.Accessible;
+import javax.accessibility.AccessibleContext;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
@@ -34,9 +43,12 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTree;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.ToolTipManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 
@@ -49,12 +61,13 @@ import javax.swing.tree.TreePath;
 final class ProjectTreePanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
+    private static final Color INSTALLED_GREEN = new Color(0x00, 0x88, 0x00);
 
     private final AppModel appModel;
     private final ProjectModel projectModel;
     private final DefaultMutableTreeNode root = new DefaultMutableTreeNode();
     private final DefaultTreeModel treeModel = new DefaultTreeModel(root);
-    private final JTree tree = new JTree(treeModel);
+    private final JTree tree = new ModuleTree(treeModel);
     private final Map<ProjectModel.Kind, DefaultMutableTreeNode> categories =
             new EnumMap<>(ProjectModel.Kind.class);
     private final JLabel kindLabel = new JLabel();
@@ -90,6 +103,8 @@ final class ProjectTreePanel extends JPanel {
     private void buildContent() {
         tree.setRootVisible(true);
         tree.setShowsRootHandles(true);
+        tree.setCellRenderer(new ModuleTreeCellRenderer());
+        ToolTipManager.sharedInstance().registerComponent(tree);
         tree.getSelectionModel().setSelectionMode(
                 javax.swing.tree.TreeSelectionModel.SINGLE_TREE_SELECTION);
         tree.addTreeSelectionListener(event -> selectionChanged());
@@ -450,6 +465,150 @@ final class ProjectTreePanel extends JPanel {
                 return "project.document.trapHandler";
             default:
                 throw new IllegalArgumentException("unknown kind: " + kind);
+        }
+    }
+
+    /** Tree whose accessible rows expose the localized installation state. */
+    private final class ModuleTree extends JTree {
+
+        private static final long serialVersionUID = 1L;
+
+        private AccessibleContext accessibleContext;
+
+        ModuleTree(DefaultTreeModel model) {
+            super(model);
+        }
+
+        @Override
+        public AccessibleContext getAccessibleContext() {
+            if (accessibleContext == null) {
+                accessibleContext = new ModuleAccessibleTree();
+            }
+            return accessibleContext;
+        }
+
+        /** Adds the installation description to each accessible document row. */
+        private final class ModuleAccessibleTree extends JTree.AccessibleJTree {
+
+            ModuleAccessibleTree() {
+                super();
+            }
+
+            @Override
+            public Accessible getAccessibleChild(int index) {
+                Accessible child = super.getAccessibleChild(index);
+                if (child != null) {
+                    TreePath path = ModuleTree.this.getPathForRow(index);
+                    Object value = path == null ? treeModel.getRoot()
+                            : path.getLastPathComponent();
+                    decorate(child, value);
+                }
+                return child;
+            }
+
+            private void decorate(Accessible accessible, Object value) {
+                String description = null;
+                if (value instanceof DefaultMutableTreeNode) {
+                    Object userObject = ((DefaultMutableTreeNode) value)
+                            .getUserObject();
+                    if (userObject instanceof ProjectModel.Document) {
+                        ProjectModel.Document document =
+                                (ProjectModel.Document) userObject;
+                        if (appModel.isModuleInstalled(document)) {
+                            description = messages().get(
+                                    "project.module.installed",
+                                    document.getName());
+                        }
+                    }
+                }
+                AccessibleContext context = accessible.getAccessibleContext();
+                if (context == null) {
+                    return;
+                }
+                context.setAccessibleDescription(description);
+                if (!(value instanceof DefaultMutableTreeNode)) {
+                    return;
+                }
+                DefaultMutableTreeNode node = (DefaultMutableTreeNode) value;
+                int count = Math.min(context.getAccessibleChildrenCount(),
+                        node.getChildCount());
+                for (int index = 0; index < count; index++) {
+                    Accessible child = context.getAccessibleChild(index);
+                    if (child != null) {
+                        decorate(child, node.getChildAt(index));
+                    }
+                }
+            }
+        }
+    }
+
+    /** Replaces the leading document icon of installed modules with a check. */
+    private final class ModuleTreeCellRenderer extends DefaultTreeCellRenderer {
+
+        private static final long serialVersionUID = 1L;
+
+        private final Icon installedIcon = new InstalledCheckIcon();
+
+        ModuleTreeCellRenderer() {
+            setHorizontalTextPosition(SwingConstants.TRAILING);
+        }
+
+        @Override
+        public Component getTreeCellRendererComponent(JTree source,
+                Object value, boolean selected, boolean expanded,
+                boolean leaf, int row, boolean hasFocus) {
+            super.getTreeCellRendererComponent(source, value, selected,
+                    expanded, leaf, row, hasFocus);
+            ProjectModel.Document document = null;
+            if (value instanceof DefaultMutableTreeNode) {
+                Object userObject = ((DefaultMutableTreeNode) value)
+                        .getUserObject();
+                if (userObject instanceof ProjectModel.Document) {
+                    document = (ProjectModel.Document) userObject;
+                }
+            }
+            boolean installed = appModel.isModuleInstalled(document);
+            if (installed) {
+                setIcon(installedIcon);
+            }
+            String tooltip = installed ? messages().get(
+                    "project.module.installed", document.getName()) : null;
+            setToolTipText(tooltip);
+            getAccessibleContext().setAccessibleDescription(tooltip);
+            return this;
+        }
+    }
+
+    /** Green check sized like the standard tree document icon. */
+    private static final class InstalledCheckIcon implements Icon {
+
+        private static final int SIZE = 16;
+
+        @Override
+        public int getIconWidth() {
+            return SIZE;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return SIZE;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics,
+                int x, int y) {
+            Graphics2D copy = (Graphics2D) graphics.create();
+            try {
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+                copy.setColor(INSTALLED_GREEN);
+                copy.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND,
+                        BasicStroke.JOIN_ROUND));
+                copy.drawLine(x + 3, y + 8, x + 7, y + 12);
+                copy.drawLine(x + 7, y + 12, x + 13, y + 4);
+            } finally {
+                copy.dispose();
+            }
         }
     }
 

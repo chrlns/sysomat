@@ -20,6 +20,7 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.DisplayName;
@@ -139,20 +140,63 @@ class SessionStoreTest {
 
         assertEquals(1, restored.getModules().size());
         assertEquals(-1L, restored.getModules().get(0).getModuleId());
+        assertEquals(-1L, restored.getModules().get(0).getDocumentId());
         assertEquals(0xE0000000,
                 restored.getModules().get(0).getFunctionAddress());
+    }
+
+    @Test
+    @DisplayName("version 3 project sessions remain readable without document IDs")
+    void versionThreeProjectSessionRemainsReadable() throws IOException {
+        SessionStore.SessionData restored = SessionStore.load(
+                documentProjectSession(SessionStore.SESSION_VERSION_PROJECT));
+
+        assertEquals(1, restored.getDocuments().size());
+        assertEquals(-1, restored.getDocuments().get(0).getId());
+        assertEquals(1, restored.getModules().size());
+        assertEquals(-1, restored.getModules().get(0).getDocumentId());
+        assertEquals(-1, restored.getModules().get(0).getModuleId());
+        assertEquals("Scheduler", restored.getModules().get(0).getDocumentName());
+    }
+
+    @Test
+    @DisplayName("version 4 keeps document IDs and uses the address fallback")
+    void versionFourProjectSessionRemainsReadable() throws IOException {
+        SessionStore.SessionData restored = SessionStore.load(
+                documentProjectSession(SessionStore.SESSION_VERSION_DOCUMENT_IDS));
+
+        assertEquals(42, restored.getDocuments().get(0).getId());
+        assertEquals(42, restored.getModules().get(0).getDocumentId());
+        assertEquals(-1, restored.getModules().get(0).getModuleId());
+        assertEquals(1, restored.getModules().get(0).getFunctionAddress());
+    }
+
+    @Test
+    @DisplayName("current project sessions round-trip document and module IDs")
+    void currentProjectSessionRoundTripsBothIdKinds() {
+        ProjectModel project = new ProjectModel("Program");
+        ProjectModel.Document document = project.addDocument("Scheduler",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "source");
+        ModuleSession.Entry entry = new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, document.getName(),
+                ProgramEditorModel.Language.SYSC, "source", 77, 1,
+                java.util.Set.of(), document.getId());
+
+        SessionStore.SessionData restored = SessionStore.load(
+                SessionStore.saveProject(Locale.ENGLISH, Theme.WORKBENCH,
+                        SNAPSHOT, project, List.of(entry)));
+
+        assertEquals(document.getId(), restored.getDocuments().get(1).getId());
+        assertEquals(document.getId(),
+                restored.getModules().get(0).getDocumentId());
+        assertEquals(77, restored.getModules().get(0).getModuleId());
     }
 
     private static byte[] legacyProjectSession() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(SessionStore.SESSION_MAGIC);
-        out.writeInt(SessionStore.SESSION_VERSION_PROJECT);
-        out.writeUTF("en");
-        out.writeUTF(Theme.WORKBENCH.name());
-        out.writeUTF("NORMAL");
-        out.writeInt(SNAPSHOT.length);
-        out.write(SNAPSHOT);
+        writeProjectHeader(out, SessionStore.SESSION_VERSION_PROJECT);
         out.writeInt(1);
         writeString(out, "Program");
         out.writeInt(ProjectModel.Kind.PROGRAM.ordinal());
@@ -169,6 +213,48 @@ class SessionStoreTest {
         out.writeInt(0xE0000000);
         out.writeInt(0);
         return bytes.toByteArray();
+    }
+
+    private static byte[] documentProjectSession(int version) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        writeProjectHeader(out, version);
+        out.writeInt(1);
+        writeString(out, "Scheduler");
+        if (version >= SessionStore.SESSION_VERSION_DOCUMENT_IDS) {
+            out.writeLong(42);
+        }
+        out.writeInt(ProjectModel.Kind.SCHEDULER.ordinal());
+        out.writeInt(ProgramEditorModel.Language.SYSC.ordinal());
+        out.writeBoolean(true);
+        out.writeBoolean(false);
+        writeString(out, "source");
+        out.writeInt(0);
+        out.writeInt(1);
+        out.writeInt(ProjectModel.Kind.SCHEDULER.ordinal());
+        writeString(out, "Scheduler");
+        if (version >= SessionStore.SESSION_VERSION_DOCUMENT_IDS) {
+            out.writeLong(42);
+        }
+        out.writeInt(ProgramEditorModel.Language.SYSC.ordinal());
+        writeString(out, "source");
+        if (version >= SessionStore.SESSION_VERSION_MODULE_IDS) {
+            out.writeLong(77);
+        }
+        out.writeInt(1);
+        out.writeInt(0);
+        return bytes.toByteArray();
+    }
+
+    private static void writeProjectHeader(DataOutputStream out, int version)
+            throws IOException {
+        out.writeInt(SessionStore.SESSION_MAGIC);
+        out.writeInt(version);
+        out.writeUTF("en");
+        out.writeUTF(Theme.WORKBENCH.name());
+        out.writeUTF("NORMAL");
+        out.writeInt(SNAPSHOT.length);
+        out.write(SNAPSHOT);
     }
 
     private static void writeString(DataOutputStream out, String value)

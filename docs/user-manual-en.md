@@ -88,11 +88,11 @@ The `.sysomat` extension is appended automatically when saving if it is
 missing. Loading restores the machine state, the complete project tree and
 its source texts, the selected document, installed OS modules, and view
 settings. Versions 1 and 2 remain readable; they contain no project or module
-data. Version 3 already contains the project and modules, but no installation
-IDs; these sessions are reattached through their saved addresses. Current
-version 4 additionally stores the loader-local installation IDs. Legacy
-interface-style values are ignored, while the saved colour theme is restored.
-An invalid or foreign file is rejected with an error message.
+data. Version 3 already contains the project and modules, but no IDs. Version
+4 adds stable document IDs; modules are still reattached through their saved
+addresses. Current version 5 additionally stores the loader-local installation
+IDs. Legacy interface-style values are ignored, while the saved colour theme
+is restored. An invalid or foreign file is rejected with an error message.
 
 ### View menu
 

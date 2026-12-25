@@ -36,12 +36,14 @@ import pub.source.sysomat.lang.MachineSnapshot;
  * <p>Versions 1 and 2 retain their original layout. Version 1 has no legacy
  * visual-variant field; version 2 adds one. Version 3 adds the project
  * documents and the installed module entries after the opaque
- * {@link MachineSnapshot} bytes. Version 4 adds the loader-local installation
- * ID to each module entry; older entries use the address fallback. The variant
- * field is now ignored: current sessions write the former normal value only to
- * preserve the byte layout. Strings in the project part use an explicit UTF-8
- * byte length rather than {@link DataOutputStream#writeUTF}, so source files
- * are not limited to 65,535 bytes.</p>
+ * {@link MachineSnapshot} bytes. Version 4 adds stable document IDs to the
+ * project and module records so equal display names remain distinguishable.
+ * Version 5 adds the loader-local installation ID to each module entry;
+ * older entries use the validated address fallback. The variant field is now
+ * ignored: current sessions write the former normal value only to preserve
+ * the byte layout. Strings in the project part use an explicit UTF-8 byte
+ * length rather than {@link DataOutputStream#writeUTF}, so source files are
+ * not limited to 65,535 bytes.</p>
  */
 public final class SessionStore {
 
@@ -53,8 +55,10 @@ public final class SessionStore {
     public static final int SESSION_VERSION_VARIANT = 2;
     /** Version of the session form with project and module state. */
     public static final int SESSION_VERSION_PROJECT = 3;
+    /** Version of the session form with stable project-document IDs. */
+    public static final int SESSION_VERSION_DOCUMENT_IDS = 4;
     /** Version of the session form with loader-local module identifiers. */
-    public static final int SESSION_VERSION_MODULE_IDS = 4;
+    public static final int SESSION_VERSION_MODULE_IDS = 5;
 
     /** Value written into the ignored variant slot of current sessions. */
     private static final String LEGACY_VARIANT_NORMAL = "NORMAL";
@@ -81,8 +85,8 @@ public final class SessionStore {
     }
 
     /**
-     * Builds a current session with the complete editable project and the
-     * currently installed OS modules.
+     * Builds a version 5 session with the complete editable project, stable
+     * document IDs, loader-local module IDs, and the installed OS modules.
      *
      * @param locale view language
      * @param theme view theme
@@ -110,6 +114,7 @@ public final class SessionStore {
             out.writeInt(documents.size());
             for (ProjectModel.Document document : documents) {
                 writeString(out, document.getName());
+                out.writeLong(document.getId());
                 out.writeInt(document.getKind().ordinal());
                 out.writeInt(document.getModel().getLanguage().ordinal());
                 out.writeBoolean(document.isEditable());
@@ -121,6 +126,7 @@ public final class SessionStore {
             for (ModuleSession.Entry module : modules) {
                 out.writeInt(module.getKind().ordinal());
                 writeString(out, module.getDocumentName());
+                out.writeLong(module.getDocumentId());
                 out.writeInt(module.getLanguage().ordinal());
                 writeString(out, module.getSource());
                 out.writeLong(module.getModuleId());
@@ -205,7 +211,7 @@ public final class SessionStore {
     }
 
     /**
-     * Reads version 1 through 4 session bytes back.
+     * Reads version 1 through 5 session bytes back.
      *
      * @param data the session bytes
      * @return the restored session data
@@ -244,6 +250,14 @@ public final class SessionStore {
                 int documentCount = readCount(in);
                 for (int i = 0; i < documentCount; i++) {
                     String name = readString(in);
+                    long documentId = -1;
+                    if (version >= SESSION_VERSION_DOCUMENT_IDS) {
+                        documentId = in.readLong();
+                        if (documentId <= 0) {
+                            throw new IllegalArgumentException(
+                                    "invalid document id");
+                        }
+                    }
                     ProjectModel.Kind kind = enumValue(
                             ProjectModel.Kind.class, in.readInt());
                     ProgramEditorModel.Language language = enumValue(
@@ -251,9 +265,15 @@ public final class SessionStore {
                     boolean editable = in.readBoolean();
                     boolean buildRequired = in.readBoolean();
                     String source = readString(in);
-                    documents.add(ProjectModel.Document.restoredDocument(
-                            name, kind, language, source, editable,
-                            buildRequired));
+                    if (version >= SESSION_VERSION_DOCUMENT_IDS) {
+                        documents.add(ProjectModel.Document.restoredDocument(
+                                documentId, name, kind, language, source,
+                                editable, buildRequired));
+                    } else {
+                        documents.add(ProjectModel.Document.restoredDocument(
+                                name, kind, language, source, editable,
+                                buildRequired));
+                    }
                 }
                 selected = in.readInt();
                 if (selected < 0 || selected >= documents.size()) {
@@ -265,6 +285,12 @@ public final class SessionStore {
                     ProjectModel.Kind kind = enumValue(
                             ProjectModel.Kind.class, in.readInt());
                     String documentName = readString(in);
+                    long documentId = version >= SESSION_VERSION_DOCUMENT_IDS
+                            ? in.readLong() : -1;
+                    if (documentId == 0 || documentId < -1) {
+                        throw new IllegalArgumentException(
+                                "invalid module document id");
+                    }
                     ProgramEditorModel.Language language = enumValue(
                             ProgramEditorModel.Language.class, in.readInt());
                     String source = readString(in);
@@ -277,7 +303,8 @@ public final class SessionStore {
                         vectors.add(in.readInt());
                     }
                     modules.add(new ModuleSession.Entry(kind, documentName,
-                            language, source, moduleId, functionAddress, vectors));
+                            language, source, moduleId, functionAddress,
+                            vectors, documentId));
                 }
             }
             return new SessionData(locale, theme, snapshot, documents,
