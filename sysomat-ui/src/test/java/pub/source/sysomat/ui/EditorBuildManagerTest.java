@@ -380,6 +380,72 @@ class EditorBuildManagerTest {
         }
     }
 
+    @Test
+    @DisplayName("module validation errors follow the runtime interface locale")
+    void moduleValidationErrorsFollowRuntimeLocale() throws Exception {
+        Loader old = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, old);
+        ProgramEditorModel editor = new ProgramEditorModel(
+                ProgramEditorModel.Language.SYSC, "");
+        AtomicReference<ProjectModel.Kind> kind = new AtomicReference<>(
+                ProjectModel.Kind.SCHEDULER);
+        try (MachineController controller = new MachineController(old)) {
+            EditorBuildManager manager = new EditorBuildManager(model,
+                    controller, () -> editor, () -> false, kind::get,
+                    error -> { }, () -> { });
+
+            for (Locale locale : List.of(Locale.GERMAN, Locale.ENGLISH)) {
+                model.setLocale(locale);
+                Messages messages = model.getMessages();
+
+                kind.set(ProjectModel.Kind.SCHEDULER);
+                editor.setLanguage(ProgramEditorModel.Language.SYSC);
+                editor.setSource("int other(int x) { return x; }");
+                assertCheckError(manager, messages,
+                        "editor.module.validation.missingFunction",
+                        SchedulerModuleInstaller.PICK_FUNCTION);
+
+                kind.set(ProjectModel.Kind.PAGE_REPLACEMENT);
+                assertCheckError(manager, messages,
+                        "editor.module.validation.missingFunction",
+                        VictimModuleInstaller.VICTIM_FUNCTION);
+
+                kind.set(ProjectModel.Kind.TRAP_HANDLER);
+                assertCheckError(manager, messages,
+                        "editor.module.validation.trap.noSyscHandler");
+
+                editor.setLanguage(ProgramEditorModel.Language.ASSEMBLER);
+                editor.setSource("section .text\norg 0xE0000000\n"
+                        + "interrupt_32:\n    iret\n"
+                        + "interrupt_0x20:\n    iret\n");
+                assertCheckError(manager, messages,
+                        "editor.module.validation.trap.duplicateVector", 32);
+
+                editor.setSource("section .text\nstart: nop\n");
+                assertCheckError(manager, messages,
+                        "editor.module.validation.trap.noAssemblerHandler");
+
+                editor.setSource("section .text\norg 0xE0000000\n"
+                        + "interrupt_256:\n    iret\n");
+                assertCheckError(manager, messages,
+                        "editor.module.validation.trap.vectorOutOfRange", 256);
+
+                editor.setSource("section .text\norg 0xE0000000\n"
+                        + "interrupt_999999999999:\n    iret\n");
+                assertCheckError(manager, messages,
+                        "editor.module.validation.trap.invalidVector",
+                        "interrupt_999999999999");
+            }
+        }
+    }
+
+    private static void assertCheckError(EditorBuildManager manager,
+            Messages messages, String key, Object... args) {
+        ProgramBuildException error = manager.check();
+        assertNotNull(error);
+        assertEquals(messages.get(key, args), error.getDetail());
+    }
+
     private static void bindController(AppModel model,
             MachineController controller) {
         model.addPropertyChangeListener(event -> {

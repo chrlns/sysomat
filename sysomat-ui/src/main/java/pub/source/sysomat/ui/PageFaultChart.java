@@ -159,11 +159,11 @@ final class PageFaultChart extends JComponent {
         double rateTop = maxRate > 0.0 ? maxRate : 1.0;
         int workingSetTop = Math.max(1, maxWorkingSet);
         String rateMaximum = texts.get("pagefault.scaleMaximum",
-                formatRate(rateTop));
-        String rateMiddle = formatRate(rateTop / 2.0);
+                formatRate(texts, rateTop));
+        String rateMiddle = formatRate(texts, rateTop / 2.0);
         String setMaximum = texts.get("pagefault.scaleMaximum",
                 Integer.toString(workingSetTop));
-        String setMiddle = formatWorkingSetMiddle(workingSetTop);
+        String setMiddle = formatWorkingSetMiddle(texts, workingSetTop);
 
         FontMetrics metrics = g2.getFontMetrics();
         int left = Math.max(MIN_LEFT, Math.max(
@@ -402,11 +402,11 @@ final class PageFaultChart extends JComponent {
         return bottom - (int) (value * plotHeight / top);
     }
 
-    static String formatWorkingSetMiddle(int maximum) {
-        return maximum <= 1 ? null : formatRate(maximum / 2.0);
+    static String formatWorkingSetMiddle(Messages messages, int maximum) {
+        return maximum <= 1 ? null : formatRate(messages, maximum / 2.0);
     }
 
-    static String formatRate(double rate) {
+    static String formatRate(Messages messages, double rate) {
         double absolute = Math.abs(rate);
         int decimals = 1;
         if (absolute > 0.0 && absolute < 0.1) {
@@ -418,7 +418,6 @@ final class PageFaultChart extends JComponent {
         if (absolute > 0.0 && absolute < 0.001) {
             decimals = 4;
         }
-        return String.format(java.util.Locale.ROOT,
-                "%." + decimals + "f", rate);
+        return messages.formatDecimal(rate, decimals);
     }
 }

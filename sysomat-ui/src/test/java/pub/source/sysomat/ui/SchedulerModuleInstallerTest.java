@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import pub.source.sysomat.kernel.GuestScheduler;
 import pub.source.sysomat.kernel.Process;
@@ -38,6 +39,7 @@ import pub.source.sysomat.scheduler.RoundRobinScheduler;
 class SchedulerModuleInstallerTest {
 
     private static final int RAM = 4 * 1024 * 1024;
+    private static final Messages ENGLISH = Messages.forLocale(Locale.ENGLISH);
 
     // --- helpers (mirroring the core's SyscUpcallTest patterns) ---
 
@@ -135,7 +137,7 @@ class SchedulerModuleInstallerTest {
 
         pub.source.sysomat.lang.Program module = SchedulerModuleInstaller
                 .buildModule(ProgramEditorModel.Language.SYSC,
-                        moduleSource);
+                        moduleSource, ENGLISH);
         EventLog log = new EventLog();
         log.attach(loader.getCpu());
         loader.getKernel().setEventLog(log);
@@ -168,7 +170,7 @@ class SchedulerModuleInstallerTest {
 
         pub.source.sysomat.lang.Program module = SchedulerModuleInstaller
                 .buildModule(ProgramEditorModel.Language.SYSC,
-                        moduleSource);
+                        moduleSource, ENGLISH);
         EventLog log = new EventLog();
         log.attach(loader.getCpu());
         loader.getKernel().setEventLog(log);
@@ -201,7 +203,7 @@ class SchedulerModuleInstallerTest {
         loader.createProcess(assemble(generateUser(charProgram('2'))));
         pub.source.sysomat.lang.Program module = SchedulerModuleInstaller
                 .buildModule(ProgramEditorModel.Language.SYSC,
-                        moduleSource);
+                        moduleSource, ENGLISH);
         SchedulerModuleInstaller.install(loader, module);
 
         GuestScheduler guest = assertInstanceOf(GuestScheduler.class,
@@ -224,7 +226,7 @@ class SchedulerModuleInstallerTest {
         assertThrows(ProgramBuildException.class,
                 () -> SchedulerModuleInstaller.buildModule(
                         ProgramEditorModel.Language.SYSC,
-                        "int other(int x) { return x; }"),
+                        "int other(int x) { return x; }", ENGLISH),
                 "a scheduler module must define sched_pick");
     }
 
@@ -233,7 +235,7 @@ class SchedulerModuleInstallerTest {
         assertThrows(IllegalArgumentException.class,
                 () -> SchedulerModuleInstaller.buildModule(
                         ProgramEditorModel.Language.ASSEMBLER,
-                        "section .text\nnop\n"),
+                        "section .text\nnop\n", ENGLISH),
                 "GUI-5 installs SysC modules only");
     }
 }

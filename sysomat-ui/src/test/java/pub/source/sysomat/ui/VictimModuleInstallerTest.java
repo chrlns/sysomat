@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import pub.source.sysomat.kernel.GuestVictimSelector;
 import pub.source.sysomat.kernel.Process;
@@ -38,6 +39,7 @@ class VictimModuleInstallerTest {
 
     private static final int RAM = 4 * 1024 * 1024;
     private static final int POOL_BYTES = 2 * Mmu.PAGE_SIZE;
+    private static final Messages ENGLISH = Messages.forLocale(Locale.ENGLISH);
 
     // --- helpers (mirroring the core's SyscUpcallTest patterns) ---
 
@@ -177,13 +179,13 @@ class VictimModuleInstallerTest {
         // the UI installer, the same choice the FIFO order makes.
         pub.source.sysomat.lang.Program module = VictimModuleInstaller
                 .buildModule(ProgramEditorModel.Language.SYSC,
-                        victimModule(FIFO_BODY));
+                        victimModule(FIFO_BODY), ENGLISH);
         pub.source.sysomat.lang.Loader guest = newPoolLoader();
         guest.load(assemble(generateUser(threePageProgram())));
         EventLog log = new EventLog();
         log.attach(guest.getCpu());
         guest.getKernel().setEventLog(log);
-        VictimModuleInstaller.install(guest, module);
+        VictimModuleInstaller.install(guest, module, ENGLISH);
         assertInstanceOf(GuestVictimSelector.class,
                 guest.getPageFaultHandler().getVictimSelector(),
                 "installing wires the guest victim selector");
@@ -215,13 +217,13 @@ class VictimModuleInstallerTest {
             throws Exception {
         pub.source.sysomat.lang.Program module = VictimModuleInstaller
                 .buildModule(ProgramEditorModel.Language.SYSC,
-                        victimModule("  return 99;"));
+                        victimModule("  return 99;"), ENGLISH);
         pub.source.sysomat.lang.Loader loader = newPoolLoader();
         loader.load(assemble(generateUser(threePageProgram())));
         EventLog log = new EventLog();
         log.attach(loader.getCpu());
         loader.getKernel().setEventLog(log);
-        VictimModuleInstaller.install(loader, module);
+        VictimModuleInstaller.install(loader, module, ENGLISH);
 
         Process first = loader.getKernel().getRunning();
         runToEnd(loader, first, 200000);
@@ -242,10 +244,10 @@ class VictimModuleInstallerTest {
     void resetRestoresTheJavaStrategy() throws Exception {
         pub.source.sysomat.lang.Program module = VictimModuleInstaller
                 .buildModule(ProgramEditorModel.Language.SYSC,
-                        victimModule(FIFO_BODY));
+                        victimModule(FIFO_BODY), ENGLISH);
         pub.source.sysomat.lang.Loader loader = newPoolLoader();
         loader.load(assemble(generateUser(threePageProgram())));
-        VictimModuleInstaller.install(loader, module);
+        VictimModuleInstaller.install(loader, module, ENGLISH);
         assertInstanceOf(GuestVictimSelector.class,
                 loader.getPageFaultHandler().getVictimSelector());
 
@@ -278,13 +280,19 @@ class VictimModuleInstallerTest {
         pub.source.sysomat.lang.Program module =
                 VictimModuleInstaller.buildModule(
                         ProgramEditorModel.Language.SYSC,
-                        victimModule(FIFO_BODY));
+                        victimModule(FIFO_BODY), ENGLISH);
         IllegalStateException failure = assertThrows(
                 IllegalStateException.class,
-                () -> VictimModuleInstaller.install(loader, module),
+                () -> VictimModuleInstaller.install(loader, module, ENGLISH),
                 "installing without a frame pool fails early");
-        assertTrue(failure.getMessage().contains("frame pool"),
-                "the error names the missing frame pool");
+        assertEquals(ENGLISH.get("editor.module.validation.noFramePool"),
+                failure.getMessage());
+        Messages german = Messages.forLocale(Locale.GERMAN);
+        IllegalStateException germanFailure = assertThrows(
+                IllegalStateException.class,
+                () -> VictimModuleInstaller.install(loader, module, german));
+        assertEquals(german.get("editor.module.validation.noFramePool"),
+                germanFailure.getMessage());
         // The machine stays untouched: no module was mapped.
         assertNull(loader.getPageFaultHandler(),
                 "the machine keeps its handler-free state");
@@ -299,7 +307,7 @@ class VictimModuleInstallerTest {
         assertThrows(ProgramBuildException.class,
                 () -> VictimModuleInstaller.buildModule(
                         ProgramEditorModel.Language.SYSC,
-                        "int other(int x) { return x; }"),
+                        "int other(int x) { return x; }", ENGLISH),
                 "a page-replacement module must define page_victim");
     }
 
@@ -308,7 +316,7 @@ class VictimModuleInstallerTest {
         assertThrows(IllegalArgumentException.class,
                 () -> VictimModuleInstaller.buildModule(
                         ProgramEditorModel.Language.ASSEMBLER,
-                        "section .text\nnop\n"),
+                        "section .text\nnop\n", ENGLISH),
                 "GUI-6a installs SysC modules only");
     }
 }

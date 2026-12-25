@@ -127,14 +127,22 @@ class PageFaultChartTest {
 
     @Test
     void smallNonzeroRatesKeepVisiblePrecision() {
-        assertEquals("0.05", PageFaultChart.formatRate(0.05));
-        assertEquals("0.001", PageFaultChart.formatRate(0.001));
-        assertEquals("0.0005", PageFaultChart.formatRate(0.0005));
-        assertEquals("1.0", PageFaultChart.formatRate(1.0));
-        assertEquals("1.5", PageFaultChart.formatWorkingSetMiddle(3));
-        assertEquals("2.5", PageFaultChart.formatWorkingSetMiddle(5));
-        assertEquals("2.0", PageFaultChart.formatWorkingSetMiddle(4));
-        assertNull(PageFaultChart.formatWorkingSetMiddle(1));
+        Messages english = Messages.forLocale(Locale.ENGLISH);
+        Messages german = Messages.forLocale(Locale.GERMAN);
+        assertEquals("0.05", PageFaultChart.formatRate(english, 0.05));
+        assertEquals("0.001", PageFaultChart.formatRate(english, 0.001));
+        assertEquals("0.0005", PageFaultChart.formatRate(english, 0.0005));
+        assertEquals("1.0", PageFaultChart.formatRate(english, 1.0));
+        assertEquals("1.5",
+                PageFaultChart.formatWorkingSetMiddle(english, 3));
+        assertEquals("2.5",
+                PageFaultChart.formatWorkingSetMiddle(english, 5));
+        assertEquals("2.0",
+                PageFaultChart.formatWorkingSetMiddle(english, 4));
+        assertNull(PageFaultChart.formatWorkingSetMiddle(english, 1));
+        assertEquals("0,05", PageFaultChart.formatRate(german, 0.05));
+        assertEquals("1,5",
+                PageFaultChart.formatWorkingSetMiddle(german, 3));
     }
 
     @Test

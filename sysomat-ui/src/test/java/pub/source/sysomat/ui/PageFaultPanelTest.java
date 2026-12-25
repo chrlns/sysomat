@@ -86,6 +86,33 @@ class PageFaultPanelTest {
     }
 
     @Test
+    void ratesFollowTheRuntimeInterfaceLocale() {
+        Loader loader = TestMachines.sampleLoader();
+        int cr3 = loader.getKernel().getRunning().getContext().getCr3();
+        PageFaultStatsModel stats = new PageFaultStatsModel(loader);
+        stats.onPageAccess(cr3, 4, 50);
+        stats.onPageFault(cr3, 4, 50);
+        loader.getCpu().setLogicalTime(100);
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
+        PageFaultPanel panel = new PageFaultPanel(app, stats);
+        panel.refresh();
+
+        assertEquals(10.0,
+                stats.getLatestSample().getGlobalRatePer1000Ticks());
+        String germanGlobal = app.getMessages().get("pagefault.globalRate",
+                "10,0", "1", "1000");
+        assertTrue(SwingTestSupport.find(panel, JLabel.class).stream()
+                .map(JLabel::getText).anyMatch(germanGlobal::equals));
+
+        app.setLocale(Locale.ENGLISH);
+        panel.applyTexts();
+        String englishGlobal = app.getMessages().get("pagefault.globalRate",
+                "10.0", "1", "1000");
+        assertTrue(SwingTestSupport.find(panel, JLabel.class).stream()
+                .map(JLabel::getText).anyMatch(englishGlobal::equals));
+    }
+
+    @Test
     void fifoLabelAndExportControlsSurviveLocaleChanges() {
         Loader loader = TestMachines.sampleLoader();
         AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);

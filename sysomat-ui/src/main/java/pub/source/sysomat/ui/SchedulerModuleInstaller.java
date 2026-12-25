@@ -51,6 +51,7 @@ final class SchedulerModuleInstaller {
      * {@code 0x80000000}.
      *
      * @param source the SysC source text, not {@code null}
+     * @param messages the active interface texts, not {@code null}
      * @return the assembled module program
      * @throws IllegalArgumentException if the source language is not
      *         SysC (GUI-5 installs SysC modules only)
@@ -58,7 +59,10 @@ final class SchedulerModuleInstaller {
      *         the module defines no {@code sched_pick} function
      */
     static Program buildModule(ProgramEditorModel.Language language,
-            String source) throws ProgramBuildException {
+            String source, Messages messages) throws ProgramBuildException {
+        if (messages == null) {
+            throw new IllegalArgumentException("messages must not be null");
+        }
         if (language != ProgramEditorModel.Language.SYSC) {
             throw new IllegalArgumentException(
                     "GUI-5 installs SysC scheduler modules only");
@@ -84,7 +88,8 @@ final class SchedulerModuleInstaller {
         }
         if (!program.getSymbols().containsKey(PICK_FUNCTION)) {
             throw new ProgramBuildException(1, 1,
-                    "module defines no " + PICK_FUNCTION + "() function",
+                    messages.get("editor.module.validation.missingFunction",
+                            PICK_FUNCTION),
                     null);
         }
         return program;

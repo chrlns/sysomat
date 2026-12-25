@@ -217,7 +217,8 @@ final class PageFaultPanel extends JPanel {
             processLabel.setText(" ");
         } else {
             globalLabel.setText(messages.get("pagefault.globalRate",
-                    formatRate(latest.getGlobalRatePer1000Ticks()),
+                    formatRate(messages,
+                            latest.getGlobalRatePer1000Ticks()),
                     Long.toString(latest.getGlobalFaultsInWindow()),
                     Long.toString(latest.getWindowTicks())));
             ProcessStats process = latest.getProcess(stats.getSelectedPid());
@@ -229,7 +230,8 @@ final class PageFaultPanel extends JPanel {
                 processLabel.setText(messages.get("pagefault.workingSet",
                         Integer.toString(process.getPid()),
                         Integer.toString(process.getWorkingSetSize()),
-                        formatRate(process.getRatePer1000Ticks()),
+                        formatRate(messages,
+                                process.getRatePer1000Ticks()),
                         Long.toString(process.getFaultsInWindow())));
             }
         }
@@ -289,8 +291,8 @@ final class PageFaultPanel extends JPanel {
                 JOptionPane.ERROR_MESSAGE);
     }
 
-    private static String formatRate(double rate) {
-        return PageFaultChart.formatRate(rate);
+    private static String formatRate(Messages messages, double rate) {
+        return PageFaultChart.formatRate(messages, rate);
     }
 
     private static String hex(int value) {

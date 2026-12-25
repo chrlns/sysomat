@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
+
 import org.junit.jupiter.api.Test;
 
 import pub.source.sysomat.kernel.Process;
@@ -32,6 +34,7 @@ class TrapModuleInstallerTest {
 
     private static final int RAM = 4 * 1024 * 1024;
     private static final int RELOAD = 500;
+    private static final Messages ENGLISH = Messages.forLocale(Locale.ENGLISH);
 
     private final Assembler assembler = new Assembler();
 
@@ -95,7 +98,7 @@ class TrapModuleInstallerTest {
                 "    int 0x80", "loop:", "    jmp loop")));
         TrapModuleInstaller installer = new TrapModuleInstaller();
         TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
-                language, moduleSource);
+                language, moduleSource, ENGLISH);
         installer.install(loader, module);
 
         for (int i = 0; i < 2000; i++) {
@@ -131,7 +134,7 @@ class TrapModuleInstallerTest {
                 ProgramEditorModel.Language.SYSC, String.join("\n",
                         "int ticks;",
                         "__interrupt(32) void onTimer() { ticks = ticks + 1; }",
-                        "__interrupt(128) void onSyscall() { }"));
+                        "__interrupt(128) void onSyscall() { }"), ENGLISH);
         Loader loader = boot("int main() { return 0; }");
 
         installer.install(loader, module);
@@ -161,7 +164,7 @@ class TrapModuleInstallerTest {
                         "interrupt_32:",
                         "    iret",
                         "INTERRUPT_0X80:",
-                        "    iret"));
+                        "    iret"), ENGLISH);
         Loader loader = boot("int main() { return 0; }");
 
         installer.install(loader, module);
@@ -197,7 +200,7 @@ class TrapModuleInstallerTest {
                         "int ticks;",
                         "__interrupt(32) void onTimer() {",
                         "  ticks = ticks + 1;",
-                        "}"));
+                        "}"), ENGLISH);
         Loader loader = boot(user);
         installer.install(loader, module);
 
@@ -226,7 +229,7 @@ class TrapModuleInstallerTest {
                         "    mov eax, 84",
                         "    out 0x60, eax",
                         "    pop eax",
-                        "    iret"));
+                        "    iret"), ENGLISH);
         Loader loader = boot(user);
         installer.install(loader, module);
 
@@ -242,13 +245,13 @@ class TrapModuleInstallerTest {
         TrapModuleInstaller.BuiltModule first = TrapModuleInstaller.buildModule(
                 ProgramEditorModel.Language.SYSC, String.join("\n",
                         "__interrupt(32) void onTimer() { }",
-                        "__interrupt(128) void onSyscall() { }"));
+                        "__interrupt(128) void onSyscall() { }"), ENGLISH);
         TrapModuleInstaller.BuiltModule second = TrapModuleInstaller.buildModule(
                 ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
                         "section .text",
                         "org 0xE0000000",
                         "interrupt_32:",
-                        "    iret"));
+                        "    iret"), ENGLISH);
         Loader loader = boot("int main() { return 0; }");
 
         installer.install(loader, first);
@@ -278,7 +281,7 @@ class TrapModuleInstallerTest {
         assertTrue(program.getSymbols().containsKey("interrupt_128"));
         assertThrows(ProgramBuildException.class,
                 () -> TrapModuleInstaller.buildModule(
-                        ProgramEditorModel.Language.ASSEMBLER, source));
+                        ProgramEditorModel.Language.ASSEMBLER, source, ENGLISH));
     }
 
     @Test
@@ -286,21 +289,21 @@ class TrapModuleInstallerTest {
         assertThrows(ProgramBuildException.class,
                 () -> TrapModuleInstaller.buildModule(
                         ProgramEditorModel.Language.SYSC,
-                        "__kernel int helper() { return 1; }"));
+                        "__kernel int helper() { return 1; }", ENGLISH));
         assertThrows(ProgramBuildException.class,
                 () -> TrapModuleInstaller.buildModule(
                         ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
                                 "section .text", "org 0xE0000000",
-                                "start:", "    ret")));
+                                "start:", "    ret"), ENGLISH));
         assertThrows(ProgramBuildException.class,
                 () -> TrapModuleInstaller.buildModule(
                         ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
                                 "section .text", "org 0xE0000000",
-                                "interrupt_256:", "    iret")));
+                                "interrupt_256:", "    iret"), ENGLISH));
         assertThrows(IllegalArgumentException.class,
-                () -> TrapModuleInstaller.buildModule(null, "source"));
+                () -> TrapModuleInstaller.buildModule(null, "source", ENGLISH));
         assertThrows(IllegalArgumentException.class,
                 () -> TrapModuleInstaller.buildModule(
-                        ProgramEditorModel.Language.SYSC, null));
+                        ProgramEditorModel.Language.SYSC, null, ENGLISH));
     }
 }

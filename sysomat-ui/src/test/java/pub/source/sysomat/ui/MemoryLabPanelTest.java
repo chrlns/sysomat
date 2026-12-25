@@ -101,6 +101,28 @@ class MemoryLabPanelTest {
     }
 
     @Test
+    @DisplayName("the TLB hit rate follows the runtime interface locale")
+    void tlbHitRateFollowsRuntimeLocale() {
+        Loader loader = TestMachines.sampleLoader();
+        AppModel app = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
+        MemoryLabPanel panel = new MemoryLabPanel(app,
+                new MemoryLabModel(loader));
+        panel.refresh();
+
+        assertTrue(SwingTestSupport.find(panel, JLabel.class).stream()
+                .map(JLabel::getText)
+                .anyMatch(text -> text != null
+                        && text.contains("Trefferquote=0,0 %")));
+
+        app.setLocale(Locale.ENGLISH);
+        panel.applyTexts();
+        assertTrue(SwingTestSupport.find(panel, JLabel.class).stream()
+                .map(JLabel::getText)
+                .anyMatch(text -> text != null
+                        && text.contains("hit rate=0.0 %")));
+    }
+
+    @Test
     @DisplayName("a terminated process shows its concrete fault cause")
     void faultCauseIsVisible() {
         Loader loader = TestMachines.sampleLoader();

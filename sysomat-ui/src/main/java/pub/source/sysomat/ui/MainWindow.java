@@ -395,9 +395,11 @@ public class MainWindow extends JFrame {
         ProgramEditorModel editor = machineViews.getEditorModel();
         try {
             Program module = VictimModuleInstaller.buildModule(
-                    editor.getLanguage(), editor.getSource());
+                    editor.getLanguage(), editor.getSource(),
+                    model.getMessages());
             controller.mutateSync("install page-replacement module",
-                    loader -> VictimModuleInstaller.install(loader, module));
+                    loader -> VictimModuleInstaller.install(loader, module,
+                            model.getMessages()));
             ProjectModel.Document document = machineViews.getSelectedDocument();
             model.moduleInstalled(new ModuleSession.Entry(
                     ProjectModel.Kind.PAGE_REPLACEMENT, document.getName(),
@@ -433,7 +435,8 @@ public class MainWindow extends JFrame {
         ProgramEditorModel editor = machineViews.getEditorModel();
         try {
             TrapModuleInstaller.BuiltModule module = TrapModuleInstaller
-                    .buildModule(editor.getLanguage(), editor.getSource());
+                    .buildModule(editor.getLanguage(), editor.getSource(),
+                            model.getMessages());
             controller.mutateSync("install trap handler module",
                     loader -> model.getTrapModuleInstaller().install(loader, module));
             ProjectModel.Document document = machineViews.getSelectedDocument();
@@ -473,7 +476,8 @@ public class MainWindow extends JFrame {
         ProgramEditorModel editor = machineViews.getEditorModel();
         try {
             Program module = SchedulerModuleInstaller.buildModule(
-                    editor.getLanguage(), editor.getSource());
+                    editor.getLanguage(), editor.getSource(),
+                    model.getMessages());
             controller.mutateSync("install scheduler module",
                     loader -> SchedulerModuleInstaller.install(loader, module));
             ProjectModel.Document document = machineViews.getSelectedDocument();

@@ -105,28 +105,32 @@ final class TrapModuleInstaller {
      *
      * @param language source language, not {@code null}
      * @param source source text, not {@code null}
+     * @param messages the active interface texts, not {@code null}
      * @return the validated module
      * @throws ProgramBuildException if compilation, assembly, or handler
      *         declaration validation fails
      */
     static BuiltModule buildModule(ProgramEditorModel.Language language,
-            String source) throws ProgramBuildException {
+            String source, Messages messages) throws ProgramBuildException {
         if (language == null) {
             throw new IllegalArgumentException("language must not be null");
         }
         if (source == null) {
             throw new IllegalArgumentException("source must not be null");
         }
+        if (messages == null) {
+            throw new IllegalArgumentException("messages must not be null");
+        }
         if (language == ProgramEditorModel.Language.SYSC) {
-            return buildSysc(source);
+            return buildSysc(source, messages);
         }
         if (language == ProgramEditorModel.Language.ASSEMBLER) {
-            return buildAssembler(source);
+            return buildAssembler(source, messages);
         }
         throw new IllegalArgumentException("unsupported language: " + language);
     }
 
-    private static BuiltModule buildSysc(String source)
+    private static BuiltModule buildSysc(String source, Messages messages)
             throws ProgramBuildException {
         SyscUnit unit;
         Program program;
@@ -156,25 +160,31 @@ final class TrapModuleInstaller {
             if (address == null) {
                 throw new ProgramBuildException(function.getLine(),
                         function.getColumn(),
-                        "handler label is missing from the program", null);
+                        messages.get(
+                                "editor.module.validation.trap.missingLabel"),
+                        null);
             }
             Handler previous = handlers.putIfAbsent(vector,
                     new Handler(vector, address, dplFor(vector)));
             if (previous != null) {
                 throw new ProgramBuildException(function.getLine(),
                         function.getColumn(),
-                        "interrupt vector " + vector + " is already used",
+                        messages.get(
+                                "editor.module.validation.trap.duplicateVector",
+                                vector),
                         null);
             }
         }
         if (handlers.isEmpty()) {
             throw new ProgramBuildException(1, 1,
-                    "module defines no __interrupt(n) function", null);
+                    messages.get(
+                            "editor.module.validation.trap.noSyscHandler"),
+                    null);
         }
         return new BuiltModule(program, new ArrayList<>(handlers.values()));
     }
 
-    private static BuiltModule buildAssembler(String source)
+    private static BuiltModule buildAssembler(String source, Messages messages)
             throws ProgramBuildException {
         Program program;
         try {
@@ -186,7 +196,8 @@ final class TrapModuleInstaller {
 
         if (program.getListing() == null) {
             throw new ProgramBuildException(1, 1,
-                    "assembly listing is missing", null);
+                    messages.get("editor.module.validation.trap.noListing"),
+                    null);
         }
         Map<Integer, Handler> handlers = new TreeMap<>();
         String section = ".text";
@@ -217,23 +228,33 @@ final class TrapModuleInstaller {
                 vector = parseVector(matcher.group(1));
             } catch (NumberFormatException e) {
                 throw new ProgramBuildException(1, 1,
-                        "invalid interrupt vector in label " + label, e);
+                        messages.get(
+                                "editor.module.validation.trap.invalidVector",
+                                label),
+                        e);
             }
             if (vector < 0 || vector > 255) {
                 throw new ProgramBuildException(1, 1,
-                        "interrupt vector out of range: " + vector, null);
+                        messages.get(
+                                "editor.module.validation.trap.vectorOutOfRange",
+                                vector),
+                        null);
             }
             Handler previous = handlers.putIfAbsent(vector,
                     new Handler(vector, address, dplFor(vector)));
             if (previous != null) {
                 throw new ProgramBuildException(1, 1,
-                        "interrupt vector " + vector + " is already used",
+                        messages.get(
+                                "editor.module.validation.trap.duplicateVector",
+                                vector),
                         null);
             }
         }
         if (handlers.isEmpty()) {
             throw new ProgramBuildException(1, 1,
-                    "module defines no interrupt_<vector> label", null);
+                    messages.get(
+                            "editor.module.validation.trap.noAssemblerHandler"),
+                    null);
         }
         return new BuiltModule(program, new ArrayList<>(handlers.values()));
     }

@@ -35,6 +35,8 @@ import pub.source.sysomat.machine.mmu.Mmu;
 /** Round-trip tests for the GUI-6 project and OS-module session data. */
 class SessionPersistenceTest {
 
+    private static final Messages ENGLISH = Messages.forLocale(Locale.ENGLISH);
+
     private static AppModel model(Loader loader) {
         return new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
     }
@@ -74,7 +76,7 @@ class SessionPersistenceTest {
                 "Scheduler", ProjectModel.Kind.SCHEDULER,
                 ProgramEditorModel.Language.SYSC, source);
         Program module = SchedulerModuleInstaller.buildModule(
-                ProgramEditorModel.Language.SYSC, source);
+                ProgramEditorModel.Language.SYSC, source, ENGLISH);
         SchedulerModuleInstaller.install(model.getLoader(), module);
         model.moduleInstalled(new ModuleSession.Entry(
                 ProjectModel.Kind.SCHEDULER, document.getName(),
@@ -105,7 +107,7 @@ class SessionPersistenceTest {
                 + "        if (best < 0 || ready[i] > best) { best = ready[i]; }\n"
                 + "        i = i + 1;\n    }\n    return best;\n}\n";
         Program module = SchedulerModuleInstaller.buildModule(
-                ProgramEditorModel.Language.SYSC, moduleSource);
+                ProgramEditorModel.Language.SYSC, moduleSource, ENGLISH);
         Loader control = schedulerMachine(module, '1', '2');
         EventLog controlLog = new EventLog();
         controlLog.attach(control.getCpu());
@@ -190,7 +192,7 @@ class SessionPersistenceTest {
                 "Traps", ProjectModel.Kind.TRAP_HANDLER,
                 ProgramEditorModel.Language.ASSEMBLER, source);
         TrapModuleInstaller.BuiltModule module = TrapModuleInstaller.buildModule(
-                ProgramEditorModel.Language.ASSEMBLER, source);
+                ProgramEditorModel.Language.ASSEMBLER, source, ENGLISH);
         model.getTrapModuleInstaller().install(model.getLoader(), module);
         model.moduleInstalled(new ModuleSession.Entry(
                 ProjectModel.Kind.TRAP_HANDLER, document.getName(),
@@ -241,8 +243,8 @@ class SessionPersistenceTest {
                 "Victim", ProjectModel.Kind.PAGE_REPLACEMENT,
                 ProgramEditorModel.Language.SYSC, source);
         Program module = VictimModuleInstaller.buildModule(
-                ProgramEditorModel.Language.SYSC, source);
-        VictimModuleInstaller.install(loader, module);
+                ProgramEditorModel.Language.SYSC, source, ENGLISH);
+        VictimModuleInstaller.install(loader, module, ENGLISH);
         model.moduleInstalled(new ModuleSession.Entry(
                 ProjectModel.Kind.PAGE_REPLACEMENT, document.getName(),
                 ProgramEditorModel.Language.SYSC, source,

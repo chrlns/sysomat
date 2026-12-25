@@ -108,6 +108,43 @@ class MessagesTest {
     }
 
     @Test
+    @DisplayName("argument substitution uses the interface locale, not the JVM default")
+    void messageFormatUsesInterfaceLocale() {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.GERMAN);
+            Messages english = Messages.forLocale(Locale.ENGLISH);
+            assertEquals("1,000 MiB", english.get(
+                    "overview.hardware.memory.capacity", 1000));
+
+            Locale.setDefault(Locale.ENGLISH);
+            Messages german = Messages.forLocale(Locale.GERMAN);
+            assertEquals("1.000 MiB", german.get(
+                    "overview.hardware.memory.capacity", 1000));
+        } finally {
+            Locale.setDefault(previous);
+        }
+    }
+
+    @Test
+    @DisplayName("decimal formatting uses the interface locale")
+    void decimalFormattingUsesInterfaceLocale() {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.ENGLISH);
+            Messages german = Messages.forLocale(Locale.GERMAN);
+            assertEquals("1234,5", german.formatDecimal(1234.5, 1));
+            assertEquals("0,0005", german.formatDecimal(0.0005, 4));
+
+            Locale.setDefault(Locale.GERMAN);
+            Messages english = Messages.forLocale(Locale.ENGLISH);
+            assertEquals("1234.5", english.formatDecimal(1234.5, 1));
+        } finally {
+            Locale.setDefault(previous);
+        }
+    }
+
+    @Test
     @DisplayName("hasKey reflects bundle content")
     void hasKeyWorks() {
         Messages en = Messages.forLocale(Locale.ENGLISH);

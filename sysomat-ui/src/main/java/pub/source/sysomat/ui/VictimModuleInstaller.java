@@ -50,6 +50,7 @@ final class VictimModuleInstaller {
      * {@code 0x80000000}.
      *
      * @param source the SysC source text, not {@code null}
+     * @param messages the active interface texts, not {@code null}
      * @return the assembled module program
      * @throws IllegalArgumentException if the source language is not
      *         SysC (GUI-6a installs SysC modules only)
@@ -57,7 +58,10 @@ final class VictimModuleInstaller {
      *         the module defines no {@code page_victim} function
      */
     static Program buildModule(ProgramEditorModel.Language language,
-            String source) throws ProgramBuildException {
+            String source, Messages messages) throws ProgramBuildException {
+        if (messages == null) {
+            throw new IllegalArgumentException("messages must not be null");
+        }
         if (language != ProgramEditorModel.Language.SYSC) {
             throw new IllegalArgumentException(
                     "GUI-6a installs SysC page-replacement modules only");
@@ -83,7 +87,8 @@ final class VictimModuleInstaller {
         }
         if (!program.getSymbols().containsKey(VICTIM_FUNCTION)) {
             throw new ProgramBuildException(1, 1,
-                    "module defines no " + VICTIM_FUNCTION + "() function",
+                    messages.get("editor.module.validation.missingFunction",
+                            VICTIM_FUNCTION),
                     null);
         }
         return program;
@@ -99,21 +104,22 @@ final class VictimModuleInstaller {
      * @param loader the running machine, not {@code null}
      * @param module the assembled module from {@link #buildModule},
      *        not {@code null}
+     * @param messages the active interface texts, not {@code null}
      * @throws IllegalArgumentException if an argument is {@code null}
      * @throws IllegalStateException if the machine was built without a
      *         frame pool (GUI-6a fix: the default machine of a fresh
      *         session has no page-fault handler; configure a frame pool
      *         in the memory lab before installing)
      */
-    static void install(Loader loader, Program module) {
-        if (loader == null || module == null) {
-            throw new IllegalArgumentException("loader and module must not be null");
+    static void install(Loader loader, Program module, Messages messages) {
+        if (loader == null || module == null || messages == null) {
+            throw new IllegalArgumentException(
+                    "loader, module and messages must not be null");
         }
         PageFaultHandler handler = loader.getPageFaultHandler();
         if (handler == null) {
-            throw new IllegalStateException("the machine has no frame pool, "
-                    + "so it cannot replace pages: configure a frame pool "
-                    + "for the machine first");
+            throw new IllegalStateException(
+                    messages.get("editor.module.validation.noFramePool"));
         }
         int address = module.getSymbols().get(VICTIM_FUNCTION);
         loader.loadKernelModule(module);

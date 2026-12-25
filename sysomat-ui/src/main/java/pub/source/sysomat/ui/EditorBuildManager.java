@@ -149,15 +149,15 @@ final class EditorBuildManager {
         ProgramEditorModel editor = editor();
         try {
             ProjectModel.Kind kind = kind();
-            requireSupportedLanguage(kind, editor.getLanguage(),
-                    model.getMessages());
+            Messages messages = model.getMessages();
+            requireSupportedLanguage(kind, editor.getLanguage(), messages);
             switch (kind) {
                 case SCHEDULER -> SchedulerModuleInstaller.buildModule(
-                        editor.getLanguage(), editor.getSource());
+                        editor.getLanguage(), editor.getSource(), messages);
                 case PAGE_REPLACEMENT -> VictimModuleInstaller.buildModule(
-                        editor.getLanguage(), editor.getSource());
+                        editor.getLanguage(), editor.getSource(), messages);
                 case TRAP_HANDLER -> TrapModuleInstaller.buildModule(
-                        editor.getLanguage(), editor.getSource());
+                        editor.getLanguage(), editor.getSource(), messages);
                 case PROGRAM -> ProgramBuilder.check(
                         editor.getLanguage(), editor.getSource());
             }

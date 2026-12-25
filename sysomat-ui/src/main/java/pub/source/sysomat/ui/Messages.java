@@ -114,7 +114,8 @@ public final class Messages {
 
     /**
      * Returns the text of one key with {@link MessageFormat} argument
-     * substitution ({@code {0}}, {@code {1}}, ...).
+     * substitution ({@code {0}}, {@code {1}}, ...). Numeric arguments use
+     * this instance's interface locale, not the JVM default locale.
      *
      * @param key  the bundle key
      * @param args the substitution arguments
@@ -122,6 +123,23 @@ public final class Messages {
      * @throws MissingResourceException if the key is absent
      */
     public String get(String key, Object... args) {
-        return MessageFormat.format(bundle.getString(key), args);
+        MessageFormat format = new MessageFormat(bundle.getString(key), locale);
+        return format.format(args);
+    }
+
+    /**
+     * Formats a visible decimal with exactly {@code fractionDigits} digits,
+     * using the interface locale rather than the JVM default locale.
+     *
+     * @param value the value to format
+     * @param fractionDigits the exact number of fraction digits, non-negative
+     * @return the localized decimal without grouping separators
+     */
+    String formatDecimal(double value, int fractionDigits) {
+        if (fractionDigits < 0) {
+            throw new IllegalArgumentException(
+                    "fractionDigits must not be negative");
+        }
+        return String.format(locale, "%." + fractionDigits + "f", value);
     }
 }
