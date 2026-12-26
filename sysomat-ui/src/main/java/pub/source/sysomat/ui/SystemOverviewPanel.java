@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -42,7 +43,7 @@ import pub.source.sysomat.machine.cpu.RegisterId;
  * a PCB-style mainboard on the right contains the existing CPU, memory,
  * process, operating-system and device cards. Its buttons ask the containing
  * {@link MachineViews} to select an existing detail tab, while hardware
- * diagrams and device cards populate a local detail area below the board.
+ * diagrams and device cards show their details in a two-second hover tooltip.
  * The central execution controls remain untouched. The separate console tab
  * remains available; removing it is a later UI decision.
  */
@@ -64,17 +65,17 @@ public final class SystemOverviewPanel extends JPanel {
         OPERATING_SYSTEM,
         /** Hexdump tab for the device/MMIO addresses. */
         DEVICES,
-        /** RAM module detail in the overview detail area. */
+        /** RAM hardware details. */
         RAM,
-        /** TLB slot detail in the overview detail area. */
+        /** TLB hardware details. */
         TLB,
-        /** Timer device detail in the overview detail area. */
+        /** Timer device details. */
         TIMER,
-        /** Console device detail in the overview detail area. */
+        /** Console device details. */
         CONSOLE,
-        /** Swap device detail in the overview detail area. */
+        /** Swap device details. */
         SWAP,
-        /** Bus statistics detail in the overview detail area. */
+        /** Bus statistics details. */
         BUS
     }
 
@@ -116,10 +117,9 @@ public final class SystemOverviewPanel extends JPanel {
     private DeviceCardPanel deviceCards;
     /** Data-bus statistics strip below the mainboard cards. */
     private BusStripPanel busStrip;
-    /** Read-only details of the currently selected hardware component. */
-    private JTextArea detailArea;
-    /** Component whose details are currently shown, or {@code null}. */
-    private Detail selectedDetail;
+    /** Delayed hover tooltips for the mainboard hardware objects. */
+    private final List<HoverTooltipHandler<Detail>> hoverTooltips =
+            new ArrayList<>();
     /** Recipient of detail-link requests from the existing card buttons. */
     private Consumer<Detail> detailHandler = detail -> { };
     /** Optional component-specific recipient; legacy fallback when absent. */
@@ -220,17 +220,24 @@ public final class SystemOverviewPanel extends JPanel {
         render();
     }
 
-    /** Resets component selection and device baselines after a session rebind. */
+    /** Resets device baselines and hides stale tooltips after a session rebind. */
     void resetHardwareState() {
-        selectedDetail = null;
+        cancelHoverTooltips();
         if (deviceCards != null) {
             deviceCards.reset();
         }
-        renderDetails(overviewModel.getSnapshot());
+        installHoverTooltips();
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        installHoverTooltips();
     }
 
     @Override
     public void removeNotify() {
+        deactivateHoverTooltips();
         if (deviceCards != null) {
             deviceCards.dispose();
         }
@@ -251,14 +258,8 @@ public final class SystemOverviewPanel extends JPanel {
         if (busStrip != null) {
             busStrip.applyTheme(appModel.getTheme());
         }
-        if (detailArea != null) {
-            RetroPalette palette = RetroPalette.forTheme(appModel.getTheme());
-            detailArea.setBackground(palette.panelRecessed());
-            detailArea.setForeground(palette.ink());
-            detailArea.setFont(palette.machineFont().deriveFont(11.0f));
-        }
         styleCards();
-        renderDetails(overviewModel.getSnapshot());
+        refreshHoverTooltips();
     }
 
     private void styleCards() {
@@ -351,6 +352,7 @@ public final class SystemOverviewPanel extends JPanel {
         busConstraints.fill = GridBagConstraints.HORIZONTAL;
         busConstraints.insets = new Insets(5, 5, 5, 5);
         mainboard.add(busStrip, busConstraints);
+        installHoverTooltips();
         boardScroll = new JScrollPane(mainboard);
         boardScroll.setBorder(BorderFactory.createEmptyBorder());
 
@@ -369,17 +371,6 @@ public final class SystemOverviewPanel extends JPanel {
         hardwareSplit.setContinuousLayout(true);
         hardwareSplit.setBorder(BorderFactory.createEmptyBorder());
         add(hardwareSplit, BorderLayout.CENTER);
-
-        detailArea = new JTextArea(4, 80);
-        detailArea.setName("overview.detailArea");
-        detailArea.setEditable(false);
-        detailArea.setFocusable(false);
-        detailArea.setLineWrap(true);
-        detailArea.setWrapStyleWord(true);
-        detailArea.setMargin(new Insets(6, 6, 6, 6));
-        JScrollPane detailScroll = new JScrollPane(detailArea);
-        detailScroll.setBorder(BorderFactory.createEmptyBorder());
-        add(detailScroll, BorderLayout.SOUTH);
     }
 
     @Override
@@ -425,6 +416,64 @@ public final class SystemOverviewPanel extends JPanel {
         }
     }
 
+    /** Installs or reactivates the delayed tooltips for all hardware objects. */
+    private void installHoverTooltips() {
+        if (hoverTooltips.isEmpty()) {
+            addHoverTooltip(cpuDiagram, point -> Detail.CPU);
+            addHoverTooltip(memoryDiagram, this::memoryDetailAt);
+            for (DeviceCardPanel.DeviceKind kind
+                    : DeviceCardPanel.DeviceKind.values()) {
+                addHoverTooltip(deviceCards.getCardPanel(kind),
+                        point -> deviceDetail(kind));
+            }
+            addHoverTooltip(busStrip, point -> Detail.BUS);
+        }
+        for (HoverTooltipHandler<Detail> handler : hoverTooltips) {
+            handler.install();
+        }
+    }
+
+    private void addHoverTooltip(JComponent root,
+            Function<Point, Detail> targetProvider) {
+        hoverTooltips.add(new HoverTooltipHandler<>(root, targetProvider,
+                this::tooltipText));
+    }
+
+    Detail memoryDetailAt(Point point) {
+        return switch (memoryDiagram.regionAt(point)) {
+            case RAM -> Detail.RAM;
+            case TLB -> Detail.TLB;
+            case NONE -> Detail.MEMORY;
+        };
+    }
+
+    private static Detail deviceDetail(DeviceCardPanel.DeviceKind kind) {
+        return switch (kind) {
+            case TIMER -> Detail.TIMER;
+            case CONSOLE -> Detail.CONSOLE;
+            case SWAP -> Detail.SWAP;
+            default -> Detail.DEVICES;
+        };
+    }
+
+    private void cancelHoverTooltips() {
+        for (HoverTooltipHandler<Detail> handler : hoverTooltips) {
+            handler.cancel();
+        }
+    }
+
+    private void deactivateHoverTooltips() {
+        for (HoverTooltipHandler<Detail> handler : hoverTooltips) {
+            handler.deactivate();
+        }
+    }
+
+    private void refreshHoverTooltips() {
+        for (HoverTooltipHandler<Detail> handler : hoverTooltips) {
+            handler.refresh();
+        }
+    }
+
     private void wireComponentDetail(JComponent diagram, Detail detail) {
         diagram.addMouseListener(new MouseAdapter() {
             @Override
@@ -444,8 +493,7 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void showComponentDetail(Detail detail) {
-        selectedDetail = detail;
-        renderDetails(overviewModel.getSnapshot());
+        cancelHoverTooltips();
         if (componentDetailHandler != null) {
             componentDetailHandler.accept(detail);
         } else {
@@ -474,7 +522,7 @@ public final class SystemOverviewPanel extends JPanel {
         renderProcesses(snapshot);
         renderOperatingSystem(snapshot);
         renderDevices(snapshot);
-        renderDetails(snapshot);
+        refreshHoverTooltips();
     }
 
     private void renderConsole() {
@@ -553,27 +601,40 @@ public final class SystemOverviewPanel extends JPanel {
         busStrip.setSnapshot(BusStripModel.capture(snapshot, eventModel));
     }
 
-    /** Renders the selected component without changing the selected tab. */
-    private void renderDetails(SystemOverviewModel.Snapshot snapshot) {
-        if (detailArea == null) {
-            return;
-        }
-        if (selectedDetail == null) {
-            setDetailText(messages().get("overview.detail.select"));
-            return;
-        }
-        StringBuilder text = new StringBuilder(detailTitle(selectedDetail));
+    /** Builds the plain-text details used by a hardware hover tooltip. */
+    private String detailText(Detail detail,
+            SystemOverviewModel.Snapshot snapshot) {
+        StringBuilder text = new StringBuilder(detailTitle(detail));
         text.append('\n');
-        switch (selectedDetail) {
+        switch (detail) {
             case CPU -> appendCpuDetails(text, snapshot);
             case MEMORY, RAM -> appendMemoryDetails(text, snapshot);
             case TLB -> appendTlbDetails(text, snapshot);
-            case TIMER, CONSOLE, SWAP -> appendDeviceDetails(text, snapshot);
+            case TIMER, CONSOLE, SWAP ->
+                appendDeviceDetails(text, snapshot, detail);
             case DEVICES -> appendDeviceSummary(text, snapshot);
             case BUS -> appendBusDetails(text, snapshot);
             default -> text.append(messages().get("overview.detail.select"));
         }
-        setDetailText(text.toString());
+        return text.toString();
+    }
+
+    String tooltipText(Detail detail) {
+        return toHtml(detailText(detail, overviewModel.getSnapshot()));
+    }
+
+    private static String toHtml(String text) {
+        StringBuilder html = new StringBuilder("<html>");
+        for (String line : text.split("\n", -1)) {
+            html.append(escapeHtml(line)).append("<br>");
+        }
+        return html.append("</html>").toString();
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
     }
 
     private String detailTitle(Detail detail) {
@@ -672,12 +733,14 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void appendDeviceDetails(StringBuilder text,
-            SystemOverviewModel.Snapshot snapshot) {
-        DeviceCardPanel.DeviceKind kind = selectedDetail == Detail.TIMER
-                ? DeviceCardPanel.DeviceKind.TIMER
-                : selectedDetail == Detail.CONSOLE
-                        ? DeviceCardPanel.DeviceKind.CONSOLE
-                        : DeviceCardPanel.DeviceKind.SWAP;
+            SystemOverviewModel.Snapshot snapshot, Detail detail) {
+        DeviceCardPanel.DeviceKind kind = switch (detail) {
+            case TIMER -> DeviceCardPanel.DeviceKind.TIMER;
+            case CONSOLE -> DeviceCardPanel.DeviceKind.CONSOLE;
+            case SWAP -> DeviceCardPanel.DeviceKind.SWAP;
+            default -> throw new IllegalArgumentException(
+                    "not a device detail: " + detail);
+        };
         text.append(messages().get("overview.device.address",
                         String.format(Locale.ROOT, "0x%02X", kind.port()),
                         String.format(Locale.ROOT, "0x%08X", kind.mmio())))
@@ -727,13 +790,6 @@ public final class SystemOverviewPanel extends JPanel {
                                 ? messages().get(
                                         "overview.hardware.bus.noAccess")
                                 : bus.getLastAccess()));
-    }
-
-    private void setDetailText(String text) {
-        if (!text.equals(detailArea.getText())) {
-            detailArea.setText(text);
-            detailArea.setCaretPosition(0);
-        }
     }
 
     private String processState(ProcessState state) {
@@ -814,7 +870,10 @@ public final class SystemOverviewPanel extends JPanel {
                 panel.add(content, BorderLayout.CENTER);
             }
             button = new JButton();
-            button.addActionListener(event -> detailHandler.accept(detail));
+            button.addActionListener(event -> {
+                cancelHoverTooltips();
+                detailHandler.accept(detail);
+            });
             panel.add(button, BorderLayout.SOUTH);
             cards.add(this);
         }

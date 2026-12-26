@@ -18,7 +18,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.EnumMap;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -536,15 +535,12 @@ final class DeviceCardPanel extends JPanel {
             if (!text.equals(values.getText())) {
                 values.setText(text);
             }
-            if (!text.equals(values.getToolTipText())) {
-                values.setToolTipText(text);
-            }
             renderLed();
         }
 
         private void renderLed() {
             if (snapshot == null || messages == null) {
-                updateLed(palette.inkDim(), null);
+                updateLed(palette.inkDim());
                 return;
             }
             boolean online = switch (kind) {
@@ -555,18 +551,12 @@ final class DeviceCardPanel extends JPanel {
                 default -> false;
             };
             updateLed(active ? palette.accent()
-                    : online ? palette.inkBright() : palette.inkDim(),
-                    active ? messages.get("overview.device.changed")
-                    : online ? messages.get("overview.device.online")
-                    : messages.get("overview.device.offline"));
+                    : online ? palette.inkBright() : palette.inkDim());
         }
 
-        private void updateLed(Color color, String tooltip) {
+        private void updateLed(Color color) {
             if (!color.equals(led.getForeground())) {
                 led.setForeground(color);
-            }
-            if (!Objects.equals(tooltip, led.getToolTipText())) {
-                led.setToolTipText(tooltip);
             }
         }
 

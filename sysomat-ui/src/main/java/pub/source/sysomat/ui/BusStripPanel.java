@@ -126,11 +126,6 @@ final class BusStripPanel extends JPanel {
         setText(lastAccess, messages.get("overview.hardware.bus.lastAccess",
                 last.isEmpty() ? messages.get("overview.hardware.bus.noAccess")
                         : last));
-        String tooltip = last.isEmpty() ? null : last;
-        if (tooltip == null ? lastAccess.getToolTipText() != null
-                : !tooltip.equals(lastAccess.getToolTipText())) {
-            lastAccess.setToolTipText(tooltip);
-        }
     }
 
     private static void setText(JLabel label, String text) {

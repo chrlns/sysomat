@@ -21,9 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -118,6 +121,35 @@ class MachineViewsTest {
         assertEquals(7, tabs.getSelectedIndex());
         overviewButton(overview, "Geräte-Hexdump").doClick();
         assertEquals(3, tabs.getSelectedIndex());
+    }
+
+    @Test
+    @DisplayName("hardware clicks open their corresponding detail tabs")
+    void hardwareClicksOpenDetailTabs() {
+        MachineViews views = germanViews();
+        JTabbedPane tabs = tabsOf(views);
+        CpuHardwarePanel cpu = SwingTestSupport.find(views,
+                CpuHardwarePanel.class).get(0);
+        clickComponent(cpu, new Point(1, 1));
+        assertEquals(2, tabs.getSelectedIndex());
+
+        MemoryHardwarePanel memory = SwingTestSupport.find(views,
+                MemoryHardwarePanel.class).get(0);
+        memory.setSize(420, 360);
+        Rectangle ram = memory.ramBounds();
+        clickComponent(memory, new Point(ram.x + 2, ram.y + 2));
+        assertEquals(6, tabs.getSelectedIndex());
+
+        DeviceCardPanel devices = SwingTestSupport.find(views,
+                DeviceCardPanel.class).get(0);
+        clickComponent(devices.getCardPanel(DeviceCardPanel.DeviceKind.TIMER),
+                new Point(1, 1));
+        assertEquals(3, tabs.getSelectedIndex());
+
+        BusStripPanel bus = SwingTestSupport.find(views,
+                BusStripPanel.class).get(0);
+        clickComponent(bus, new Point(1, 1));
+        assertEquals(0, tabs.getSelectedIndex());
     }
 
     @Test
@@ -435,6 +467,14 @@ class MachineViewsTest {
                             <= viewport.getExtentSize().width,
                     "the complete tree row must be visible: "
                             + tree.getPathForRow(row).getLastPathComponent());
+        }
+    }
+
+    private static void clickComponent(Component component, Point point) {
+        MouseEvent event = new MouseEvent(component, MouseEvent.MOUSE_CLICKED,
+                0, 0, point.x, point.y, 1, false);
+        for (MouseListener listener : component.getMouseListeners()) {
+            listener.mouseClicked(event);
         }
     }
 

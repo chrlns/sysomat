@@ -398,8 +398,6 @@ public final class MachineViews extends JPanel {
         overviewPanel = new SystemOverviewPanel(model, overviewModel,
                 consoleModel, eventModel);
         overviewPanel.setDetailHandler(this::openDetail);
-        overviewPanel.setComponentDetailHandler(detail ->
-                tabs.setSelectedIndex(TAB_OVERVIEW));
         tabs.addTab(null, overviewPanel);
         editorPanel = new ProgramEditorPanel(model,
                 projectModel.getSelected().getModel());
