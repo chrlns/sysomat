@@ -170,7 +170,7 @@ final class PageFaultPanel extends JPanel {
     private void updateView() {
         updating = true;
         try {
-            rebuildProcessCombo();
+            updateProcessCombo();
             windowSpinner.setValue(stats.getWindowTicks());
             strategyValue.setText(app.getReplacementStrategy().name());
             updateValues();
@@ -181,32 +181,59 @@ final class PageFaultPanel extends JPanel {
         }
     }
 
-    private void rebuildProcessCombo() {
+    /**
+     * Updates the process selector only when its entries or selection change.
+     * Rebuilding identical items fires model events and repaints the combo on
+     * every 100 ms refresh, which can make tab hovering flicker under FlatLaf.
+     */
+    private void updateProcessCombo() {
         Messages messages = app.getMessages();
         Sample latest = stats.getLatestSample();
         List<ProcessStats> processes = latest == null
                 ? List.of() : latest.getProcesses();
         List<Integer> pids = new ArrayList<>();
+        List<String> items = new ArrayList<>();
         pids.add(0);
+        items.add(messages.get("pagefault.process.all"));
         for (ProcessStats process : processes) {
             pids.add(process.getPid());
+            items.add(messages.get("pagefault.process.item",
+                    Integer.toString(process.getPid()),
+                    hex(process.getCr3())));
+        }
+        if (stats.getSelectedPid() != 0 && !pids.contains(stats.getSelectedPid())) {
+            // The selected process vanished from the machine.
+            stats.selectProcess(0);
+        }
+        int index = pids.indexOf(stats.getSelectedPid());
+        int selectedIndex = index >= 0 ? index : 0;
+        if (comboPids.equals(pids) && comboItemsEqual(items)) {
+            if (processCombo.getSelectedIndex() != selectedIndex) {
+                processCombo.setSelectedIndex(selectedIndex);
+            }
+            return;
         }
         comboPids.clear();
         comboPids.addAll(pids);
         processCombo.removeAllItems();
-        processCombo.addItem(messages.get("pagefault.process.all"));
-        for (ProcessStats process : processes) {
-            processCombo.addItem(messages.get("pagefault.process.item",
-                    Integer.toString(process.getPid()),
-                    hex(process.getCr3())));
+        for (String item : items) {
+            processCombo.addItem(item);
         }
-        if (stats.getSelectedPid() != 0
-                && !comboPids.contains(stats.getSelectedPid())) {
-            // The selected process vanished from the machine.
-            stats.selectProcess(0);
+        if (processCombo.getSelectedIndex() != selectedIndex) {
+            processCombo.setSelectedIndex(selectedIndex);
         }
-        int index = comboPids.indexOf(stats.getSelectedPid());
-        processCombo.setSelectedIndex(index >= 0 ? index : 0);
+    }
+
+    private boolean comboItemsEqual(List<String> items) {
+        if (processCombo.getItemCount() != items.size()) {
+            return false;
+        }
+        for (int index = 0; index < items.size(); index++) {
+            if (!items.get(index).equals(processCombo.getItemAt(index))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void updateValues() {

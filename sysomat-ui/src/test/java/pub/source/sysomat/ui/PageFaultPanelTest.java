@@ -15,11 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JSpinner;
+import javax.swing.event.ListDataEvent;
+import javax.swing.event.ListDataListener;
 
 import org.junit.jupiter.api.Test;
 
@@ -110,6 +113,40 @@ class PageFaultPanelTest {
                 "10.0", "1", "1000");
         assertTrue(SwingTestSupport.find(panel, JLabel.class).stream()
                 .map(JLabel::getText).anyMatch(englishGlobal::equals));
+    }
+
+    @Test
+    void unchangedRefreshDoesNotRebuildProcessCombo() {
+        Loader loader = TestMachines.sampleLoader();
+        AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
+        PageFaultPanel panel = new PageFaultPanel(app,
+                new PageFaultStatsModel(loader));
+        panel.refresh();
+        JComboBox<?> processes = SwingTestSupport.find(panel, JComboBox.class)
+                .get(0);
+        AtomicInteger modelChanges = new AtomicInteger();
+        processes.getModel().addListDataListener(new ListDataListener() {
+            @Override
+            public void intervalAdded(ListDataEvent event) {
+                modelChanges.incrementAndGet();
+            }
+
+            @Override
+            public void intervalRemoved(ListDataEvent event) {
+                modelChanges.incrementAndGet();
+            }
+
+            @Override
+            public void contentsChanged(ListDataEvent event) {
+                modelChanges.incrementAndGet();
+            }
+        });
+
+        panel.refresh();
+        panel.refresh();
+
+        assertEquals(0, modelChanges.get(),
+                "an unchanged process list must not fire combo-model events");
     }
 
     @Test
