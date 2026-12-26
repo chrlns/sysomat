@@ -13,7 +13,7 @@ direct map at \hex{C0000000} (including the boot-info page at
 \hex{C0001000}), the shared IDT page at \hex{003FE000} and the syscall park
 loop at \hex{003FF000}, paging is enabled (\reg{cr0}.PG=1), the IDT is
 loaded (\reg{idtr}), and \reg{ksp} points at a kernel stack. Physical RAM
-defaults to 64~MiB (maximum 256~MiB). A reset also restores the module
+defaults to 4~MiB (maximum 256~MiB). A reset also restores the module
 registry and the allocator free ranges of installed kernel modules.
 
 \begin{deviation}

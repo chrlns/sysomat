@@ -22,8 +22,8 @@ import org.junit.jupiter.api.Test;
 class PhysicalMemoryTest {
 
     @Test
-    void defaultSizeIs64Mebibytes() {
-        assertEquals(64 * 1024 * 1024, new PhysicalMemory().size());
+    void defaultSizeIs4Mebibytes() {
+        assertEquals(4 * 1024 * 1024, new PhysicalMemory().size());
     }
 
     @Test

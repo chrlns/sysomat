@@ -17,7 +17,7 @@ single flat address space; the saved \reg{cs}/\reg{ss} values in trap
 frames are pseudo-selectors (constants, Section~\ref{sec:trap-frames}).
 \end{deviation}
 
-Physical RAM is configurable: 64~MiB by default, at most 256~MiB, little
+Physical RAM is configurable: 4~MiB by default, at most 256~MiB, little
 endian. With paging disabled (\reg{cr0}.PG = 0) the virtual address equals
 the physical address and no page protection applies. With paging enabled
 (\reg{cr0}.PG = 1) every access goes through the two-level MMU

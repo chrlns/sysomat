@@ -133,7 +133,7 @@ There is no segmentation and no GDT. `esi` and `edi` are not part of Teneon T386
 
 ### 4.4 Memory and MMU
 
-- Configurable physical RAM (default 64 MiB, maximum 256 MiB), little endian.
+- Configurable physical RAM (default 4 MiB, maximum 256 MiB), little endian.
 - Two-level paging like the 80386: 4 KiB pages, 4-byte entries. Bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address (31–12).
 - Swapped-out page: P=0, bit 9 = "swapped", bits 31–12 = swap slot.
 - Like the 80386, ring 0 ignores the R/W bit.

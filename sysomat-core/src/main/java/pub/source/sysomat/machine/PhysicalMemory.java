@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * The simulated physical RAM: a flat byte array with 32-bit little-endian
  * word access, configurable size and access listeners. The default size is
- * 64 MiB, the maximum 256 MiB (AGENTS.md section 4.4).
+ * 4 MiB, the maximum 256 MiB (AGENTS.md section 4.4).
  *
  * <p>This class implements {@link MemoryBus} directly. Once the MMU exists,
  * the CPU will talk to a paged bus that sits in front of an instance of
@@ -26,8 +26,8 @@ import java.util.List;
  */
 public class PhysicalMemory implements MemoryBus {
 
-    /** Default physical memory size: 64 MiB. */
-    public static final int DEFAULT_SIZE = 64 * 1024 * 1024;
+    /** Default physical memory size: 4 MiB. */
+    public static final int DEFAULT_SIZE = 4 * 1024 * 1024;
 
     /** Maximum physical memory size: 256 MiB. */
     public static final int MAX_SIZE = 256 * 1024 * 1024;
@@ -37,7 +37,7 @@ public class PhysicalMemory implements MemoryBus {
     private final List<MemoryAccessListener> listeners = new ArrayList<>();
 
     /**
-     * Creates memory with the default size of 64 MiB.
+     * Creates memory with the default size of 4 MiB.
      */
     public PhysicalMemory() {
         this(DEFAULT_SIZE);

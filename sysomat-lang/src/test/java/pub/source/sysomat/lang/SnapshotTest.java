@@ -217,6 +217,18 @@ class SnapshotTest {
     }
 
     @Test
+    void explicitRamSizeSurvivesSessionRoundTrip() throws Exception {
+        int legacyRamSize = 64 * 1024 * 1024;
+        Loader loader = new Loader(legacyRamSize);
+        loader.load(charProgram(65));
+
+        Loader restored = MachineSnapshot.restore(
+                MachineSnapshot.saveForSession(loader));
+
+        assertEquals(legacyRamSize, restored.getMemory().size());
+    }
+
+    @Test
     void interruptShadowSurvivesMachineAndSessionRoundTrips() {
         for (boolean session : new boolean[] {false, true}) {
             Loader loader = new Loader(RAM);

@@ -52,6 +52,11 @@ class LoaderTest {
     // --- initial state ---
 
     @Test
+    void defaultLoaderUses4MebibytesOfRam() {
+        assertEquals(4 * 1024 * 1024, new Loader().getMemory().size());
+    }
+
+    @Test
     void initialStateIsCorrect() throws Exception {
         Program program = assembler.assemble(String.join("\n",
                 "section .text",
