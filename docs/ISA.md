@@ -105,32 +105,42 @@ serve as an address base or index; doing so raises #UD.
 
 ## 2. Flags (eflags)
 
-Only the flags of AGENTS.md section 4.1 exist: CF (bit 0), ZF (6),
-SF (7), IF (9), OF (11). AF and PF do not exist in Teneon T386-SX (*deviation*:
-the 80386 has them).
+Only the flags of AGENTS.md section 4.1 have defined semantics: CF (bit 0),
+ZF (6), SF (7), IF (9), OF (11). AF and PF do not exist in Teneon T386-SX
+(*deviation*: the 80386 has them). The raw 32-bit `eflags` value is stored.
+In contrast to the 80386, bit 1 is not forced to 1 and reserved bits are not
+masked to 0; `iret` can restore arbitrary bits. All other bits have no flag
+semantics (*deviation*).
 
 | Instruction | CF | OF | SF | ZF |
 |---|---|---|---|---|
 | add/sub/cmp | unsigned overflow | signed overflow | result sign | result zero |
 | inc/dec | unchanged | signed overflow | result sign | result zero |
 | neg | `x != 0` | `x == 0x80000000` | result sign | result zero |
+| imul | signed 32-bit overflow | same as CF | result sign | result zero |
 | and/or/xor/test | 0 | 0 | result sign | result zero |
 | shl/shr/sar | last bit shifted out (count > 0) | see 2.1 | result sign | result zero |
 | mov and friends, push/pop, jmp/call/ret | unchanged | unchanged | unchanged | unchanged |
 
-`div`/`idiv` and `cdq` do not affect flags.
+`imul` sets CF and OF to 1 when the signed product does not fit in 32 bits,
+and to 0 otherwise. SF/ZF describe the result (*T386-SX definition*; the 80386
+leaves them undefined).
+
+`div`/`idiv` and `cdq` leave all flags unchanged (*T386-SX definition*; the
+80386 leaves flags undefined).
 
 ### 2.1 Shift overflow definition (Teneon T386-SX)
 
 For a shift count `n` (masked to 5 bits, `n = count & 31`):
 
-- `n == 0`: SF/ZF update from the unchanged value, CF/OF unchanged.
+- `n == 0`: SF/ZF update from the unchanged value, CF/OF unchanged
+  (*T386-SX definition*; the 80386 leaves all flags unchanged).
 - `n > 0`: CF = last bit shifted out.
 - `n == 1`:
   - `shl`: OF = MSB(result) XOR CF
   - `shr`: OF = MSB(source) XOR MSB(result)
   - `sar`: OF = 0
-- `n > 1`: OF = 0.
+- `n > 1`: OF = 0 (*T386-SX definition*; the 80386 leaves OF undefined).
 
 ## 2.2 Exceptions and vectors
 
