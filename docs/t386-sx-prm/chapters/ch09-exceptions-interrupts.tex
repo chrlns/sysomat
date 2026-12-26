@@ -1,0 +1,137 @@
+\chapter{Exceptions and Interrupts}
+\label{ch:exceptions-interrupts}
+
+This chapter follows Chapter~9 of the Intel manual.
+
+\section{Identifying interrupts}
+
+Vectors 0--31 are exceptions; vectors 32--47 are device interrupts (32 = timer);
+vector \hex{80} is the syscall interrupt (DPL 3). The T386-SX implements the
+exception vectors 0 (\vecc{\#DE}), 6 (\vecc{\#UD}), 8 (\vecc{\#DF}), 13
+(\vecc{\#GP}), and 14 (\vecc{\#PF}).
+
+\begin{center}
+\begin{tabularx}{\textwidth}{rllX}
+\toprule
+Vector & Exception & Error code & Cause \\
+\midrule
+0  & \vecc{\#DE} & none & divide by zero or quotient overflow in \insn{div}/\insn{idiv} \\
+6  & \vecc{\#UD} & none & invalid opcode, register code, addressing mode, or operand combination \\
+8  & \vecc{\#DF} & 0 & failed exception delivery, or T386-SX paging-infrastructure failure \\
+13 & \vecc{\#GP} & 0 or $n*8+2$ & privileged instruction in ring 3, invalid gate access, illegal physical access with PG=0, illegal MMIO width/alignment \\
+14 & \vecc{\#PF} & fault code & readable page-table entry with P=0 or page-protection violation \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{deviation}
+The 80386 additionally has vector 1 (debug), 2 (NMI), 3 (breakpoint), 4
+(\insn{into}), 5 (\insn{bound}), 9 (coprocessor segment overrun), 10--12
+(\#NP/\#SS/\#TS), 16 (x87 error), 17 (alignment check), and uses the EXT/IDT bits
+of the error code. The T386-SX error codes are simpler: \vecc{\#PF} uses the
+80386 layout (bit 0 protection violation, bit 1 write, bit 2 user), \vecc{\#GP}
+is 0 except for IDT-related errors ($\textit{vector}*8+2$, i.e. the 80386
+IDT bit set with the vector index), and \vecc{\#DF} carries 0.
+\end{deviation}
+
+\section{Enabling and disabling interrupts}
+
+Maskable (device) interrupts are accepted only between instructions and only
+when \flag{IF}=1; \insn{cli}/\insn{sti} (ring 0) clear/set \flag{IF}. Every
+exception or interrupt entry clears \flag{IF}; \insn{iret} restores
+\reg{eflags} from the frame. \insn{hlt} with \flag{IF}=1 waits for the next
+interrupt; with \flag{IF}=0 it stops the machine.
+
+\begin{deviation}
+On the 80386, after \insn{sti} (and after \insn{mov ss, ...}/\insn{pop ss})
+interrupts are inhibited until after the next instruction. The T386-SX accepts
+a pending interrupt immediately after \insn{sti}, before the next
+instruction executes.
+\end{deviation}
+
+\section{Priority among simultaneous interrupts and exceptions}
+
+Interrupts are accepted only between instructions. If several are pending,
+the lowest vector is accepted first; a pending interrupt also wakes a
+waiting CPU.
+
+\begin{deviation}
+The 80386 services simultaneous events by class priority (faults first,
+then trap instructions such as \insn{int}, debug, NMI, and INTR last), and
+discards lower-priority exceptions (they are rediscovered after the
+handler returns). The T386-SX uses the simple rule ``lowest vector first''.
+\end{deviation}
+
+\section{Interrupt descriptor table}
+
+The IDT holds 256 entries of 8 bytes each: handler address (4 bytes) and
+flags (4 bytes; bit 0 present, bits 1--2 DPL, remaining bits unused).
+\insn{lidt} (privileged) loads the table base from its memory operand: the
+operand cell holds the base directly. The IDT is read at the current
+privilege level --- the DPL pre-check of \insn{int n} and the delivery both
+read the gate before any ring switch --- so the kernel must map the IDT
+page user-accessible when ring-3 code delivers through it.
+
+\begin{deviation}
+The 80386 IDT entries are 8-byte gate descriptors (selector + offset +
+type/DPL); \insn{lidt} loads a 6-byte pseudo-descriptor (base + limit) and
+the IDTR has a limit that bounds gate fetches. The T386-SX entries are plain
+address+flags pairs and the IDTR has no limit; gate fetches beyond the
+256-entry table simply read memory.
+\end{deviation}
+
+\section{Trap frames}
+\label{sec:trap-frames}
+
+On delivery the machine builds a trap frame on the stack. From low to high
+addresses:
+
+\begin{lstlisting}
+ring switch:  [errorCode], eip, cs, eflags, savedEsp, savedSs
+same level:   [errorCode], eip, cs, eflags
+\end{lstlisting}
+
+The layout follows the 80386 (Programmer's Reference Manual, figure 9-5): the
+error code is pushed last, so it sits below \reg{eip} and the frame base
+(\reg{esp} after the pushes) points at it. \reg{cs}/\reg{ss} are
+pseudo-selectors (kernel \hex{08}/\hex{10}, user \hex{1B}/\hex{23}); the
+T386-SX has no \reg{cs}/\reg{ss} registers, so the saved values are constants
+and \insn{iret} discards \texttt{savedSs}.
+
+On a ring switch (CPL 3 $\to$ 0) the machine first reloads \reg{esp} with
+\reg{ksp} (the TSS replacement) and switches to CPL 0 --- the ring switch
+precedes the pushes, like the 80386, so the kernel stack may live in
+kernel-only pages --- then pushes the frame onto the kernel stack; \reg{ksp}
+itself is unchanged. IF is cleared on entry; the entry \reg{eflags} live in
+the frame.
+
+\section{Delivery and dispatch}
+
+\begin{enumerate}
+\item A present IDT entry runs the guest handler: the frame is built and
+  \reg{eip} is set to the handler address.
+\item Otherwise a registered Java handler runs on the frame; after it
+  returns, the machine restores \reg{eip}, \reg{eflags}, the CPL from the
+  frame's code selector, and the stack pointer from the (possibly edited)
+  frame --- exactly like an implicit \insn{iret}: on a ring switch the saved
+  user stack pointer, on a same-ring delivery the \reg{esp} behind the whole
+  frame including the error code.
+\item Otherwise the delivery fails: the exception cascades to \vecc{\#DF}
+  (vector 8, error code 0); when \vecc{\#DF} fails too, the machine enters
+  the \texttt{CRASHED} state and no longer executes.
+\end{enumerate}
+
+Exception deliveries (vectors 0--31) additionally emit an event when the
+delivery starts, before the trap frame is built, so a failed delivery and
+the resulting \vecc{\#DF} cascade are visible in the event log.
+
+\insn{int n} checks its gate first: from ring 3 the gate DPL must be 3, and
+a vector without any gate raises \vecc{\#GP}($n*8+2$).
+
+\section{Precision}
+
+Exceptions are precise: the triggering instruction leaves no partial
+changes, \reg{eip} points at it, and after \insn{iret} it is repeated. For
+\insn{int}, \reg{eip} points at the following instruction. If delivery of
+an exception fails, \vecc{\#DF} follows; if that also fails, the machine is
+``crashed''.

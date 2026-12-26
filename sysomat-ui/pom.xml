@@ -45,7 +45,7 @@
         <directory>src/main/resources</directory>
       </resource>
       <resource>
-        <directory>${basedir}/../docs</directory>
+        <directory>${basedir}/../docs/user-manual</directory>
         <includes>
           <include>user-manual.html</include>
           <include>user-manual-en.html</include>

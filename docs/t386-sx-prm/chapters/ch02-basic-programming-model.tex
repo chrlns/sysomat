@@ -1,0 +1,282 @@
+\chapter{Basic Programming Model}
+\label{ch:basic-programming-model}
+
+This chapter describes the memory organization, data types, registers,
+instruction format, and operand selection of the Teneon T386-SX, following
+Chapter~2 of the Intel 80386 Programmer's Reference Manual.
+
+\section{Memory organization}
+
+The T386-SX has a flat 4~GiB address space. There is \textbf{no segmentation},
+no GDT/LDT, and no segment registers; a linear address is used directly.
+
+\begin{deviation}
+The 80386 organizes memory into segments selected through segment registers
+(CS, DS, SS, ES, FS, GS) with descriptors in the GDT/LDT. The T386-SX has a
+single flat address space; the saved \reg{cs}/\reg{ss} values in trap
+frames are pseudo-selectors (constants, Section~\ref{sec:trap-frames}).
+\end{deviation}
+
+Physical RAM is configurable: 64~MiB by default, at most 256~MiB, little
+endian. With paging disabled (\reg{cr0}.PG = 0) the virtual address equals
+the physical address and no page protection applies. With paging enabled
+(\reg{cr0}.PG = 1) every access goes through the two-level MMU
+(Chapter~\ref{ch:memory-management}); processes in ring 3 always run with
+paging enabled.
+
+The conventional virtual layout of a process address space is:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Address & Content & U/S \\
+\midrule
+\hex{00400000} & \texttt{.text}, then \texttt{.data} at the next page boundary & user \\
+below \hex{BFFFF000} & stack, growing downwards & user \\
+from \hex{C0000000} & direct map of physical RAM (kernel code, kernel stacks, page tables) & kernel \\
+\hex{C0001000} & boot-info page (Section~\ref{sec:boot-info}) & kernel \\
+\hex{E0000000}--\hex{EFFFFFFF} & dynamically assigned, isolated kernel-module installations & kernel \\
+\hex{F0000000} & timer (MMIO) & kernel \\
+\hex{F0001000} & console (MMIO) & user \\
+\hex{F0002000} & swap device (MMIO) & kernel \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The loader additionally places the shared IDT page at \hex{003FE000} and a
+shared syscall park loop at \hex{003FF000} in every address space.
+
+\section{Data types}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+Type & Size & Notes \\
+\midrule
+byte     & 8 bit  & only as \insn{movzx}/\insn{movsx} source and as store destination \reg{al}/\reg{bl}/\reg{cl}/\reg{dl} \\
+word     & 16 bit & only as memory source of \insn{movzx}/\insn{movsx}; no 16-bit register codes exist \\
+doubleword & 32 bit & the general operand width \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+All arithmetic and logic instructions operate on 32-bit operands; 8-bit
+operands exist only in the two cases above. There are no BCD types and no
+string instructions.
+
+\begin{deviation}
+The 80386 has 8/16/32-bit operands selected by instruction prefixes and
+segment default attributes, BCD types, and string instructions. The T386-SX
+profile restricts operands as above and has fixed 32-bit instructions without
+prefixes.
+\end{deviation}
+
+\section{Registers}
+
+\subsection{General registers}
+
+\reg{eax}, \reg{ebx}, \reg{ecx}, \reg{edx} with the low-byte aliases
+\reg{al}, \reg{bl}, \reg{cl}, \reg{dl}; \reg{ebp} (frame pointer), \reg{esp}
+(stack pointer), \reg{eip} (instruction pointer).
+
+\begin{deviation}
+\reg{esi} and \reg{edi} are not part of the T386-SX; register codes 6 and 7
+are reserved and raise \vecc{\#UD} when used.
+\end{deviation}
+
+\subsection{Flags register (eflags)}
+
+Only five flags exist:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{rll}
+\toprule
+Bit & Flag & Meaning \\
+\midrule
+0  & \flag{CF} & carry flag: unsigned overflow of add/sub/cmp, borrow, last bit shifted out \\
+6  & \flag{ZF} & zero flag: result is zero \\
+7  & \flag{SF} & sign flag: high-order bit of the result \\
+9  & \flag{IF} & interrupt-enable flag: maskable interrupts are accepted only when set \\
+11 & \flag{OF} & overflow flag: signed overflow \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{deviation}
+The 80386 additionally has \flag{PF} (bit 2), \flag{AF} (bit 4), \flag{TF}
+(bit 8), \flag{DF} (bit 10), \flag{IOPL} (bits 12--13), \flag{NT} (bit 14),
+\flag{RF} (bit 16), \flag{VM} (bit 17), and \flag{AC} (bit 18). None of them
+exist in the T386-SX. On the 80386, bit 1 of \reg{eflags} always reads as 1
+and most other bits are reserved; the T386-SX stores the raw 32-bit
+\reg{eflags} value, so software should only use the five bits above.
+\end{deviation}
+
+\subsection{Instruction pointer}
+
+\reg{eip} holds the address of the next instruction. Instructions have a
+fixed length of 16 bytes and are 16-byte aligned, so \reg{eip} always moves in
+steps of 16 (Section~\ref{sec:instruction-format}).
+
+\subsection{Control registers and special registers}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+Register & Meaning & Access \\
+\midrule
+\reg{cr0} & bit 31 (\texttt{PG}) enables paging; all other bits reserved & privileged \insn{mov} \\
+\reg{cr2} & faulting virtual address of the last \vecc{\#PF} & privileged \insn{mov} \\
+\reg{cr3} & physical base of the page directory; a write flushes the TLB & privileged \insn{mov} \\
+\reg{ksp} & kernel stack pointer, loaded into \reg{esp} on a ring 3 $\to$ 0 switch & privileged \insn{mov} \\
+\reg{idtr} & base address of the IDT (no limit field) & privileged \insn{lidt} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Register codes 12--15 name these registers in \insn{mov}; reading or
+writing them from ring 3 raises \vecc{\#GP} with error code 0. They can
+never serve as an address base or index; doing so raises \vecc{\#UD}.
+
+\begin{deviation}
+On the 80386 the ring switch loads SS:ESP from the TSS; the T386-SX replaces
+the TSS by the single register \reg{ksp}. The 80386 IDTR holds a 6-byte
+pseudo-descriptor (base and limit) loaded by \insn{lidt} and readable by
+\insn{sidt}; the T386-SX IDTR holds the base only and has no \insn{sidt}.
+\reg{cr0} on the 80386 carries PE/MP/EM/TS/ET besides PG; the T386-SX uses PG
+only, and there is no protected-mode enable separate from paging.
+\end{deviation}
+
+\subsection{Current privilege level}
+
+The CPL is 0 (kernel) or 3 (user); there is no CPL register file entry ---
+the CPL is derived from the pseudo-selector in the trap frame
+(Section~\ref{sec:trap-frames}). Pseudo-selectors are constants: kernel code
+\hex{08}, kernel stack \hex{10}, user code \hex{1B}, user stack \hex{23}.
+
+\section{Instruction format}
+\label{sec:instruction-format}
+
+Every instruction has a \textbf{fixed length of 16 bytes} and instructions
+are \textbf{16-byte aligned}, so an instruction never crosses a page
+boundary. This keeps fetch, breakpoints, and disassembly trivial.
+
+\begin{deviation}
+The 80386 uses variable-length instructions (1--15 bytes) with optional
+prefixes. The T386-SX fixed 16-byte format has no prefix bytes: no operand-size
+or address-size prefixes, no segment overrides, no \texttt{LOCK}, no
+\texttt{REP}.
+\end{deviation}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{cX}
+\toprule
+Byte & Content \\
+\midrule
+0      & opcode \\
+1      & bits 0--3: reg field (register code); bits 4--7: addressing mode \\
+2      & bits 0--3: base register code; bits 4--7: index register code \\
+3      & control bits (Table~\ref{tab:control-bits}) \\
+4--7   & \texttt{disp32}, signed, little endian \\
+8--11  & \texttt{imm32}, little endian \\
+12--15 & reserved, ignored (must be zero) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{clX}
+\toprule
+Bits & Name & Meaning \\
+\midrule
+0--1 & scale & for mode \texttt{INDEX}: 0 = $\times$1, 1 = $\times$2, 2 = $\times$4; 3 is invalid (\vecc{\#UD}) \\
+2--3 & width & operand width for \insn{movzx}/\insn{movsx}: 0 = 8 bit, 1 = 16 bit; 2, 3 invalid \\
+4   & \texttt{IMM} & the source operand is the \texttt{imm32} field \\
+5   & \texttt{DIR} & arithmetic/logic direction: 0 = \texttt{rm OP= reg}, 1 = \texttt{reg OP= rm} \\
+6   & count source & shifts: 0 = \texttt{imm8} (low byte of \texttt{imm32}), 1 = \reg{cl} \\
+7   & --- & reserved, must be zero \\
+\bottomrule
+\end{tabularx}
+\label{tab:control-bits}
+\end{center}
+
+\section{Operand selection}
+
+\subsection{Addressing modes}
+
+Byte 1, bits 4--7 select the addressing mode:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{rlX}
+\toprule
+Code & Mode & Operand \\
+\midrule
+0 & \texttt{REG}        & register operand (Section~\ref{sec:register-codes}) \\
+1 & \texttt{ABS}        & \texttt{[disp32]} \\
+2 & \texttt{BASE}       & \texttt{[base]} \\
+3 & \texttt{BASE\_DISP} & \texttt{[base+disp32]} \\
+4 & \texttt{INDEX}      & \texttt{[base+index*scale+disp32]} \\
+5--7 & --- & unused, cause \vecc{\#UD} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The effective address is computed as \texttt{base + index*scale + disp32}
+with 32-bit wraparound; missing components contribute 0. There is no segment
+base to add.
+
+\subsection{Register codes}
+\label{sec:register-codes}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{rlX}
+\toprule
+Code & Register & Notes \\
+\midrule
+0--5   & \reg{eax}, \reg{ebx}, \reg{ecx}, \reg{edx}, \reg{ebp}, \reg{esp} & 32-bit \\
+6, 7   & reserved & invalid, cause \vecc{\#UD} \\
+8--11  & \reg{al}, \reg{bl}, \reg{cl}, \reg{dl} & low byte of the 32-bit register; 8-bit operands only \\
+12--15 & \reg{cr0}, \reg{cr2}, \reg{cr3}, \reg{ksp} & privileged; never base/index (\vecc{\#UD}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Operand rules}
+
+\begin{itemize}
+\item Operand width is 32 bit. 8-bit operands exist only as
+  \insn{movzx}/\insn{movsx} sources and as the destination of
+  \insn{mov [mem], al|bl|cl|dl} stores.
+\item Mode \texttt{REG}: single-operand instructions (\insn{inc},
+  \insn{dec}, \insn{neg}, \insn{not}, \insn{push}, \insn{pop}, \insn{div},
+  \insn{idiv}, shifts, \dots) name their operand through the \textbf{reg
+  field}; two-operand instructions with an rm operand (\insn{mov}, \insn{xchg},
+  the arithmetic/logic family) name the rm-side register through the
+  \textbf{base field} and the other operand through the \textbf{reg field}.
+\item The \texttt{IMM} control bit makes \texttt{imm32} the source operand;
+  the destination is then the reg field (\texttt{DIR}=1) or the rm operand
+  (\texttt{DIR}=0).
+\item \insn{lea} requires a memory mode (1--4).
+\item Jump targets: mode \texttt{REG} or a memory mode give an indirect
+  target (the operand value is the new \reg{eip}); a jump with the
+  \texttt{IMM} bit set is PC-relative: \reg{eip} = next instruction address
+  + \texttt{imm32}.
+\end{itemize}
+
+\subsection{Immediate, register, and memory operands}
+
+Immediate operands are the 32-bit \texttt{imm32} field (selected by the
+\texttt{IMM} bit; for \insn{int} and port numbers only the low byte is
+used). Register operands are named by the register codes above. Memory
+operands use the addressing modes above; accesses that cross a page
+boundary are translated byte by byte with every physical target checked
+before the first byte is read or written (Section~\ref{sec:page-faults}).
+
+\section{Interrupts and exceptions --- overview}
+
+Exceptions and interrupts are delivered through the IDT (Chapter~\ref{ch:exceptions-interrupts}).
+Vectors 0--31 are exceptions (the T386-SX uses \vecc{\#DE} = 0, \vecc{\#UD}
+= 6, \vecc{\#DF} = 8, \vecc{\#GP} = 13, \vecc{\#PF} = 14), vectors 32--47
+are device interrupts (32 is the timer), and vector \hex{80} is the syscall
+interrupt (DPL 3). Exceptions are precise: the faulting instruction leaves no
+partial changes, \reg{eip} points at it, and after \insn{iret} it is
+repeated; for \insn{int}, \reg{eip} points at the following instruction.

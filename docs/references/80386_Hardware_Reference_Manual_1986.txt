@@ -1,5 +1,5 @@
 Intel 80386 Hardware Reference Manual (1986)
-Source: references/80386_Hardware_Reference_Manual_1986.pdf
+Source: docs/references/80386_Hardware_Reference_Manual_1986.pdf
 Automatically extracted plain text (pypdf). The PDF is the authoritative
 original; page markers "=== Page k of n ===" refer to PDF page numbers.
 

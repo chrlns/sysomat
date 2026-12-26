@@ -1,0 +1,205 @@
+\chapter{Applications Instruction Set}
+\label{ch:applications-instruction-set}
+
+This chapter describes the applications-level instructions of the T386-SX,
+following Chapter~3 of the Intel manual. All instructions are 32-bit; flags
+are the five T386-SX flags \flag{CF}, \flag{ZF}, \flag{SF}, \flag{IF},
+\flag{OF}. The complete flag cross-reference is Appendix~\ref{app:flags}.
+
+Sections of the Intel chapter that have no T386-SX counterpart: decimal
+(BCD) arithmetic, string and character translation, block-structured
+language instructions (\insn{enter}/\insn{leave}), coprocessor interface,
+and segment register instructions.
+
+\section{Data movement instructions}
+
+\subsection{General-purpose data movement}
+
+\begin{itemize}
+\item \insn{mov rm, r} / \insn{mov r, rm} (opcodes \hex{01}/\hex{02}): copy a
+  32-bit register or memory operand. With the \texttt{IMM} bit set,
+  \insn{mov rm, imm32} / \insn{mov r, imm32} copies the immediate. The special
+  form \insn{mov [mem], al|bl|cl|dl} stores one byte.
+\item \insn{movzx r, rm8|rm16} (\hex{04}) and \insn{movsx r, rm8|rm16}
+  (\hex{05}): zero- or sign-extend an 8- or 16-bit source (width bits in the
+  control byte) into a 32-bit register. Byte register sources (\reg{al}
+  etc.) are allowed for 8-bit width; 16-bit sources are memory operands only
+  (no 16-bit register codes exist).
+\item \insn{lea r, m} (\hex{06}): load the effective address of a memory
+  operand (modes 1--4 required) into a 32-bit register.
+\item \insn{xchg r, rm} (\hex{07}): exchange a 32-bit register with a register
+  or memory operand.
+\end{itemize}
+
+\insn{mov}, \insn{movzx}, \insn{movsx}, \insn{lea}, and \insn{xchg} do not
+affect any flags.
+
+\subsection{Stack manipulation}
+
+The stack grows downwards; \reg{esp} points at the last pushed
+32-bit word.
+
+\begin{itemize}
+\item \insn{push rm} (\hex{08}): \reg{esp} $-= 4$, then store the operand at
+  \texttt{[esp]}. An immediate form does not exist (\vecc{\#UD} when the
+  \texttt{IMM} bit is set).
+\item \insn{pop rm} (\hex{09}): load the operand from \texttt{[esp]}, then
+  \reg{esp} $+= 4$.
+\item \insn{call} (\hex{40}) pushes the return address (the address of the
+  next instruction) and jumps; \insn{ret} (\hex{41}) pops it into \reg{eip}.
+\end{itemize}
+
+\insn{push}, \insn{pop}, \insn{call}, and \insn{ret} do not affect flags. A
+faulting stack access leaves no partial state, so the instruction can be
+repeated after the fault is served (precise exceptions).
+
+\begin{deviation}
+The 80386 also has \insn{push imm8/imm32}, \insn{pusha}/\insn{popa},
+\insn{pushf}/\insn{popf}, and 16-bit forms. None exist in the T386-SX;
+there is no way to read or write the whole \reg{eflags} from ring 3 except
+through the trap frame of a delivered exception.
+\end{deviation}
+
+\section{Binary arithmetic instructions}
+
+\subsection{Addition, subtraction, comparison}
+
+\insn{add} (\hex{10}), \insn{sub} (\hex{11}), \insn{cmp} (\hex{12}) compute
+\texttt{a + b}, \texttt{a - b}, and \texttt{a - b} without write-back.
+With \texttt{DIR}=1 the destination is the reg field and the source is the
+rm operand (or the immediate); with \texttt{DIR}=0 the destination is the rm
+operand and the source is the reg field (or the immediate). \insn{cmp} and
+\insn{test} discard the result but set the flags; for \insn{cmp} the
+\texttt{DIR} bit selects the operand order of the subtraction.
+
+Flags for \insn{add}/\insn{sub}/\insn{cmp}: \flag{CF} = unsigned carry/borrow,
+\flag{OF} = signed overflow, \flag{SF} = sign of the result, \flag{ZF} =
+result is zero.
+
+\subsection{Increment, decrement, negation}
+
+\insn{inc rm} (\hex{17}), \insn{dec rm} (\hex{18}): add/subtract 1.
+\flag{OF}, \flag{SF}, \flag{ZF} are updated like above; \textbf{\flag{CF} is
+unchanged} (like the 80386). \insn{neg rm} (\hex{19}): two's-complement
+negation; \flag{CF} = (operand $\neq 0$), \flag{OF} = (operand =
+\hex{80000000}), \flag{SF}/\flag{ZF} from the result.
+
+\subsection{Multiplication}
+
+\insn{imul r, rm} (\hex{1B}): signed two-operand multiply; the low 32 bits of
+the product replace the reg operand. \flag{CF} and \flag{OF} are set when
+the product does not fit into 32 bits sign-extended (i.e. when the upper half
+is not the sign extension of the lower half), cleared otherwise.
+
+\begin{t386def}
+\flag{SF} and \flag{ZF} are set from the result. On the 80386 they are
+undefined after \insn{imul}; the T386-SX defines them.
+\end{t386def}
+
+\subsection{Division}
+
+\insn{div rm} (\hex{1C}) and \insn{idiv rm} (\hex{1D}) operate on the 64-bit
+dividend \reg{edx:eax} like the 80386: \insn{div} is unsigned, \insn{idiv}
+is signed (quotient rounded toward zero, remainder has the sign of the
+dividend). The quotient goes to \reg{eax}, the remainder to \reg{edx}.
+\vecc{\#DE} (vector 0) is raised on a zero divisor and on quotient overflow
+(including \texttt{INT\_MIN / -1} for \insn{idiv}).
+
+\insn{cdq} (\hex{1E}): \reg{edx} $:=$ sign extension of \reg{eax}
+(0 or \hex{FFFFFFFF}), to prepare \insn{idiv}.
+
+\begin{deviation}
+On the 80386, \insn{div}/\insn{idiv}/\insn{cdq} leave all flags undefined.
+The T386-SX defines them as unchanged, which is the safe choice for software.
+\end{deviation}
+
+\section{Logical instructions}
+
+\insn{and} (\hex{13}), \insn{or} (\hex{14}), \insn{xor} (\hex{15}),
+\insn{test} (\hex{16}): bitwise operations; \flag{CF} = \flag{OF} = 0,
+\flag{SF}/\flag{ZF} from the result. \insn{test} (like \insn{cmp}) writes
+nothing back; its \texttt{DIR} bit is ignored. \insn{not rm} (\hex{1A}):
+bitwise complement, no flags affected.
+
+\subsection{Shift instructions}
+
+\insn{shl} (\hex{20}), \insn{shr} (\hex{21}), \insn{sar} (\hex{22}) shift a
+register or memory operand by a count: the \texttt{imm8} (low byte of
+\texttt{imm32}) or \reg{cl}, selected by control bit 6. The count is masked
+to 5 bits ($n = \textit{count} \& 31$), like the 80386.
+
+\begin{itemize}
+\item \flag{CF} = last bit shifted out (for $n > 0$). \insn{shl} shifts in
+  zeros from the right, \insn{shr} from the left, \insn{sar} replicates the
+  sign bit. \insn{sar} therefore divides by powers of two rounding toward
+  negative infinity, \emph{not} like \insn{idiv} (which rounds toward zero).
+\item \flag{SF}/\flag{ZF} from the result.
+\item \flag{OF}: for $n = 1$: \insn{shl}: \flag{OF} = MSB(result) XOR
+  \flag{CF}; \insn{shr}: \flag{OF} = MSB(source) XOR MSB(result) = MSB of
+  the original operand; \insn{sar}: \flag{OF} = 0. For $n > 1$: \flag{OF} = 0.
+\end{itemize}
+
+\begin{t386def}
+For $n = 0$ the T386-SX updates \flag{SF}/\flag{ZF} from the unchanged value
+and leaves \flag{CF}/\flag{OF} unchanged. On the 80386 a count of 0 leaves
+\emph{all} flags unchanged, and for $n > 1$ the content of \flag{OF} is
+undefined; the T386-SX defines \flag{OF} = 0 there.
+\end{t386def}
+
+\begin{deviation}
+The 80386 has \insn{sal} as a synonym of \insn{shl} plus rotate instructions
+(\insn{rol}, \insn{ror}, \insn{rcl}, \insn{rcr}) and double shifts
+(\insn{shld}, \insn{shrd}). The T386-SX implements only \insn{shl}, \insn{shr},
+\insn{sar}; the assembler does not accept the synonym \insn{sal}.
+\end{deviation}
+
+\section{Control transfer instructions}
+
+\subsection{Unconditional jump, call, return}
+
+\insn{jmp} (\hex{30}) transfers control unconditionally; \insn{call} (\hex{40})
+and \insn{ret} (\hex{41}) implement subroutine calls as described in
+Section~3.1.2. Jump targets follow the operand rules of
+Section~\ref{sec:register-codes}: an indirect target (register or memory
+operand) is absolute; with the \texttt{IMM} bit set the target is
+PC-relative: \reg{eip} = address of the next instruction + \texttt{imm32}.
+
+\subsection{Conditional jumps}
+
+\insn{je}/\insn{jz} (\hex{31}, \flag{ZF}=1), \insn{jne}/\insn{jnz} (\hex{32}, \flag{ZF}=0),
+\insn{jl} (\hex{33}, \flag{SF} $\neq$ \flag{OF}), \insn{jg} (\hex{34},
+\flag{ZF}=0 and \flag{SF}=\flag{OF}), \insn{jle} (\hex{35}, \flag{ZF}=1 or
+\flag{SF}$\neq$\flag{OF}), \insn{jge} (\hex{36}, \flag{SF}=\flag{OF}),
+\insn{ja} (\hex{37}, \flag{CF}=0 and \flag{ZF}=0), \insn{jae}/\insn{jnb}
+(\hex{38}, \flag{CF}=0), \insn{jb}/\insn{jc} (\hex{39}, \flag{CF}=1),
+\insn{jbe} (\hex{3A}, \flag{CF}=1 or \flag{ZF}=1). ``Above/below'' refer to
+unsigned comparison, ``greater/less'' to signed comparison
+(Appendix~\ref{app:conditions}). All conditional jumps share the target rules
+of \insn{jmp}; when the condition is false, execution continues with the
+next instruction.
+
+\begin{deviation}
+The 80386 condition codes also cover \insn{jo}/\insn{jno}, \insn{js}/
+\insn{jns}, parity, \insn{jcxz}/\insn{jecxz}, and the loop instructions. The
+T386-SX implements only the ten jumps above (no \flag{PF}, no
+\reg{ecx}-based loop control).
+\end{deviation}
+
+\section{Flag control and miscellaneous instructions}
+
+\insn{cli} (\hex{53}) clears \flag{IF}, \insn{sti} (\hex{54}) sets it;
+both are privileged (ring 3 $\to$ \vecc{\#GP}). \insn{hlt} (\hex{52}) is
+privileged: with \flag{IF}=1 the CPU waits for the next interrupt, with
+\flag{IF}=0 it stops. \insn{nop} (\hex{00}) does nothing. These are systems
+instructions in the strict sense and are described again in
+Chapter~\ref{ch:systems-architecture}.
+
+\begin{deviation}
+On the 80386, \insn{cli}/\insn{sti} are allowed when CPL $\le$ IOPL, not only
+in ring 0, and after \insn{sti} maskable interrupts are inhibited until after
+the \emph{next} instruction (interrupt shadow), so the instruction after
+\insn{sti} always executes first. The T386-SX has no IOPL and requires ring
+0; it accepts a pending interrupt immediately after \insn{sti}, before the
+next instruction. Code that relies on the 80386 shadow (\insn{sti} followed by
+a critical instruction) must use a different sequence on the T386-SX.
+\end{deviation}

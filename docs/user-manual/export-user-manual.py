@@ -13,11 +13,11 @@ import re
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parent.parent
-DOCS = ROOT / "docs"
+MANUAL_DIR = Path(__file__).resolve().parent
+ROOT = MANUAL_DIR.parent.parent
 MANUALS = (
-    (DOCS / "user-manual.md", DOCS / "user-manual.html", "de"),
-    (DOCS / "user-manual-en.md", DOCS / "user-manual-en.html", "en"),
+    (MANUAL_DIR / "user-manual.md", MANUAL_DIR / "user-manual.html", "de"),
+    (MANUAL_DIR / "user-manual-en.md", MANUAL_DIR / "user-manual-en.html", "en"),
 )
 
 

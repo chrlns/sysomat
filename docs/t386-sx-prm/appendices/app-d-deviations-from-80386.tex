@@ -1,0 +1,115 @@
+\chapter{Deviations from the Intel 80386}
+\label{app:deviations}
+
+Complete list of the deliberate deviations of the T386-SX profile from the
+Intel 80386 (1986), consulted via the original manuals in
+\texttt{docs/references/}. Each deviation is also binding in
+\texttt{docs/ISA.md}. Items marked \emph{defined} pin down behavior that
+the 80386 leaves undefined.
+
+\section{Architecture and instruction format}
+
+\begin{enumerate}
+\item Fixed-length instructions: every instruction is 16 bytes and
+  16-byte aligned; the 80386 uses variable-length instructions with
+  prefixes. No prefix bytes exist (no operand/address-size, segment override,
+  \texttt{LOCK}, \texttt{REP}).
+\item No segmentation: no segment registers, no GDT/LDT, no descriptors;
+  the address space is flat. Trap frames save pseudo-selector constants
+  (kernel \hex{08}/\hex{10}, user \hex{1B}/\hex{23}).
+\item No \reg{esi}/\reg{edi}; register codes 6--7 reserved (\vecc{\#UD}).
+\item No 16-bit register codes; 16-bit operands exist only as
+  \insn{movzx}/\insn{movsx} memory sources.
+\item Only five flags exist: \flag{CF}, \flag{ZF}, \flag{SF}, \flag{IF},
+  \flag{OF}. No \flag{PF}, \flag{AF}, \flag{TF}, \flag{DF}, \flag{IOPL},
+  \flag{NT}, \flag{RF}, \flag{VM}, \flag{AC}. The raw 32-bit \reg{eflags}
+  is stored; on the 80386 bit 1 always reads 1 and the reserved bits read 0
+  \emph{(defined)}.
+\item Instruction subset: no BCD instructions, no string instructions, no bit
+  test/scan (\insn{bt} family, \insn{bsf}/\insn{bsr}), no rotates, no double
+  shifts, no \insn{setcc}, no \insn{xadd}/\insn{cmpxchg}/\insn{bswap}, no
+  \insn{enter}/\insn{leave}, no \insn{bound}, no \insn{into}, no
+  \insn{pushf}/\insn{popf}/\insn{push imm}, no \insn{sahf}/\insn{lahf}, no
+  \insn{loop} family, no \insn{jcxz}. \insn{sal} is not accepted as a synonym
+  of \insn{shl}.
+\end{enumerate}
+
+\section{Flags semantics where the 80386 differs or is undefined}
+
+\begin{enumerate}
+\setcounter{enumi}{7}
+\item \insn{imul} (two-operand): \flag{CF}=\flag{OF}=1 on truncation,
+  0 otherwise (like the 80386); \emph{defined:} \flag{SF}/\flag{ZF} from the
+  result (80386: undefined).
+\item Shifts: count masked to 5 bits (like the 80386); \emph{defined:}
+  count 0 updates SF/ZF from the unchanged value and leaves CF/OF unchanged
+  (80386: all flags unchanged); \emph{defined:} OF = 0 for counts $>1$ (80386:
+  undefined); OF for count 1 as on the 80386.
+\item \insn{div}/\insn{idiv}/\insn{cdq}: flags unchanged \emph{(defined;}
+  80386: undefined).
+\end{enumerate}
+
+\section{Interrupts, exceptions, IDT}
+
+\begin{enumerate}
+\setcounter{enumi}{10}
+\item Exception subset: only vectors 0 (\vecc{\#DE}), 6 (\vecc{\#UD}), 8
+  (\vecc{\#DF}), 13 (\vecc{\#GP}), 14 (\vecc{\#PF}); no debug/NMI/breakpoint/
+  \insn{into}/\insn{bound}/task-related exceptions.
+\item IDT entries are 8 bytes (handler address + flags: present bit 0,
+  DPL bits 1--2), not gate descriptors; \insn{lidt} loads the base directly
+  from memory (no 6-byte pseudo-descriptor, no IDTR limit, no \insn{sidt}).
+\item \insn{iret} is privileged (ring 3 $\to$ \vecc{\#GP}); on the 80386 it
+  is not privileged per se.
+\item \vecc{\#DF} carries error code 0 and is also the T386-SX
+  paging-infrastructure failure (unreadable page tables or a present mapping
+  to a missing target); \vecc{\#GP} uses error code 0, and $n*8+2$ for
+  IDT-related errors (80386-style IDT bit + vector index).
+\item \vecc{\#PF} error code and \reg{cr2} follow the 80386 (bit 0 protection
+  violation, bit 1 write, bit 2 user).
+\item Priority among simultaneous pending interrupts: lowest vector first
+  (80386: class priority, faults before traps before NMI before INTR).
+\item Every entry clears IF; there are no interrupt gates vs. trap gates
+  (the 80386 trap gate keeps IF). \emph{Defined:} no interrupt shadow after
+  \insn{sti} --- the 80386 inhibits maskable interrupts until after the
+  instruction following \insn{sti}; the T386-SX accepts a pending interrupt
+  immediately after \insn{sti}.
+\item Ring switch loads \reg{esp} from \reg{ksp} instead of SS:ESP from the
+  TSS; there is no TSS, no task register, no task linking.
+\end{enumerate}
+
+\section{Memory management and protection}
+
+\begin{enumerate}
+\setcounter{enumi}{19}
+\item Two-level paging with 4~KiB pages like the 80386, but: the leaf entry
+  alone decides U/S and R/W (directory entries only need P); the A bit is
+  set only in the leaf entry (the 80386 sets it in both levels); no PWT/PCD
+  cache-control bits (reserved in the 1986 manual); no 4~MiB pages (no PS
+  bit). Bit 9 of a P=0 entry marks a swapped page, with the swap slot in bits
+  31--12 (bits 9--11 are ``available for system programmer use'' on the 80386).
+\item TLB: fully associative, configurable size (default 16), FIFO replacement;
+  flush exclusively by writing \reg{cr3} (any value), no \insn{invlpg}
+  (80486+). The 80386 TLB has 32 entries, 4-way set associative, and is
+  tested via TR6/TR7; the T386-SX offers deterministic fault injection instead.
+\item No real-address mode and no virtual 8086 mode; PG=0 is a flat
+  identity-mapped mode without protection. Direct illegal physical accesses
+  with PG=0 (outside RAM, or byte/unaligned MMIO) raise \vecc{\#GP}(0).
+\item Ring 0 ignores R/W like the 80386; ring 3 needs U/S for any access and
+  R/W for writes. Ring 0 may access user pages.
+\item No IOPL and no I/O permission bitmap: \insn{in}/\insn{out} are ring-0
+  only; ring 3 reaches only the console, through its user-mapped MMIO page.
+\end{enumerate}
+
+\section{Devices, process model, time}
+
+\begin{enumerate}
+\setcounter{enumi}{25}
+\item Devices (timer, console, swap) have 32-bit registers reachable via 8-bit
+  ports and MMIO; the 80386 has the 8237 DMA, 8259 PIC, 8254 PIT, etc.
+\item The process model (per-process page directory, syscall vector
+  \hex{80}, upcalls) replaces the 80386 task model (TSS, task gates).
+\item Logical time counts executed instructions and idle cycles, never
+  wall-clock time; the same start state, configuration (including seed), and
+  protocol produce the identical event sequence.
+\end{enumerate}

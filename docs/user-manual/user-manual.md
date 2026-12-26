@@ -59,9 +59,9 @@ Ausführung dagegen Schritt für Schritt.
 
 ### Beispiele und ihre Endzustände prüfen
 
-Die zwölf logischen Beispiele liegen unter [`examples/`](../examples/).
+Die zwölf logischen Beispiele liegen unter [`examples/`](../../examples/).
 Ihr erwartetes Verhalten und ihre Endzustände stehen in
-[`examples/README.md`](../examples/README.md). Alle Beispiele werden mit
+[`examples/README.md`](../../examples/README.md). Alle Beispiele werden mit
 folgendem Befehl Ende-zu-Ende geprüft:
 
 ```sh
@@ -646,8 +646,8 @@ In Kernelmodulen stehen `__kernel` für Ring-0-Funktionen und
 `__interrupt(n)` für IDT-Handler zur Verfügung. Handler müssen `void` sein,
 keine Parameter haben und einen Vektor von 0 bis 255 verwenden; jeder Vektor
 darf nur einmal belegt werden. Kernelmodule werden ohne `_start` erzeugt. Die
-Details stehen in [`sysc-codegen.md`](sysc-codegen.md) und
-[`upcalls.md`](upcalls.md).
+Details stehen in [`sysc-codegen.md`](../sysc-codegen.md) und
+[`upcalls.md`](../upcalls.md).
 
 Im Swing-Editor wählst du ein editierbares Trap-Handler-Dokument und
 klickst auf **Modul installieren**. SysC-Handler verwenden
@@ -716,7 +716,7 @@ Die Beispiele decken Hello World, Schleifen, Funktionsaufruf, Seitenfehler,
 Working Set, TLB, Timer, Kontextwechsel, Round Robin, Seitenersatz,
 Page-Fault-Handler und einen Ring-3-Zugriffskonflikt ab. Die vollständige
 zweisprachige Tabelle mit Dateien, Konfiguration und erwarteten Endzuständen
-steht in [`examples/README.md`](../examples/README.md).
+steht in [`examples/README.md`](../../examples/README.md).
 
 <a id="sec-limitations"></a>
 
@@ -749,5 +749,5 @@ Druckdialog als PDF exportiert werden. Zum erneuten Erzeugen der HTML-Dateien
 aus den Markdown-Quellen:
 
 ```sh
-python3 docs/export-user-manual.py
+python3 docs/user-manual/export-user-manual.py
 ```

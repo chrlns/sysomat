@@ -49,7 +49,7 @@ a { color: #075aa8; }
 </code></pre>
 <p>A new window opens with the sample program. The sample computes <code>10 + 20 - 5</code>, stores the result in the global variable <code>total</code>, and then jumps back to the beginning repeatedly. It produces no console output; the register, memory, and event views show its execution step by step.</p>
 <h3>Check the examples and their end states</h3>
-<p>The twelve logical examples are in <a href="../examples/"><code>examples/</code></a>. Their expected behavior and end states are documented in <a href="../examples/README.md"><code>examples/README.md</code></a>. Check all examples end to end with this command:</p>
+<p>The twelve logical examples are in <a href="../../examples/"><code>examples/</code></a>. Their expected behavior and end states are documented in <a href="../../examples/README.md"><code>examples/README.md</code></a>. Check all examples end to end with this command:</p>
 <pre><code class="language-sh">mvn -q -pl sysomat-ui -am \
   -Dtest=ExamplesTest,SyscExamplesTest \
   -Dsurefire.failIfNoSpecifiedTests=false test
@@ -190,7 +190,7 @@ message:
 <p>Pointers are 32-bit addresses. <code>p + n</code> and <code>p - n</code> scale by the element size; <code>p - q</code> returns the difference in elements. An array name refers to its first element. Constant index bounds are checked; non-constant indices are not checked at runtime. String literals are NUL-terminated <code>char*</code> values in the data segment. There are no escape sequences and no source comments in SysC.</p>
 <h3>Functions and kernel attributes</h3>
 <p>A user application needs <code>int main()</code> without parameters. The generator creates <code>_start</code>, calls <code>main</code>, and then performs <code>exit</code> with the return value. Arguments are passed from right to left, the caller removes them, the result returns in <code>eax</code>, and <code>ebx</code> and <code>ebp</code> remain preserved.</p>
-<p>Kernel modules provide <code>__kernel</code> for ring-0 functions and <code>__interrupt(n)</code> for IDT handlers. Handlers must return <code>void</code>, have no parameters, and use a vector from 0 to 255; each vector may be used only once. Kernel modules are generated without <code>_start</code>. Details are in <a href="sysc-codegen.md"><code>sysc-codegen.md</code></a> and <a href="upcalls.md"><code>upcalls.md</code></a>.</p>
+<p>Kernel modules provide <code>__kernel</code> for ring-0 functions and <code>__interrupt(n)</code> for IDT handlers. Handlers must return <code>void</code>, have no parameters, and use a vector from 0 to 255; each vector may be used only once. Kernel modules are generated without <code>_start</code>. Details are in <a href="../sysc-codegen.md"><code>sysc-codegen.md</code></a> and <a href="../upcalls.md"><code>upcalls.md</code></a>.</p>
 <p>In the Swing editor, select an editable trap-handler document and use <strong>Install module</strong>. SysC handlers use <code>__interrupt(n)</code>. Assembler handlers use a <code>.text</code> label <code>interrupt_&lt;vector&gt;:</code> (for example <code>interrupt_32:</code>; decimal and <code>0x</code> hexadecimal vectors are accepted); the new-document stub contains <code>interrupt_14:</code>. Vector <code>0x80</code> is installed with DPL 3 so ring-3 <code>int 0x80</code> works; all other vectors use DPL 0. <strong>Reset</strong> clears the installed guest gates, restores the Java handlers, and unloads the module.</p>
 <p>The same rules apply to every OS module type: the loader assigns each installation its own page range between <code>0xE0000000</code> and <code>0xEFFFFFFF</code>. The assembler records absolute 32-bit address references; relative branches with address-valued targets and numeric constants remain unchanged when the image moves. Numeric or otherwise unsafe branch targets, duplicate or overlapping relocations, and <code>equ</code> address expressions that cannot be relocated linearly are rejected before installation. Modules belonging to different components can therefore be active at the same time. During replacement, the new module is fully loaded and activated first; only then is the previous module of that component unmapped and its frames made reusable. If installation fails, the previous module remains active. Unloading is refused when a live or saved <code>eip</code> points to a frame being released, including through a direct-kernel-map alias, or when mappings, their permissions, or process links have changed. Breakpoints are raw virtual addresses and are not migrated automatically. Central <strong>Reset</strong> still restores the last session baseline, including its modules. Frames that cannot be assigned an owner in legacy snapshots remain reserved for safety.</p>
 <h3><code>asm</code> blocks</h3>
@@ -216,7 +216,7 @@ int main() {
 <p>This is the verified example <code>examples/10-replacement-user.sysc</code>. The <code>asm</code> lines are passed unchanged to the assembler. Global variables are accessible by name; local variables are not. The block also permits syscalls, device accesses, and MMIO.</p>
 <a id="sec-examples"></a>
 <h2>8. Examples</h2>
-<p>The examples cover Hello World, loops, function calls, page faults, working set, TLB, timer, context switch, round robin, replacement, page-fault handler, and a ring-3 access conflict. The complete bilingual table with files, configuration, and expected end states is in <a href="../examples/README.md"><code>examples/README.md</code></a>.</p>
+<p>The examples cover Hello World, loops, function calls, page faults, working set, TLB, timer, context switch, round robin, replacement, page-fault handler, and a ring-3 access conflict. The complete bilingual table with files, configuration, and expected end states is in <a href="../../examples/README.md"><code>examples/README.md</code></a>.</p>
 <a id="sec-limitations"></a>
 <h2>9. Limitations of this development stage</h2>
 <ul><li>Hexdump, disassembly, and stack are fixed read-only views without address</li></ul>
@@ -232,7 +232,7 @@ int main() {
 <p>Standalone HTML documents with embedded images are available in addition to this Markdown version:</p>
 <ul><li>German: <a href="user-manual.html">user-manual.html</a></li><li>English: <a href="user-manual-en.html">user-manual-en.html</a></li></ul>
 <p>The HTML files can be opened in a browser, printed, and exported as PDF through the print dialog. To regenerate the HTML files from the Markdown sources:</p>
-<pre><code class="language-sh">python3 docs/export-user-manual.py
+<pre><code class="language-sh">python3 docs/user-manual/export-user-manual.py
 </code></pre>
 </body>
 </html>
