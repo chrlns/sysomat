@@ -37,16 +37,19 @@ IDT bit set with the vector index), and \vecc{\#DF} carries 0.
 \section{Enabling and disabling interrupts}
 
 Maskable (device) interrupts are accepted only between instructions and only
-when \flag{IF}=1; \insn{cli}/\insn{sti} (ring 0) clear/set \flag{IF}. Every
-exception or interrupt entry clears \flag{IF}; \insn{iret} restores
-\reg{eflags} from the frame. \insn{hlt} with \flag{IF}=1 waits for the next
-interrupt; with \flag{IF}=0 it stops the machine.
+when \flag{IF}=1; \insn{cli}/\insn{sti} (ring 0) clear/set \flag{IF}. After
+\insn{sti}, they are inhibited until after the next instruction (the 80386
+interrupt shadow). That instruction executes first; \insn{cli} in it prevents
+delivery, while exceptions and software interrupts remain immediate. A
+following \insn{sti} starts a new shadow. Every exception or interrupt entry
+clears \flag{IF}; \insn{iret} restores \reg{eflags} from the frame. \insn{hlt}
+with \flag{IF}=1 waits for the next interrupt; with \flag{IF}=0 it stops the
+machine.
 
 \begin{deviation}
-On the 80386, after \insn{sti} (and after \insn{mov ss, ...}/\insn{pop ss})
-interrupts are inhibited until after the next instruction. The T386-SX accepts
-a pending interrupt immediately after \insn{sti}, before the next
-instruction executes.
+On the 80386, \insn{mov ss, ...}/\insn{pop ss} also inhibit interrupts until
+after the next instruction. The T386-SX has no segment registers and therefore
+no corresponding shadow for these instructions.
 \end{deviation}
 
 \section{Priority among simultaneous interrupts and exceptions}

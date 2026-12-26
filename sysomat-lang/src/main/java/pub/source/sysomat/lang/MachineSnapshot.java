@@ -49,9 +49,10 @@ import java.util.Map;
  * loader whose next step produces the same event as the original
  * (AGENTS.md section 4.7 determinism). The format is versioned; a
  * wrong magic or version is refused with an
- * {@link IllegalArgumentException}. Versions 1 and 2 remain readable. They
- * do not contain module ownership metadata, so frames leaked by the legacy
- * fixed-base installer cannot be reclaimed safely after such a restore.</p>
+ * {@link IllegalArgumentException}. Versions 1 through 4 remain readable.
+ * Versions 1 and 2 do not contain module ownership metadata, so frames
+ * leaked by the legacy fixed-base installer cannot be reclaimed safely after
+ * such a restore. Versions 3 and 4 predate the STI interrupt-shadow state.</p>
  *
  * <p>The class is headless and uses no forbidden API (AGENTS.md
  * section 3.2): it serializes to and from a byte array; file access
@@ -65,10 +66,14 @@ public final class MachineSnapshot {
     public static final int LEGACY_VERSION = 1;
     /** Original session form with pool and retained programs. */
     public static final int LEGACY_SESSION_VERSION = 2;
-    /** Machine snapshot with the kernel-module registry and frame free list. */
-    public static final int VERSION = 3;
-    /** Session snapshot with module registry and frame free list. */
-    public static final int SESSION_VERSION = 4;
+    /** Legacy machine snapshot with the kernel-module registry and free list. */
+    public static final int LEGACY_MODULE_VERSION = 3;
+    /** Legacy session snapshot with the module registry and free list. */
+    public static final int LEGACY_MODULE_SESSION_VERSION = 4;
+    /** Machine snapshot with the STI interrupt-shadow state. */
+    public static final int VERSION = 5;
+    /** Session snapshot with the STI interrupt-shadow state. */
+    public static final int SESSION_VERSION = 6;
 
     private static final int MAX_PROGRAM_COUNT = 100_000;
     private static final int MAX_COLLECTION_COUNT = 1_000_000;
@@ -82,19 +87,32 @@ public final class MachineSnapshot {
     private static final int TIMING_RECORD_BYTES = 3 * 4 + 3 * 8 + 2 * 4;
 
     private static boolean isSessionVersion(int version) {
-        return version == LEGACY_SESSION_VERSION || version == SESSION_VERSION;
+        return version == LEGACY_SESSION_VERSION
+                || version == LEGACY_MODULE_SESSION_VERSION
+                || version == SESSION_VERSION;
     }
 
     private static boolean hasModuleState(int version) {
+        return version == LEGACY_MODULE_VERSION
+                || version == LEGACY_MODULE_SESSION_VERSION
+                || version == VERSION || version == SESSION_VERSION;
+    }
+
+    private static boolean hasInterruptShadow(int version) {
         return version == VERSION || version == SESSION_VERSION;
+    }
+
+    private static boolean isSupportedVersion(int version) {
+        return version == LEGACY_VERSION || isSessionVersion(version)
+                || hasModuleState(version);
     }
 
     private MachineSnapshot() {
     }
 
     /**
-     * Saves the whole machine behind the loader as version 3, including the
-     * kernel-module registry and loader-frame free list.
+     * Saves the whole machine behind the loader as version 5, including the
+     * kernel-module registry, loader-frame free list and STI interrupt shadow.
      *
      * @param loader the machine to save, not {@code null}
      * @return the portable byte sequence
@@ -104,10 +122,11 @@ public final class MachineSnapshot {
     }
 
     /**
-     * Saves a machine for a GUI session as version 4. Unlike
+     * Saves a machine for a GUI session as version 6. Unlike
      * {@link #save(Loader)}, this version also carries the frame-pool
      * configuration, Java FIFO replacement setting, retained user program
-     * images, module registry, and loader-frame free list. Legacy LRU/Clock
+     * images, module registry, loader-frame free list and STI interrupt
+     * shadow. Legacy LRU/Clock
      * strategy names are migrated to FIFO when read.
      *
      * @param loader the machine to save, not {@code null}
@@ -157,6 +176,9 @@ public final class MachineSnapshot {
                 out.writeInt(vector);
             }
             out.writeBoolean(loader.getCpu().isPendingCrashAfterIret());
+            if (hasInterruptShadow(version)) {
+                out.writeBoolean(loader.getCpu().isInterruptShadowActive());
+            }
             List<Integer> breakpoints = loader.getCpu().getBreakpoints();
             out.writeInt(breakpoints.size());
             for (int address : breakpoints) {
@@ -321,8 +343,7 @@ public final class MachineSnapshot {
         try {
             int magic = in.readInt();
             int version = in.readInt();
-            if (magic != MAGIC || (version != LEGACY_VERSION
-                    && !isSessionVersion(version) && version != VERSION)) {
+            if (magic != MAGIC || !isSupportedVersion(version)) {
                 throw new IllegalArgumentException(
                         "unknown snapshot format: magic=0x"
                                 + Integer.toHexString(magic)
@@ -366,6 +387,9 @@ public final class MachineSnapshot {
             }
             loader.getCpu().restorePendingInterrupts(pending);
             loader.getCpu().setPendingCrashAfterIret(in.readBoolean());
+            if (hasInterruptShadow(version)) {
+                loader.getCpu().setInterruptShadowActive(in.readBoolean());
+            }
             int breakpointCount = readCount(in, MAX_COLLECTION_COUNT, 4);
             List<Integer> breakpoints = new ArrayList<>();
             for (int i = 0; i < breakpointCount; i++) {

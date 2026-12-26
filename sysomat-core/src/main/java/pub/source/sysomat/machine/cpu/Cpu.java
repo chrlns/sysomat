@@ -37,9 +37,10 @@ public interface Cpu {
     /**
      * Executes exactly one instruction at {@code eip}, or one pending
      * interrupt delivery when the CPU runs with interrupts enabled
-     * (AGENTS.md section 4.3). Instruction fetch does not emit events;
-     * every state change is reported to the registered
-     * {@link CpuListener}s with old and new values.
+     * (AGENTS.md section 4.3). After {@code sti}, the following instruction
+     * executes before a pending maskable interrupt is delivered. Instruction
+     * fetch does not emit events; every state change is reported to the
+     * registered {@link CpuListener}s with old and new values.
      *
      * <p>Faults are precise (AGENTS.md section 4.3): they are raised
      * before partial changes and leave {@code eip} pointing at the
@@ -57,8 +58,8 @@ public interface Cpu {
     /**
      * Resets the CPU to its power-on state: all registers zero, CPL 0,
      * state {@link CpuState#RUNNING}, logical time zero, no pending
-     * interrupts. Memory, breakpoints and registered Java handlers are
-     * not touched here.
+     * interrupts and no STI interrupt shadow. Memory, breakpoints and
+     * registered Java handlers are not touched here.
      */
     void reset();
 
@@ -163,9 +164,10 @@ public interface Cpu {
 
     /**
      * Requests an external interrupt: the vector becomes pending and is
-     * delivered at the next {@link #step()} with interrupts enabled
-     * (lowest vector first when several are pending, AGENTS.md section
-     * 4.3). A pending interrupt also wakes a {@link CpuState#WAITING}
+     * delivered at the next {@link #step()} with interrupts enabled, subject
+     * to the STI interrupt shadow (lowest vector first when several are
+     * pending, AGENTS.md section 4.3). A pending interrupt also wakes a
+     * {@link CpuState#WAITING}
      * CPU. Requesting the same vector twice has no further effect.
      *
      * @param vector the vector, 0 to 255

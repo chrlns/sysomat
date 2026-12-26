@@ -217,6 +217,36 @@ class SnapshotTest {
     }
 
     @Test
+    void interruptShadowSurvivesMachineAndSessionRoundTrips() {
+        for (boolean session : new boolean[] {false, true}) {
+            Loader loader = new Loader(RAM);
+            loader.getCpu().setInterruptShadowActive(true);
+            byte[] image = session ? MachineSnapshot.saveForSession(loader)
+                    : MachineSnapshot.save(loader);
+
+            Loader restored = MachineSnapshot.restore(image);
+            assertTrue(restored.getCpu().isInterruptShadowActive(),
+                    session ? "session snapshot" : "machine snapshot");
+        }
+    }
+
+    @Test
+    void moduleSnapshotsWithoutShadowRemainReadable() {
+        for (boolean session : new boolean[] {false, true}) {
+            Loader loader = new Loader(RAM);
+            loader.getCpu().setInterruptShadowActive(true);
+            byte[] current = session ? MachineSnapshot.saveForSession(loader)
+                    : MachineSnapshot.save(loader);
+
+            Loader restored = MachineSnapshot.restore(
+                    withoutInterruptShadow(current, session));
+            assertEquals(false, restored.getCpu().isInterruptShadowActive(),
+                    session ? "legacy session snapshot"
+                            : "legacy machine snapshot");
+        }
+    }
+
+    @Test
     void theProtocolRecordsExternalInterventions() throws Exception {
         Loader loader = threeProcessMachine();
         EventLog log = new EventLog();
@@ -339,6 +369,34 @@ class SnapshotTest {
                 // The bounded parser rejects the header before allocation.
             }
         }
+    }
+
+    /** Removes the version-5/6 shadow byte and selects version 3/4. */
+    private static byte[] withoutInterruptShadow(byte[] image, boolean session) {
+        int offset = (session ? 6 : 5) * Integer.BYTES;
+        if (session) {
+            offset += 2 + utfLength(image, offset);
+        }
+        int ramLength = getInt(image, offset);
+        offset += Integer.BYTES + ramLength;
+        int registersLength = getInt(image, offset);
+        assertEquals(Registers.SERIAL_SIZE, registersLength);
+        offset += Integer.BYTES + registersLength;
+
+        int cursor = offset + Integer.BYTES + Long.BYTES;
+        int pendingCount = getInt(image, cursor);
+        cursor += Integer.BYTES + pendingCount * Integer.BYTES;
+        cursor += 1; // pendingCrashAfterIret
+        int shadowOffset = cursor;
+        assertEquals(1, image[shadowOffset], "fixture has an active shadow");
+
+        byte[] legacy = new byte[image.length - 1];
+        System.arraycopy(image, 0, legacy, 0, shadowOffset);
+        System.arraycopy(image, shadowOffset + 1, legacy, shadowOffset,
+                image.length - shadowOffset - 1);
+        putInt(legacy, 4, session ? MachineSnapshot.LEGACY_MODULE_SESSION_VERSION
+                : MachineSnapshot.LEGACY_MODULE_VERSION);
+        return legacy;
     }
 
     /** Sets the same legacy strategy in the session header and handler. */

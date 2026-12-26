@@ -452,6 +452,144 @@ class InterruptGoldenTest extends GoldenTestBase {
         assertEquals(CODE + 0x30, cpu.getRegisters().getEip());
     }
 
+    // --- STI interrupt shadow (issue #64) ---
+
+    @Test
+    void stiDelaysPendingInterruptUntilFollowingInstruction() {
+        List<Integer> delivered = new ArrayList<>();
+        cpu.registerInterruptHandler(32, 0, (vector, frame, registers) ->
+                delivered.add(vector));
+        cpu.getRegisters().setEsp(USTACK);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, InstrBuilder.of(OpCodes.STI).build());
+        load(CODE + 0x10, InstrBuilder.of(OpCodes.NOP).build());
+        load(CODE + 0x20, InstrBuilder.of(OpCodes.NOP).build());
+        cpu.requestInterrupt(32);
+
+        cpu.step();
+        assertEquals(CODE + 0x10, cpu.getRegisters().getEip());
+        assertTrue(cpu.isInterruptShadowActive());
+        assertTrue(cpu.isInterruptPending(32));
+        assertEquals(List.of(), delivered);
+
+        cpu.step();
+        assertEquals(CODE + 0x20, cpu.getRegisters().getEip());
+        assertFalse(cpu.isInterruptShadowActive());
+        assertEquals(List.of(), delivered);
+
+        cpu.step();
+        assertEquals(List.of(32), delivered);
+        assertEquals(CODE + 0x20, cpu.getRegisters().getEip());
+    }
+
+    @Test
+    void cliInShadowPreventsPendingInterruptDelivery() {
+        List<Integer> delivered = new ArrayList<>();
+        cpu.registerInterruptHandler(32, 0, (vector, frame, registers) ->
+                delivered.add(vector));
+        cpu.getRegisters().setEsp(USTACK);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, InstrBuilder.of(OpCodes.STI).build());
+        load(CODE + 0x10, InstrBuilder.of(OpCodes.CLI).build());
+        load(CODE + 0x20, InstrBuilder.of(OpCodes.NOP).build());
+        cpu.requestInterrupt(32);
+
+        cpu.step();
+        cpu.step();
+
+        assertEquals(CODE + 0x20, cpu.getRegisters().getEip());
+        assertFalse(cpu.getRegisters().getFlag(Registers.FLAG_IF));
+        assertFalse(cpu.isInterruptShadowActive());
+        assertTrue(cpu.isInterruptPending(32));
+        assertEquals(List.of(), delivered);
+    }
+
+    @Test
+    void repeatedStiStartsAnotherShadow() {
+        List<Integer> delivered = new ArrayList<>();
+        cpu.registerInterruptHandler(32, 0, (vector, frame, registers) ->
+                delivered.add(vector));
+        cpu.getRegisters().setEsp(USTACK);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, InstrBuilder.of(OpCodes.STI).build());
+        load(CODE + 0x10, InstrBuilder.of(OpCodes.STI).build());
+        load(CODE + 0x20, InstrBuilder.of(OpCodes.NOP).build());
+        cpu.requestInterrupt(32);
+
+        cpu.step();
+        cpu.step();
+        assertEquals(CODE + 0x20, cpu.getRegisters().getEip());
+        assertTrue(cpu.isInterruptShadowActive());
+
+        cpu.step();
+        assertEquals(CODE + 0x30, cpu.getRegisters().getEip());
+        assertFalse(cpu.isInterruptShadowActive());
+        assertEquals(List.of(), delivered);
+
+        cpu.step();
+        assertEquals(List.of(32), delivered);
+    }
+
+    @Test
+    void hltInShadowExecutesBeforePendingInterrupt() {
+        List<Integer> delivered = new ArrayList<>();
+        cpu.registerInterruptHandler(32, 0, (vector, frame, registers) ->
+                delivered.add(vector));
+        cpu.getRegisters().setEsp(USTACK);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, InstrBuilder.of(OpCodes.STI).build());
+        load(CODE + 0x10, InstrBuilder.of(OpCodes.HLT).build());
+        load(CODE + 0x20, InstrBuilder.of(OpCodes.NOP).build());
+        cpu.requestInterrupt(32);
+
+        cpu.step();
+        cpu.step();
+        assertEquals(CpuState.WAITING, cpu.getState());
+        assertEquals(CODE + 0x20, cpu.getRegisters().getEip());
+        assertFalse(cpu.isInterruptShadowActive());
+        assertEquals(List.of(), delivered);
+
+        cpu.step();
+        assertEquals(CpuState.RUNNING, cpu.getState());
+        assertEquals(List.of(32), delivered);
+        assertEquals(CODE + 0x20, cpu.getRegisters().getEip());
+    }
+
+    @Test
+    void exceptionInShadowIsDeliveredBeforeExternalInterrupt() {
+        List<Integer> delivered = new ArrayList<>();
+        cpu.registerInterruptHandler(0, 0, (vector, frame, registers) ->
+                delivered.add(vector));
+        cpu.registerInterruptHandler(32, 0, (vector, frame, registers) ->
+                delivered.add(vector));
+        cpu.getRegisters().setEsp(USTACK);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, InstrBuilder.of(OpCodes.STI).build());
+        load(CODE + 0x10, InstrBuilder.of(OpCodes.DIV).reg(EBX).build());
+        cpu.requestInterrupt(32);
+
+        cpu.step();
+        cpu.step();
+        assertEquals(List.of(0), delivered,
+                "the fault is not masked by the STI shadow");
+        assertTrue(cpu.isInterruptPending(32));
+        assertFalse(cpu.isInterruptShadowActive());
+
+        cpu.step();
+        assertEquals(List.of(0, 32), delivered);
+    }
+
+    @Test
+    void resetClearsInterruptShadow() {
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, InstrBuilder.of(OpCodes.STI).build());
+        cpu.step();
+        assertTrue(cpu.isInterruptShadowActive());
+
+        cpu.reset();
+        assertFalse(cpu.isInterruptShadowActive());
+    }
+
     // --- exceptions through Java handlers ---
 
     @Test

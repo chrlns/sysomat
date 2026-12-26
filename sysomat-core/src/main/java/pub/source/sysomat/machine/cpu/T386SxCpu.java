@@ -61,6 +61,7 @@ public class T386SxCpu implements Cpu {
     private CpuState state = CpuState.RUNNING;
     private long logicalTime;
     private boolean pendingCrashAfterIret;
+    private boolean interruptShadow;
     private Tlb tlb;
 
     /**
@@ -137,7 +138,15 @@ public class T386SxCpu implements Cpu {
             }
             setState(CpuState.RUNNING);
         }
-        if (registers.getFlag(Registers.FLAG_IF) && !pendingInterrupts.isEmpty()) {
+        // STI inhibits maskable interrupts until the following instruction
+        // has executed (80386 PRM, p. 400). Consume the shadow before
+        // executing that instruction: a following STI can establish a new
+        // shadow, while cli, a fault, int and iret all finish this one.
+        boolean inInterruptShadow = interruptShadow;
+        interruptShadow = false;
+        if (!inInterruptShadow
+                && registers.getFlag(Registers.FLAG_IF)
+                && !pendingInterrupts.isEmpty()) {
             deliverWithCascade(pendingInterrupts.pollFirst(), -1, registers.getEip());
             logicalTime++;
             return;
@@ -271,6 +280,7 @@ public class T386SxCpu implements Cpu {
         logicalTime = 0;
         pendingInterrupts.clear();
         pendingCrashAfterIret = false;
+        interruptShadow = false;
     }
 
     // --- snapshot support (task T5.4) ----------------------------------
@@ -310,6 +320,25 @@ public class T386SxCpu implements Cpu {
      */
     public void setPendingCrashAfterIret(boolean pending) {
         pendingCrashAfterIret = pending;
+    }
+
+    /**
+     * Whether maskable interrupt recognition is inhibited until the next
+     * instruction has executed because of {@code sti}.
+     *
+     * @return whether the STI interrupt shadow is active
+     */
+    public boolean isInterruptShadowActive() {
+        return interruptShadow;
+    }
+
+    /**
+     * Sets the STI interrupt shadow directly (snapshot restore).
+     *
+     * @param active whether the shadow is active
+     */
+    public void setInterruptShadowActive(boolean active) {
+        interruptShadow = active;
     }
 
     /**
@@ -963,6 +992,7 @@ public class T386SxCpu implements Cpu {
                 ? eflags | Registers.FLAG_IF
                 : eflags & ~Registers.FLAG_IF;
         writeRegister(RegisterId.EFLAGS, newEflags);
+        interruptShadow = enable;
         return nextEip();
     }
 

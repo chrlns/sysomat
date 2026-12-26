@@ -311,8 +311,12 @@ the entry eflags live in the frame.
 a vector without any gate raises #GP with error code `n*8+2`. The gate
 is the IDT entry when present, otherwise the Java registration.
 External interrupts are delivered between instructions, only when IF=1,
-and the lowest vector goes first when several are pending. A pending
-interrupt also wakes a waiting CPU.
+and the lowest vector goes first when several are pending. After `sti`,
+maskable interrupts are inhibited until after the next instruction (the
+80386 interrupt shadow): that instruction executes first, unless it is
+`cli`, which clears IF and prevents delivery. Exceptions and software
+interrupts are not masked by the shadow; a following `sti` starts a new
+shadow. A pending interrupt also wakes a waiting CPU.
 
 ### 5.4 iret
 

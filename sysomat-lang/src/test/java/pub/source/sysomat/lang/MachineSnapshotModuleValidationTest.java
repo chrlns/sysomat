@@ -161,6 +161,10 @@ class MachineSnapshotModuleValidationTest {
         cursor.readLong();
         cursor.skip(cursor.readInt() * Integer.BYTES);
         cursor.readBoolean();
+        if (version == MachineSnapshot.VERSION
+                || version == MachineSnapshot.SESSION_VERSION) {
+            cursor.readBoolean(); // STI interrupt shadow
+        }
         cursor.skip(cursor.readInt() * Integer.BYTES);
         cursor.readInt();
         cursor.readBoolean();

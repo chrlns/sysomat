@@ -129,7 +129,7 @@ There is no segmentation and no GDT. `esi` and `edi` are not part of Teneon T386
 - Every entry clears IF; `iret` restores `eflags`.
 - Exceptions are precise: the triggering instruction leaves no partial changes, `eip` points to it, and after `iret` it is repeated. For `int`, `eip` points to the following instruction.
 - If delivery of an exception fails, #DF follows; if that also fails, the machine is "crashed".
-- Interrupts are accepted only between instructions; if several are pending, the lowest vector is accepted first.
+- Interrupts are accepted only between instructions; if several are pending, the lowest vector is accepted first. After `sti`, maskable interrupts are inhibited until after the next instruction (the 80386 interrupt shadow). A `cli` in that instruction prevents delivery; exceptions and software interrupts are still delivered immediately, and a following `sti` starts a new shadow.
 
 ### 4.4 Memory and MMU
 

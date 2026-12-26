@@ -196,10 +196,8 @@ Chapter~\ref{ch:systems-architecture}.
 
 \begin{deviation}
 On the 80386, \insn{cli}/\insn{sti} are allowed when CPL $\le$ IOPL, not only
-in ring 0, and after \insn{sti} maskable interrupts are inhibited until after
-the \emph{next} instruction (interrupt shadow), so the instruction after
-\insn{sti} always executes first. The T386-SX has no IOPL and requires ring
-0; it accepts a pending interrupt immediately after \insn{sti}, before the
-next instruction. Code that relies on the 80386 shadow (\insn{sti} followed by
-a critical instruction) must use a different sequence on the T386-SX.
+in ring 0. The T386-SX has no IOPL and requires ring 0. Both profiles inhibit
+maskable interrupts after \insn{sti} until after the \emph{next} instruction
+(interrupt shadow), so that instruction executes first; \insn{cli} in that
+instruction prevents delivery. A following \insn{sti} starts a new shadow.
 \end{deviation}

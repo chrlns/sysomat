@@ -70,10 +70,8 @@ the 80386 leaves undefined.
 \item Priority among simultaneous pending interrupts: lowest vector first
   (80386: class priority, faults before traps before NMI before INTR).
 \item Every entry clears IF; there are no interrupt gates vs. trap gates
-  (the 80386 trap gate keeps IF). \emph{Defined:} no interrupt shadow after
-  \insn{sti} --- the 80386 inhibits maskable interrupts until after the
-  instruction following \insn{sti}; the T386-SX accepts a pending interrupt
-  immediately after \insn{sti}.
+  (the 80386 trap gate keeps IF). The STI interrupt shadow itself follows
+  the 80386 and is described in Chapter~\ref{ch:exceptions-interrupts}.
 \item Ring switch loads \reg{esp} from \reg{ksp} instead of SS:ESP from the
   TSS; there is no TSS, no task register, no task linking.
 \end{enumerate}
