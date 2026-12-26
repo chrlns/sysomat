@@ -5,11 +5,14 @@ While preparing this manual, the T386-SX specification (`AGENTS.md` section 4,
 against the original Intel 80386 Programmer's Reference Manual (1986, in
 `../references/`). The deliberate simplifications are collected in
 Appendix D of the manual. The following points were found to be
-**undocumented** differences; they are written here as ready-to-file
-GitHub issue texts (issue creation was not possible from the agent session:
-the GitHub App has read-only access, HTTP 403 on issue/comment creation).
+**undocumented** differences; they are filed as GitHub issues (the full
+texts remain below for reference):
 
-## 1. `sti` does not delay interrupt recognition by one instruction (80386 interrupt shadow)
+1. `sti` interrupt shadow — [#64](https://github.com/chrlns/sysomat/issues/64)
+2. `ISA.md` section 2 flag table gaps — [#65](https://github.com/chrlns/sysomat/issues/65)
+3. PDE accessed bit never set — [#66](https://github.com/chrlns/sysomat/issues/66)
+
+## 1. `sti` does not delay interrupt recognition by one instruction (80386 interrupt shadow) — issue #64
 
 **Finding.** On the Intel 80386, after `sti` (and after `mov ss, ...` /
 `pop ss`) maskable interrupts are inhibited until after the *next*
@@ -37,7 +40,7 @@ deviation.
 `cli`, `sti` with a pending vector, then assert whether the instruction
 after `sti` or the interrupt runs first).
 
-## 2. `docs/ISA.md` section 2 flag table is incomplete against the implementation and the 80386
+## 2. `docs/ISA.md` section 2 flag table is incomplete against the implementation and the 80386 — issue #65
 
 **Finding.** The flag table in `docs/ISA.md` section 2 omits `imul`.
 The implementation (`T386SxCpu.executeImul`) sets CF=OF=1 on truncation
@@ -58,7 +61,7 @@ T386-SX definition (the PRM Appendix B does this).
 overflow)`), `executeShift` (n==0 branch), 80386 PRM 1986 Appendices B/C
 (p. 417-420).
 
-## 3. The page-directory A bit is never set (80386 sets A in both levels)
+## 3. The page-directory A bit is never set (80386 sets A in both levels) — issue #66
 
 **Finding.** The 80386 sets the accessed bit in *both* the page directory
 entry and the page table entry before an access (80386 PRM 1986,
