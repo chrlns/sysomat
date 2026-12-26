@@ -12,19 +12,25 @@ package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowEvent;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JSlider;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
@@ -110,7 +116,7 @@ class MainWindowSmokeTest {
                         MachineControls.class).get(0);
                 JSlider tempo = SwingTestSupport.find(controls, JSlider.class)
                         .get(0);
-                tempo.setValue(MachineController.MIN_INSTRUCTIONS_PER_SECOND);
+                tempo.setValue(tempo.getMinimum());
                 run[0].doClick();
             });
             awaitEdt("run started", () -> pause[0].isEnabled());
@@ -132,6 +138,101 @@ class MainWindowSmokeTest {
                 SwingUtilities.invokeAndWait(() -> window[0].dispose());
             }
         }
+    }
+
+    @Test
+    @Timeout(60)
+    @DisplayName("unsaved work guard protects New, Open, Exit and window close")
+    void unsavedWorkGuardProtectsSessionActions() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(),
+                "requires a display; run scripts/smoke-gui.sh under Xvfb");
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MainWindow[] window = new MainWindow[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window[0] = new MainWindow(model);
+                window[0].setVisible(true);
+                model.getProjectModel().getSelected().getModel()
+                        .setSource("section .text\nstart: nop\n");
+            });
+            MainWindow main = window[0];
+            Loader original = model.getLoader();
+
+            assertCancelledSessionAction(main, model,
+                    model.getMessages().get("file.new"), original);
+            assertCancelledSessionAction(main, model,
+                    model.getMessages().get("file.open"), original);
+            assertCancelledSessionAction(main, model,
+                    model.getMessages().get("file.exit"), original);
+
+            SwingUtilities.invokeLater(() -> main.dispatchEvent(
+                    new WindowEvent(main, WindowEvent.WINDOW_CLOSING)));
+            clickUnsavedOption("Cancel");
+            assertSame(original, model.getLoader());
+            assertTrue(model.isDirty());
+            assertTrue(main.isDisplayable());
+
+            SwingUtilities.invokeLater(() -> menuItem(main,
+                    model.getMessages().get("file.new")).doClick());
+            clickUnsavedOption("Discard");
+            awaitEdt("discarded project was replaced", () ->
+                    model.getLoader() != original && !model.isDirty());
+            assertTrue(main.isDisplayable());
+        } finally {
+            if (window[0] != null) {
+                SwingUtilities.invokeAndWait(() -> window[0].dispose());
+            }
+        }
+    }
+
+    private static void assertCancelledSessionAction(MainWindow main,
+            AppModel model, String itemText, Loader original) throws Exception {
+        SwingUtilities.invokeLater(() -> menuItem(main, itemText).doClick());
+        clickUnsavedOption("Cancel");
+        assertSame(original, model.getLoader());
+        assertTrue(model.isDirty());
+        assertTrue(main.isDisplayable());
+    }
+
+    private static void clickUnsavedOption(String option) throws Exception {
+        awaitEdt("unsaved confirmation " + option, () -> {
+            JDialog dialog = unsavedDialog();
+            if (dialog == null) {
+                return false;
+            }
+            return SwingTestSupport.find(dialog, JButton.class).stream()
+                    .filter(button -> option.equals(button.getText()))
+                    .findFirst()
+                    .map(button -> {
+                        button.doClick();
+                        return true;
+                    })
+                    .orElse(false);
+        });
+        awaitEdt("unsaved confirmation closed", () ->
+                unsavedDialog() == null);
+    }
+
+    private static JDialog unsavedDialog() {
+        for (Window window : Window.getWindows()) {
+            if (window instanceof JDialog dialog && dialog.isShowing()
+                    && "Unsaved changes".equals(dialog.getTitle())) {
+                return dialog;
+            }
+        }
+        return null;
+    }
+
+    private static JMenuItem menuItem(MainWindow main, String text) {
+        var menu = main.getJMenuBar().getMenu(0);
+        for (int i = 0; i < menu.getItemCount(); i++) {
+            JMenuItem item = menu.getItem(i);
+            if (item != null && text.equals(item.getText())) {
+                return item;
+            }
+        }
+        throw new AssertionError("missing menu item " + text);
     }
 
     private static JButton button(Container root, String text) {

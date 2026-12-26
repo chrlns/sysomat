@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -72,6 +73,26 @@ class ProgramEditorModelTest {
         model.markBuilt();
         model.requestBuild();
         assertEquals(true, model.isBuildRequired());
+    }
+
+    @Test
+    @DisplayName("dirty state survives builds and is cleared only by saving")
+    void tracksDirtyState() {
+        ProgramEditorModel model = new ProgramEditorModel(
+                ProgramEditorModel.Language.ASSEMBLER, "section .text\n");
+        assertFalse(model.isDirty());
+
+        model.setSource("section .text\nstart: nop\n");
+        model.markBuilt();
+        assertTrue(model.isDirty(), "building is not saving");
+        model.markSaved();
+        assertFalse(model.isDirty());
+
+        model.setLanguage(ProgramEditorModel.Language.SYSC);
+        assertTrue(model.isDirty());
+        model.markSaved();
+        model.newProgram(ProgramEditorModel.Language.ASSEMBLER);
+        assertTrue(model.isDirty());
     }
 
     @Test

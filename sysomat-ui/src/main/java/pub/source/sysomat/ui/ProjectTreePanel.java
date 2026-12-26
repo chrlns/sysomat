@@ -75,6 +75,8 @@ final class ProjectTreePanel extends JPanel {
     private final JComboBox<String> kindBox = new JComboBox<>();
     private final JButton newButton = new JButton();
     private final JButton openButton = new JButton();
+    private final JButton renameButton = new JButton();
+    private final JButton deleteButton = new JButton();
     private Consumer<ProjectModel.Document> selectionHandler = document -> { };
     private boolean adjusting;
 
@@ -116,6 +118,8 @@ final class ProjectTreePanel extends JPanel {
         controls.add(kindBox);
         controls.add(newButton);
         controls.add(openButton);
+        controls.add(renameButton);
+        controls.add(deleteButton);
         add(controls, BorderLayout.NORTH);
         hintLabel.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
         add(hintLabel, BorderLayout.SOUTH);
@@ -123,6 +127,8 @@ final class ProjectTreePanel extends JPanel {
         kindLabel.setLabelFor(kindBox);
         newButton.addActionListener(event -> showNewDocumentDialog());
         openButton.addActionListener(event -> chooseDocument());
+        renameButton.addActionListener(event -> renameSelectedDocument());
+        deleteButton.addActionListener(event -> deleteSelectedDocument());
     }
 
     /**
@@ -147,6 +153,10 @@ final class ProjectTreePanel extends JPanel {
             hintLabel.setText(messages().get("project.hint"));
             newButton.setText(messages().get("project.new"));
             openButton.setText(messages().get("project.open"));
+            renameButton.setText(messages().get("project.rename"));
+            deleteButton.setText(messages().get("project.delete"));
+            renameButton.setToolTipText(messages().get("project.rename.title"));
+            deleteButton.setToolTipText(messages().get("project.delete.title"));
             kindBox.removeAllItems();
             for (ProjectModel.Kind kind : ProjectModel.Kind.values()) {
                 kindBox.addItem(messages().get(kindKey(kind)));
@@ -191,6 +201,7 @@ final class ProjectTreePanel extends JPanel {
         } finally {
             adjusting = false;
         }
+        updateDocumentButtons();
     }
 
     private void selectNode(ProjectModel.Document selected) {
@@ -222,6 +233,22 @@ final class ProjectTreePanel extends JPanel {
             ProjectModel.Document document = (ProjectModel.Document) value;
             projectModel.select(document);
             selectionHandler.accept(document);
+        }
+        updateDocumentButtons();
+    }
+
+    /** Enables document actions only for an editable, non-active document. */
+    private void updateDocumentButtons() {
+        ProjectModel.Document selected = projectModel.getSelected();
+        boolean editable = selected != null && selected.isEditable();
+        renameButton.setEnabled(editable);
+        deleteButton.setEnabled(appModel.canDeleteDocument(selected));
+        if (selected != null && !appModel.canDeleteDocument(selected)) {
+            String key = projectModel.getDocuments().size() <= 1
+                    ? "project.delete.last" : "project.delete.installed";
+            deleteButton.setToolTipText(messages().get(key));
+        } else {
+            deleteButton.setToolTipText(messages().get("project.delete.title"));
         }
     }
 
@@ -257,6 +284,66 @@ final class ProjectTreePanel extends JPanel {
             current = (DefaultMutableTreeNode) current.getParent();
         }
         return null;
+    }
+
+    /** Renames the selected editable document through a localized dialog. */
+    private void renameSelectedDocument() {
+        ProjectModel.Document selected = projectModel.getSelected();
+        if (selected == null || !selected.isEditable()) {
+            return;
+        }
+        Object choice = JOptionPane.showInputDialog(this,
+                messages().get("project.rename.message"),
+                messages().get("project.rename.title"),
+                JOptionPane.QUESTION_MESSAGE, null, null, selected.getName());
+        String name = choice == null ? null : choice.toString();
+        if (name == null || name.isBlank() || name.equals(selected.getName())) {
+            return;
+        }
+        try {
+            appModel.renameDocument(selected, name);
+            rebuild();
+            selectionHandler.accept(selected);
+        } catch (RuntimeException e) {
+            showDocumentError(messages().get("project.rename.title"),
+                    messages().get("project.rename.failed"));
+        }
+    }
+
+    /** Deletes the selected document after an explicit confirmation. */
+    private void deleteSelectedDocument() {
+        ProjectModel.Document selected = projectModel.getSelected();
+        if (selected == null || !selected.isEditable()) {
+            return;
+        }
+        if (!appModel.canDeleteDocument(selected)) {
+            String key = projectModel.getDocuments().size() <= 1
+                    ? "project.delete.last" : "project.delete.installed";
+            JOptionPane.showMessageDialog(this, messages().get(key),
+                    messages().get("project.delete.title"),
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int choice = JOptionPane.showConfirmDialog(this,
+                messages().get("project.delete.message", selected.getName()),
+                messages().get("project.delete.title"),
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (choice != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            appModel.deleteDocument(selected);
+            rebuild();
+            selectionHandler.accept(projectModel.getSelected());
+        } catch (RuntimeException e) {
+            showDocumentError(messages().get("project.delete.title"),
+                    messages().get("project.delete.failed"));
+        }
+    }
+
+    private void showDocumentError(String title, String detail) {
+        JOptionPane.showMessageDialog(this, String.valueOf(detail), title,
+                JOptionPane.ERROR_MESSAGE);
     }
 
     /** Opens the language choice for a new document. */

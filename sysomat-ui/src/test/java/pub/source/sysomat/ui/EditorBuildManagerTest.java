@@ -238,7 +238,8 @@ class EditorBuildManagerTest {
         ProgramEditorModel editor = new ProgramEditorModel(
                 ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
                         "section .text", "org 0xE0000000",
-                        "interrupt_14:", "    iret"));
+                        "interrupt_14:", "    push eax", "    pop eax",
+                        "    add esp, 4", "    iret"));
         try (MachineController controller = new MachineController(old)) {
             bindController(model, controller);
             EditorBuildManager manager = new EditorBuildManager(model,

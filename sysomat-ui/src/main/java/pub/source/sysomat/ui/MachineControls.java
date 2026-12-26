@@ -41,11 +41,17 @@ public final class MachineControls extends JPanel {
     private final JButton pauseButton = new JButton();
     /** Button resetting the machine to its initial state. */
     private final JButton resetButton = new JButton();
-    /** Slider selecting the execution speed in instructions per second. */
-    private final JSlider tempoSlider = new JSlider(
-            MachineController.MIN_INSTRUCTIONS_PER_SECOND,
-            MachineController.MAX_INSTRUCTIONS_PER_SECOND,
-            MachineController.DEFAULT_INSTRUCTIONS_PER_SECOND);
+    /** Number of logarithmic slider positions between the tempo limits. */
+    static final int TEMPO_SLIDER_STEPS = 1000;
+    private static final double TEMPO_LOG_RANGE = Math.log(
+            (double) MachineController.MAX_INSTRUCTIONS_PER_SECOND
+                    / MachineController.MIN_INSTRUCTIONS_PER_SECOND);
+
+    /** Slider selecting the execution speed on a logarithmic scale. */
+    private final JSlider tempoSlider = new JSlider(0, TEMPO_SLIDER_STEPS,
+            sliderValue(MachineController.DEFAULT_INSTRUCTIONS_PER_SECOND));
+    /** Prevents refresh from feeding a programmatic slider change back. */
+    private boolean adjustingTempo;
     /** Label showing the current tempo value. */
     private final JLabel tempoLabel = new JLabel();
     /** Label captions the tempo slider. */
@@ -54,6 +60,34 @@ public final class MachineControls extends JPanel {
     private final JLabel stateLabel = new JLabel();
     /** Label hinting at breakpoint handling. */
     private final JLabel breakpointHint = new JLabel();
+
+    /** Converts an instructions-per-second value to a slider position. */
+    static int sliderValue(int instructionsPerSecond) {
+        int value = Math.max(MachineController.MIN_INSTRUCTIONS_PER_SECOND,
+                Math.min(MachineController.MAX_INSTRUCTIONS_PER_SECOND,
+                        instructionsPerSecond));
+        double fraction = Math.log((double) value
+                / MachineController.MIN_INSTRUCTIONS_PER_SECOND)
+                / TEMPO_LOG_RANGE;
+        return (int) Math.round(fraction * TEMPO_SLIDER_STEPS);
+    }
+
+    /** Converts a slider position to a bounded instructions-per-second value. */
+    static int instructionsPerSecond(int position) {
+        int bounded = Math.max(0, Math.min(TEMPO_SLIDER_STEPS, position));
+        if (bounded == 0) {
+            return MachineController.MIN_INSTRUCTIONS_PER_SECOND;
+        }
+        if (bounded == TEMPO_SLIDER_STEPS) {
+            return MachineController.MAX_INSTRUCTIONS_PER_SECOND;
+        }
+        double logarithm = Math.log(
+                MachineController.MIN_INSTRUCTIONS_PER_SECOND)
+                + (double) bounded / TEMPO_SLIDER_STEPS * TEMPO_LOG_RANGE;
+        return Math.max(MachineController.MIN_INSTRUCTIONS_PER_SECOND,
+                Math.min(MachineController.MAX_INSTRUCTIONS_PER_SECOND,
+                        (int) Math.round(Math.exp(logarithm))));
+    }
 
     /**
      * Creates the control bar and wires all buttons, the tempo slider
@@ -96,7 +130,11 @@ public final class MachineControls extends JPanel {
             model.resetMachine();
         });
         tempoSlider.addChangeListener(event -> {
-            controller.setInstructionsPerSecond(tempoSlider.getValue());
+            if (adjustingTempo) {
+                return;
+            }
+            controller.setInstructionsPerSecond(
+                    instructionsPerSecond(tempoSlider.getValue()));
             updateTempoLabel();
         });
         applyTexts();
@@ -130,6 +168,13 @@ public final class MachineControls extends JPanel {
         microStepButton.setEnabled(!running && controller.canMicroStep());
         runButton.setEnabled(!running);
         pauseButton.setEnabled(running);
+        adjustingTempo = true;
+        try {
+            tempoSlider.setValue(sliderValue(
+                    controller.getInstructionsPerSecond()));
+        } finally {
+            adjustingTempo = false;
+        }
         updateTempoLabel();
 
         Messages messages = model.getMessages();

@@ -133,6 +133,12 @@ final class ModuleSession {
                     functionAddress, vectors, id);
         }
 
+        /** Returns the same installed source under a renamed document. */
+        Entry withDocumentName(String name) {
+            return new Entry(kind, name, language, source, moduleId,
+                    functionAddress, vectors, documentId);
+        }
+
         /** Returns the same installed source with new loader-local runtime data. */
         Entry withInstallation(long id, int address,
                 Set<Integer> installedVectors) {

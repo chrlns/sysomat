@@ -62,6 +62,40 @@ class ProjectModelTest {
     }
 
     @Test
+    @DisplayName("dirty tracking covers every document and structural edits")
+    void tracksProjectDirtyState() {
+        ProjectModel project = new ProjectModel("Program 1");
+        assertFalse(project.isDirty());
+        ProjectModel.Document other = project.addDocument("Other",
+                ProjectModel.Kind.PROGRAM,
+                ProgramEditorModel.Language.ASSEMBLER, "section .text\n");
+        assertTrue(project.isDirty(), "a new document is unsaved work");
+
+        project.markSaved();
+        assertFalse(project.isDirty());
+        other.getModel().setSource("section .text\nstart: nop\n");
+        assertTrue(project.isDirty(),
+                "an edit in a non-selected document protects the project");
+
+        project.markSaved();
+        project.renameDocument(other, "Renamed");
+        assertEquals("Renamed", other.getName());
+        assertTrue(project.isDirty());
+        project.markSaved();
+        project.deleteDocument(other);
+        assertEquals(1, project.getDocuments().size());
+        assertTrue(project.isDirty());
+
+        project.markSaved();
+        ProjectModel.Document system = project.addReadOnlyDocument(
+                "System", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.ASSEMBLER, "old");
+        project.updateReadOnlyDocument(system, "System", "new");
+        assertFalse(project.isDirty(),
+                "read-only system refreshes are not user edits");
+    }
+
+    @Test
     @DisplayName("read-only system documents update without build demand")
     void readOnlyDocumentsCanBeUpdated() {
         ProjectModel project = new ProjectModel("Program 1");

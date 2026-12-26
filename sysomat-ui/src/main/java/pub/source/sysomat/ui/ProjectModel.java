@@ -95,6 +95,8 @@ final class ProjectModel {
     private final List<Document> documents = new ArrayList<>();
     private Document selected;
     private long nextDocumentId = 1;
+    /** Structural project changes not represented by an editor edit. */
+    private boolean dirty;
 
     /**
      * Creates a project with one initial user program.
@@ -120,6 +122,7 @@ final class ProjectModel {
         selected = new Document(nextDocumentId++, initialName, Kind.PROGRAM,
                 new ProgramEditorModel(), true);
         documents.add(selected);
+        dirty = false;
     }
 
     /**
@@ -160,6 +163,7 @@ final class ProjectModel {
         documents.addAll(copy);
         selected = copy.get(selectedIndex);
         nextDocumentId = nextId;
+        dirty = false;
     }
 
     /**
@@ -176,9 +180,11 @@ final class ProjectModel {
         validateDocumentArguments(name, kind, language, source);
         ProgramEditorModel model = new ProgramEditorModel(language, source);
         model.requestBuild();
+        model.markDirty();
         Document document = new Document(nextDocumentId++, name, kind, model,
                 true);
         documents.add(document);
+        dirty = true;
         return document;
     }
 
@@ -226,6 +232,81 @@ final class ProjectModel {
         document.name = name;
         document.model.setSource(source);
         document.model.markBuilt();
+        document.model.markSaved();
+    }
+
+    /**
+     * Renames an editable document. Names must be unique so that installed
+     * module records cannot become ambiguous.
+     *
+     * @param document document from this project, not {@code null}
+     * @param name new display name, not blank
+     */
+    void renameDocument(Document document, String name) {
+        if (document == null || !document.editable
+                || !documents.contains(document) || name == null
+                || name.isBlank()) {
+            throw new IllegalArgumentException("invalid document rename");
+        }
+        for (Document other : documents) {
+            if (other != document && other.name.equals(name)) {
+                throw new IllegalArgumentException("duplicate document name");
+            }
+        }
+        if (!document.name.equals(name)) {
+            document.name = name;
+            dirty = true;
+        }
+    }
+
+    /**
+     * Deletes an editable document and selects a neighboring document.
+     * The project must retain at least one document.
+     *
+     * @param document document from this project, not {@code null}
+     */
+    void deleteDocument(Document document) {
+        if (document == null || !document.editable
+                || !documents.contains(document) || documents.size() <= 1) {
+            throw new IllegalArgumentException("invalid document deletion");
+        }
+        int index = documents.indexOf(document);
+        documents.remove(index);
+        if (selected == document) {
+            selected = documents.get(Math.min(index, documents.size() - 1));
+        }
+        dirty = true;
+    }
+
+    /** Marks a structural project change as unsaved. */
+    void markDirty() {
+        dirty = true;
+    }
+
+    /**
+     * Returns whether any document or structural project change is unsaved.
+     * Read-only system information never makes the project dirty.
+     *
+     * @return {@code true} when discarding the project would lose changes
+     */
+    boolean isDirty() {
+        if (dirty) {
+            return true;
+        }
+        for (Document document : documents) {
+            if (document.editable && document.model.isDirty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Marks the complete project, including all documents, as saved. */
+    void markSaved() {
+        dirty = false;
+        for (Document document : documents) {
+            document.model.markSaved();
+        }
     }
 
     /**

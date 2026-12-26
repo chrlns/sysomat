@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -49,6 +50,8 @@ final class TrapModuleInstaller {
 
     /** Prefix of an Assembler handler label; the suffix is the vector. */
     static final String ASSEMBLER_PREFIX = "interrupt_";
+    /** Vector of the page-fault exception, which has an error code. */
+    private static final int PAGE_FAULT_VECTOR = 14;
 
     private static final Pattern ASSEMBLER_HANDLER = Pattern.compile(
             "^interrupt_(0[xX][0-9a-fA-F]+|[0-9]+)$",
@@ -162,6 +165,13 @@ final class TrapModuleInstaller {
             if (vector < 0) {
                 continue;
             }
+            if (vector == PAGE_FAULT_VECTOR
+                    && function.getBody().getStatements().isEmpty()) {
+                throw new ProgramBuildException(function.getLine(),
+                        function.getColumn(), messages.get(
+                                "editor.module.validation.trap.emptyPageFault"),
+                        null);
+            }
             Integer address = program.getSymbols().get(function.getName());
             if (address == null) {
                 throw new ProgramBuildException(function.getLine(),
@@ -246,6 +256,13 @@ final class TrapModuleInstaller {
                                 vector),
                         null);
             }
+            if (vector == PAGE_FAULT_VECTOR
+                    && isEmptyAssemblerHandler(program, label)) {
+                throw new ProgramBuildException(line.getSourceLine(), 1,
+                        messages.get(
+                                "editor.module.validation.trap.emptyPageFault"),
+                        null);
+            }
             Handler previous = handlers.putIfAbsent(vector,
                     new Handler(vector, label, dplFor(vector)));
             if (previous != null) {
@@ -263,6 +280,61 @@ final class TrapModuleInstaller {
                     null);
         }
         return new BuiltModule(program, new ArrayList<>(handlers.values()));
+    }
+
+    /**
+     * Recognizes the empty Assembler page-fault stubs accepted by the old
+     * template. A real handler may contain setup and a balanced error-code
+     * discard, but an `iret`/`nop` only body would repeatedly fault or return
+     * with the error code still on the stack.
+     */
+    private static boolean isEmptyAssemblerHandler(Program program,
+            String label) {
+        boolean textSection = false;
+        boolean inHandler = false;
+        for (ListingLine line : program.getListing().getLines()) {
+            String text = line.getText();
+            if ("section .text".equals(text)) {
+                if (inHandler) {
+                    break;
+                }
+                textSection = true;
+                continue;
+            }
+            if ("section .data".equals(text)) {
+                if (inHandler) {
+                    break;
+                }
+                textSection = false;
+                continue;
+            }
+            if (!textSection) {
+                continue;
+            }
+            if (text.equalsIgnoreCase(label + ":")) {
+                inHandler = true;
+                continue;
+            }
+            if (!inHandler) {
+                continue;
+            }
+            if (text.endsWith(":")) {
+                String nextLabel = text.substring(0, text.length() - 1);
+                if (ASSEMBLER_HANDLER.matcher(nextLabel).matches()) {
+                    break;
+                }
+                continue;
+            }
+            if (line.getBytes() == null) {
+                continue;
+            }
+            String instruction = text.trim().toLowerCase(Locale.ROOT);
+            if (!instruction.equals("iret") && !instruction.equals("nop")
+                    && !instruction.equals("add esp, 4")) {
+                return false;
+            }
+        }
+        return inHandler;
     }
 
     private static int parseVector(String text) {

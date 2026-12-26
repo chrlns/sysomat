@@ -133,7 +133,13 @@ public class MainWindow extends JFrame {
     public MainWindow(AppModel model) {
         this.model = model;
         this.controller = new MachineController(model.getLoader());
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                requestClose();
+            }
+        });
         buildMenu();
         buildContent();
         applyTexts();
@@ -215,13 +221,16 @@ public class MainWindow extends JFrame {
 
         // actions only mutate the model; the listener above refreshes
         newItem.addActionListener(e -> {
+            if (!confirmDiscard()) {
+                return;
+            }
             controller.pauseAndWait();
             model.newSession();
             setStatus(model.getMessages().get("status.new"));
         });
         openItem.addActionListener(e -> openSession());
         saveItem.addActionListener(e -> saveSession());
-        exitItem.addActionListener(e -> dispose());
+        exitItem.addActionListener(e -> requestClose());
         germanItem.addActionListener(e -> model.setLocale(Locale.GERMAN));
         englishItem.addActionListener(e -> model.setLocale(Locale.ENGLISH));
         workbenchItem.addActionListener(e -> model.setTheme(Theme.WORKBENCH));
@@ -412,6 +421,7 @@ public class MainWindow extends JFrame {
                             VictimModuleInstaller.VICTIM_FUNCTION),
                     java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
+            machineViews.updateModuleActions();
             setStatus(model.getMessages().get("status.pageReplacement.installed"));
         } catch (ProgramBuildException e) {
             showBuildError(e);
@@ -427,6 +437,7 @@ public class MainWindow extends JFrame {
                     VictimModuleInstaller::reset);
             model.moduleReset(ProjectModel.Kind.PAGE_REPLACEMENT);
             machineViews.getEditorPanel().showModuleReset();
+            machineViews.updateModuleActions();
             setStatus(model.getMessages().get("status.pageReplacement.reset"));
         } catch (RuntimeException e) {
             installFailed();
@@ -452,6 +463,7 @@ public class MainWindow extends JFrame {
                     editor.getLanguage(), editor.getSource(),
                     installed[0].getId(), -1, module.getVectors()));
             machineViews.getEditorPanel().showModuleInstalled();
+            machineViews.updateModuleActions();
             setStatus(model.getMessages().get("status.trapHandler.installed"));
         } catch (ProgramBuildException e) {
             showBuildError(e);
@@ -467,6 +479,7 @@ public class MainWindow extends JFrame {
                     model.getTrapModuleInstaller()::reset);
             model.moduleReset(ProjectModel.Kind.TRAP_HANDLER);
             machineViews.getEditorPanel().showModuleReset();
+            machineViews.updateModuleActions();
             setStatus(model.getMessages().get("status.trapHandler.reset"));
         } catch (RuntimeException e) {
             installFailed();
@@ -497,6 +510,7 @@ public class MainWindow extends JFrame {
                             SchedulerModuleInstaller.PICK_FUNCTION),
                     java.util.Set.of()));
             machineViews.getEditorPanel().showModuleInstalled();
+            machineViews.updateModuleActions();
             setStatus(model.getMessages().get("status.scheduler.installed"));
         } catch (ProgramBuildException e) {
             showBuildError(e);
@@ -511,6 +525,11 @@ public class MainWindow extends JFrame {
      * or trap handler).
      */
     private void resetSelectedModule() {
+        if (!model.isModuleInstalled(machineViews.getSelectedDocument())) {
+            setStatus(model.getMessages().get(
+                    "editor.module.reset.notInstalled"));
+            return;
+        }
         if (machineViews.getSelectedDocumentKind()
                 == ProjectModel.Kind.PAGE_REPLACEMENT) {
             resetVictimModule();
@@ -529,6 +548,7 @@ public class MainWindow extends JFrame {
                     SchedulerModuleInstaller::reset);
             model.moduleReset(ProjectModel.Kind.SCHEDULER);
             machineViews.getEditorPanel().showModuleReset();
+            machineViews.updateModuleActions();
             setStatus(model.getMessages().get("status.scheduler.reset"));
         } catch (RuntimeException e) {
             installFailed();
@@ -598,7 +618,42 @@ public class MainWindow extends JFrame {
         }
     }
 
+    /**
+     * Protects every unsaved document, not only the selected editor tab.
+     * Save is offered explicitly; Discard is the only choice that proceeds
+     * without a successful save, and Cancel/Closed always aborts.
+     */
+    private boolean confirmDiscard() {
+        if (!model.isDirty()) {
+            return true;
+        }
+        Messages messages = model.getMessages();
+        Object[] options = {messages.get("dialog.unsaved.save"),
+                messages.get("dialog.unsaved.discard"),
+                messages.get("dialog.unsaved.cancel")};
+        int choice = JOptionPane.showOptionDialog(this,
+                messages.get("dialog.unsaved.message"),
+                messages.get("dialog.unsaved.title"),
+                JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, options, options[0]);
+        if (choice == 0) {
+            saveSession();
+            return !model.isDirty();
+        }
+        return choice == 1;
+    }
+
+    /** Requests window close through the same unsaved-work guard. */
+    private void requestClose() {
+        if (confirmDiscard()) {
+            dispose();
+        }
+    }
+
     private void openSession() {
+        if (!confirmDiscard()) {
+            return;
+        }
         JFileChooser chooser = createChooser();
         chooser.setDialogTitle(model.getMessages().get("dialog.open.title"));
         chooser.setCurrentDirectory(
@@ -634,6 +689,7 @@ public class MainWindow extends JFrame {
                 controller.pauseAndWait();
                 byte[] data = controller.readValue(model::saveSession);
                 SessionStore.write(file, data);
+                model.markSaved();
                 setStatus(model.getMessages().get("status.saved",
                         file.getName()));
             } catch (IOException | RuntimeException e) {

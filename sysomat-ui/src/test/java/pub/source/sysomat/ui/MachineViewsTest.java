@@ -252,6 +252,56 @@ class MachineViewsTest {
     }
 
     @Test
+    void flagIndicatorsKeepContrastWithoutBeingEditable() {
+        MachineViews views = germanViews();
+        List<JCheckBox> flags = SwingTestSupport.find(views, JCheckBox.class)
+                .stream()
+                .filter(box -> Set.of("CF", "ZF", "SF", "IF", "OF", "PG")
+                        .contains(box.getText()))
+                .toList();
+
+        assertEquals(6, flags.size());
+        for (JCheckBox flag : flags) {
+            assertTrue(flag.isEnabled(), "disabled text would lose contrast");
+            assertFalse(flag.isFocusable(), "a read-only flag must not take focus");
+            boolean selected = flag.isSelected();
+            flag.doClick();
+            assertEquals(selected, flag.isSelected(),
+                    "a flag indicator must not be toggled by the user");
+        }
+    }
+
+    @Test
+    void moduleResetIsEnabledOnlyForTheInstalledDocument() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MachineViews views = new MachineViews(model);
+        ProjectModel project = views.getProjectModel();
+        ProjectModel.Document installed = project.addDocument("Installed",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "source");
+        ProjectModel.Document other = project.addDocument("Other",
+                ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "source");
+        ProjectTreePanel tree = SwingTestSupport.find(views,
+                ProjectTreePanel.class).get(0);
+        tree.rebuild();
+        model.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, installed.getName(),
+                ProgramEditorModel.Language.SYSC, "source", 1, Set.of(),
+                installed.getId()));
+
+        select(tree, installed);
+        views.updateModuleActions();
+        assertTrue(moduleButton(views.getEditorPanel(), "Zurücksetzen")
+                .isEnabled());
+        select(tree, other);
+        assertFalse(moduleButton(views.getEditorPanel(), "Zurücksetzen")
+                .isEnabled(),
+                "another document of the same kind must not reset the module");
+    }
+
+    @Test
     @DisplayName("GUI-5/GUI-6a: module buttons appear on scheduler and page-replacement documents")
     void moduleButtonsAppearOnModuleDocuments() {
         MachineViews views = germanViews();

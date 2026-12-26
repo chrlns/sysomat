@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Locale;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -370,6 +371,31 @@ class TrapModuleInstallerTest {
         assertThrows(ProgramBuildException.class,
                 () -> TrapModuleInstaller.buildModule(
                         ProgramEditorModel.Language.ASSEMBLER, source, ENGLISH));
+    }
+
+    @Test
+    void emptyPageFaultStubsAreRejected() {
+        assertThrows(ProgramBuildException.class,
+                () -> TrapModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.SYSC,
+                        "__interrupt(14) void onFault() { }", ENGLISH));
+        assertThrows(ProgramBuildException.class,
+                () -> TrapModuleInstaller.buildModule(
+                        ProgramEditorModel.Language.ASSEMBLER, String.join("\n",
+                                "section .text", "org 0xE0000000",
+                                "interrupt_14:", "    iret"), ENGLISH));
+
+        try {
+            TrapModuleInstaller.BuiltModule valid = TrapModuleInstaller
+                    .buildModule(ProgramEditorModel.Language.ASSEMBLER,
+                            String.join("\n", "section .text",
+                                    "org 0xE0000000", "interrupt_14:",
+                                    "    push eax", "    pop eax",
+                                    "    add esp, 4", "    iret"), ENGLISH);
+            assertEquals(Set.of(14), valid.getVectors());
+        } catch (ProgramBuildException e) {
+            throw new AssertionError("a non-empty handler must remain valid", e);
+        }
     }
 
     @Test

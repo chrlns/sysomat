@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -220,6 +221,35 @@ class AppModelTest {
         model.newSession();
         assertEquals(0, model.getFramePoolFrames());
         assertEquals(ReplacementStrategy.FIFO, model.getReplacementStrategy());
+    }
+
+    @Test
+    @DisplayName("module records participate in dirty tracking and document safety")
+    void moduleRecordsParticipateInProjectSafety() {
+        AppModel model = model(Locale.ENGLISH, Theme.WORKBENCH);
+        ProjectModel.Document document = model.getProjectModel().addDocument(
+                "Module", ProjectModel.Kind.SCHEDULER,
+                ProgramEditorModel.Language.SYSC, "source");
+        model.markSaved();
+        assertFalse(model.isDirty());
+
+        model.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, document.getName(),
+                ProgramEditorModel.Language.SYSC, "source", 1, Set.of(),
+                document.getId()));
+        assertTrue(model.isDirty());
+        model.markSaved();
+        model.renameDocument(document, "Renamed");
+        assertEquals("Renamed",
+                model.getActiveModules().get(0).getDocumentName());
+        assertFalse(model.canDeleteDocument(document));
+        assertThrows(IllegalStateException.class,
+                () -> model.deleteDocument(document));
+
+        model.moduleReset(ProjectModel.Kind.SCHEDULER);
+        assertTrue(model.canDeleteDocument(document));
+        model.deleteDocument(document);
+        assertEquals(1, model.getProjectModel().getDocuments().size());
     }
 
     @Test

@@ -177,17 +177,33 @@ public final class MachineViews extends JPanel {
     /** CRT label naming the flag check boxes below the register table. */
     private CrtLabel flagsLabel;
     /** Read-only check box mirroring the carry flag (CF). */
-    private final JCheckBox cfBox = new JCheckBox("CF");
+    private final JCheckBox cfBox = new FlagCheckBox("CF");
     /** Read-only check box mirroring the zero flag (ZF). */
-    private final JCheckBox zfBox = new JCheckBox("ZF");
+    private final JCheckBox zfBox = new FlagCheckBox("ZF");
     /** Read-only check box mirroring the sign flag (SF). */
-    private final JCheckBox sfBox = new JCheckBox("SF");
+    private final JCheckBox sfBox = new FlagCheckBox("SF");
     /** Read-only check box mirroring the interrupt-enable flag (IF). */
-    private final JCheckBox ifBox = new JCheckBox("IF");
+    private final JCheckBox ifBox = new FlagCheckBox("IF");
     /** Read-only check box mirroring the overflow flag (OF). */
-    private final JCheckBox ofBox = new JCheckBox("OF");
+    private final JCheckBox ofBox = new FlagCheckBox("OF");
     /** Read-only check box mirroring the paging-enabled flag (CR0.PG). */
-    private final JCheckBox pgBox = new JCheckBox("PG");
+    private final JCheckBox pgBox = new FlagCheckBox("PG");
+
+    /** A flag indicator that keeps normal foreground contrast but cannot be edited. */
+    private static final class FlagCheckBox extends JCheckBox {
+        private static final long serialVersionUID = 1L;
+
+        FlagCheckBox(String text) {
+            super(text);
+            setFocusable(false);
+            setRequestFocusEnabled(false);
+        }
+
+        @Override
+        public void doClick() {
+            // The checkbox is a read-only indicator, not an input control.
+        }
+    }
 
     /**
      * Creates the tabbed machine views and builds all tab models and
@@ -450,7 +466,6 @@ public final class MachineViews extends JPanel {
         flags.add(pgBox);
         for (JCheckBox box : new JCheckBox[] {cfBox, zfBox, sfBox, ifBox,
                 ofBox, pgBox}) {
-            box.setEnabled(false);
             box.setOpaque(false);
         }
         panel.add(flags, BorderLayout.SOUTH);
@@ -607,6 +622,13 @@ public final class MachineViews extends JPanel {
                         || document.getKind() == ProjectModel.Kind.PAGE_REPLACEMENT
                         || document.getKind() == ProjectModel.Kind.TRAP_HANDLER),
                 document.getKind() == ProjectModel.Kind.TRAP_HANDLER);
+        updateModuleActions();
+    }
+
+    /** Keeps reset scoped to the document that owns the active module. */
+    void updateModuleActions() {
+        editorPanel.setModuleResetEnabled(
+                model.isModuleInstalled(projectModel.getSelected()));
     }
 
     /** Returns the source model of the currently selected document. */
@@ -706,6 +728,10 @@ public final class MachineViews extends JPanel {
         pageFaultPanel.applyTexts();
         consolePanel.applyTexts();
         flagsLabel.setText(messages.get("view.flags"));
+        for (JCheckBox box : new JCheckBox[] {cfBox, zfBox, sfBox, ifBox,
+                ofBox, pgBox}) {
+            box.setToolTipText(messages.get("view.flags.readOnly"));
+        }
         registerModel.headers[0] = messages.get("view.column.register");
         registerModel.headers[1] = messages.get("view.column.hex");
         registerModel.headers[2] = messages.get("view.column.decimal");
@@ -720,6 +746,7 @@ public final class MachineViews extends JPanel {
     public void refresh() {
         updateSystemDocuments(model.getLoader());
         projectTreePanel.repaint();
+        updateModuleActions();
         overviewModel.refresh();
         overviewPanel.refresh();
         cpu.refresh();

@@ -50,6 +50,8 @@ public final class ProgramEditorModel {
     private String source;
     /** Whether Step/Start must build this source into a fresh machine. */
     private boolean buildRequired;
+    /** Whether this document contains changes not saved in a session. */
+    private boolean dirty;
 
     /** Creates an editor with the Assembler hello-world template. */
     public ProgramEditorModel() {
@@ -66,6 +68,7 @@ public final class ProgramEditorModel {
         setLanguage(language);
         setSource(source);
         buildRequired = false;
+        dirty = false;
     }
 
     /**
@@ -89,6 +92,7 @@ public final class ProgramEditorModel {
         if (this.language != language) {
             this.language = language;
             buildRequired = true;
+            dirty = true;
         }
     }
 
@@ -113,6 +117,7 @@ public final class ProgramEditorModel {
         if (!source.equals(this.source)) {
             this.source = source;
             buildRequired = true;
+            dirty = true;
         }
     }
 
@@ -129,6 +134,7 @@ public final class ProgramEditorModel {
         this.language = language;
         this.source = template(language);
         buildRequired = true;
+        dirty = true;
     }
 
     /**
@@ -149,6 +155,26 @@ public final class ProgramEditorModel {
     /** Marks the current source as successfully built and loaded. */
     public void markBuilt() {
         buildRequired = false;
+    }
+
+    /**
+     * Returns whether this document has changes not saved in a session.
+     * Building or running a program does not clear this flag.
+     *
+     * @return {@code true} after an edit, language change, or new program
+     */
+    public boolean isDirty() {
+        return dirty;
+    }
+
+    /** Marks this document as saved without changing its source or build state. */
+    public void markSaved() {
+        dirty = false;
+    }
+
+    /** Marks this document as changed; used for newly imported documents. */
+    void markDirty() {
+        dirty = true;
     }
 
     private static String template(Language language) {

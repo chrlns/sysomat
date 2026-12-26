@@ -231,6 +231,60 @@ public class AppModel {
         return projectModel;
     }
 
+    /**
+     * Returns whether the complete project has unsaved changes. This is
+     * deliberately project-wide: an edit in any document protects the
+     * session from New, Open, and Exit.
+     *
+     * @return {@code true} when unsaved work exists
+     */
+    public boolean isDirty() {
+        return projectModel.isDirty();
+    }
+
+    /** Marks the current project as saved after a successful file write. */
+    public void markSaved() {
+        projectModel.markSaved();
+    }
+
+    /** Renames an editable document and keeps its module record consistent. */
+    void renameDocument(ProjectModel.Document document, String name) {
+        String previousName = document.getName();
+        projectModel.renameDocument(document, name);
+        ModuleSession.Entry entry = activeModules.get(document.getKind());
+        if (entry != null && (entry.getDocumentId() == document.getId()
+                || entry.getDocumentId() < 0
+                        && entry.getDocumentName().equals(previousName))) {
+            activeModules.put(document.getKind(), entry.withDocumentName(name)
+                    .withDocumentId(document.getId()));
+        }
+    }
+
+    /** Returns whether a document may be deleted without losing a module. */
+    boolean canDeleteDocument(ProjectModel.Document document) {
+        return document != null && document.isEditable()
+                && projectModel.getDocuments().size() > 1
+                && !isActiveModuleDocument(document);
+    }
+
+    /** Deletes an editable document unless it is the active module source. */
+    void deleteDocument(ProjectModel.Document document) {
+        if (!canDeleteDocument(document)) {
+            throw new IllegalStateException(
+                    "the document is active or the project would be empty");
+        }
+        projectModel.deleteDocument(document);
+    }
+
+    private boolean isActiveModuleDocument(ProjectModel.Document document) {
+        if (document == null) {
+            return false;
+        }
+        ModuleSession.Entry entry = activeModules.get(document.getKind());
+        return entry != null && (entry.getDocumentId() == document.getId()
+                || entry.getDocumentName().equals(document.getName()));
+    }
+
     /** @return the starting-directory memory shared by open dialogs */
     FileDialogModel getFileDialogModel() {
         return fileDialogModel;
@@ -252,6 +306,7 @@ public class AppModel {
             throw new IllegalArgumentException("entry must not be null");
         }
         activeModules.put(entry.getKind(), identifyDocument(entry.copy(), true));
+        projectModel.markDirty();
     }
 
     /** Removes the active-module record of one component kind. */
@@ -260,6 +315,7 @@ public class AppModel {
             throw new IllegalArgumentException("kind must not be null");
         }
         activeModules.remove(kind);
+        projectModel.markDirty();
     }
 
     /** @return an immutable ordered snapshot of active module entries */
@@ -470,6 +526,7 @@ public class AppModel {
         // modules. Keep the project documents, but start with no active or
         // baseline modules until the user installs them again.
         activeModules.clear();
+        projectModel.markDirty();
         captureInitialState();
         support.firePropertyChange(PROP_SESSION, previous, rebuilt);
     }
@@ -515,9 +572,14 @@ public class AppModel {
                 copyModules(replacements);
 
         Loader previous = this.loader;
+        boolean moduleConfigurationChanged = !activeModules.isEmpty()
+                || !replacements.isEmpty();
         this.loader = newLoader;
         activeModules.clear();
         activeModules.putAll(replacements);
+        if (moduleConfigurationChanged) {
+            projectModel.markDirty();
+        }
         initialMachine = newInitialMachine;
         initialModules = newInitialModules;
         this.framePoolFrames = newLoader.getFramePool() == null ? null

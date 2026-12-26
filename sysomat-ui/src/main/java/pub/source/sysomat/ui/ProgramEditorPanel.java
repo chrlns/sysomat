@@ -74,6 +74,8 @@ public final class ProgramEditorPanel extends JPanel {
     private Runnable resetHandler = () -> { };
     /** Whether the module buttons are shown (GUI-5/GUI-6a/GUI-6b). */
     private boolean moduleActionsVisible;
+    /** Whether reset applies to the installed document's module. */
+    private boolean resetEnabled = true;
     /** Whether Assembler trap-handler modules may be installed. */
     private boolean assemblerModuleAllowed;
     /** Guards document/combo events while the panel applies a new state. */
@@ -147,22 +149,30 @@ public final class ProgramEditorPanel extends JPanel {
      */
     void setModuleActionsVisible(boolean visible, boolean assemblerAllowed) {
         moduleActionsVisible = visible;
+        resetEnabled = visible;
         assemblerModuleAllowed = assemblerAllowed;
         installButton.setVisible(visible);
         resetButton.setVisible(visible);
         updateModuleButtons();
     }
 
+    /** Enables reset only for the document that owns the active module. */
+    void setModuleResetEnabled(boolean enabled) {
+        resetEnabled = enabled;
+        updateModuleButtons();
+    }
+
     /**
      * Enables the install button only for an editable module document
-     * in a supported language; the reset button follows visibility alone
-     * because it acts on the machine, not on the document text.
+     * in a supported language. Reset is additionally tied to the document
+     * that owns the active module, never to an arbitrary document of the
+     * same component kind.
      */
     private void updateModuleButtons() {
         installButton.setEnabled(moduleActionsVisible && !readOnly
                 && (assemblerModuleAllowed || editorModel.getLanguage()
                         == ProgramEditorModel.Language.SYSC));
-        resetButton.setEnabled(moduleActionsVisible);
+        resetButton.setEnabled(moduleActionsVisible && resetEnabled);
         installButton.setToolTipText(messages().get(
                 installButton.isEnabled()
                         ? "editor.module.install.tip"

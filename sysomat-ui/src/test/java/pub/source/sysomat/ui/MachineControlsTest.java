@@ -39,12 +39,13 @@ class MachineControlsTest {
             assertFalse(button(panel, "Pause").isEnabled());
 
             JSlider tempo = SwingTestSupport.find(panel, JSlider.class).get(0);
-            assertEquals(MachineController.MIN_INSTRUCTIONS_PER_SECOND,
-                    tempo.getMinimum());
-            assertEquals(MachineController.MAX_INSTRUCTIONS_PER_SECOND,
+            assertEquals(0, tempo.getMinimum());
+            assertEquals(MachineControls.TEMPO_SLIDER_STEPS,
                     tempo.getMaximum());
-            tempo.setValue(500);
-            assertEquals(500, controller.getInstructionsPerSecond());
+            tempo.setValue(MachineControls.sliderValue(100));
+            assertEquals(100, controller.getInstructionsPerSecond());
+            tempo.setValue(250);
+            assertEquals(10, controller.getInstructionsPerSecond());
 
             button(panel, "Schritt").doClick();
             controller.awaitIdle();
@@ -77,6 +78,21 @@ class MachineControlsTest {
             assertTrue(button(panel, "Run").isEnabled());
             assertFalse(button(panel, "Microstep").isEnabled());
         }
+    }
+
+    @Test
+    @DisplayName("tempo slider uses a logarithmic scale with exact endpoints")
+    void tempoMappingIsLogarithmic() {
+        assertEquals(0, MachineControls.sliderValue(1));
+        assertEquals(500, MachineControls.sliderValue(100));
+        assertEquals(MachineControls.TEMPO_SLIDER_STEPS,
+                MachineControls.sliderValue(10_000));
+        assertEquals(1, MachineControls.instructionsPerSecond(0));
+        assertEquals(10, MachineControls.instructionsPerSecond(250));
+        assertEquals(100, MachineControls.instructionsPerSecond(500));
+        assertEquals(10_000,
+                MachineControls.instructionsPerSecond(
+                        MachineControls.TEMPO_SLIDER_STEPS));
     }
 
     @Test
