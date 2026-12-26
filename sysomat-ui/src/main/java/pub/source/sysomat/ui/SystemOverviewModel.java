@@ -314,22 +314,36 @@ public final class SystemOverviewModel {
             this.poolUsedFrames = poolUsedFrames;
         }
 
-        /** @return the zero-based module index */
+        /**
+         * Returns the zero-based module index.
+         *
+         * @return the zero-based module index
+         */
         public int getIndex() {
             return index;
         }
 
-        /** @return the module capacity in bytes */
+        /**
+         * Returns the module capacity in bytes.
+         *
+         * @return the module capacity in bytes
+         */
         public int getCapacity() {
             return capacity;
         }
 
-        /** @return the number of currently free frames */
+        /**
+         * Returns the number of currently free frames.
+         *
+         * @return the number of currently free frames
+         */
         public int getFreeFrames() {
             return freeFrames;
         }
 
         /**
+         * Returns the allocated or reserved frame count.
+         *
          * @return allocated or reserved frames; a trailing partial frame is
          *         counted as reserved
          */
@@ -337,7 +351,11 @@ public final class SystemOverviewModel {
             return usedFrames;
         }
 
-        /** @return the allocated frames belonging to the frame pool */
+        /**
+         * Returns the allocated frames belonging to the frame pool.
+         *
+         * @return the allocated frames belonging to the frame pool
+         */
         public int getPoolUsedFrames() {
             return poolUsedFrames;
         }
@@ -383,37 +401,65 @@ public final class SystemOverviewModel {
             this.leafAddress = leafAddress;
         }
 
-        /** @return the zero-based physical slot */
+        /**
+         * Returns the zero-based physical slot.
+         *
+         * @return the zero-based physical slot
+         */
         public int getSlot() {
             return slot;
         }
 
-        /** @return whether this slot contains a valid translation */
+        /**
+         * Returns whether this slot contains a valid translation.
+         *
+         * @return whether this slot contains a valid translation
+         */
         public boolean isValid() {
             return valid;
         }
 
-        /** @return the cached virtual page number */
+        /**
+         * Returns the cached virtual page number.
+         *
+         * @return the cached virtual page number
+         */
         public int getVirtualPage() {
             return virtualPage;
         }
 
-        /** @return the cached virtual page base address */
+        /**
+         * Returns the cached virtual page base address.
+         *
+         * @return the cached virtual page base address
+         */
         public int getVirtualAddress() {
             return virtualAddress;
         }
 
-        /** @return the cached physical frame address */
+        /**
+         * Returns the cached physical frame address.
+         *
+         * @return the cached physical frame address
+         */
         public int getFrame() {
             return frame;
         }
 
-        /** @return the cached leaf page-table entry */
+        /**
+         * Returns the cached leaf page-table entry.
+         *
+         * @return the cached leaf page-table entry
+         */
         public int getLeafEntry() {
             return leafEntry;
         }
 
-        /** @return the physical address of the leaf entry */
+        /**
+         * Returns the physical address of the leaf entry.
+         *
+         * @return the physical address of the leaf entry
+         */
         public int getLeafAddress() {
             return leafAddress;
         }
