@@ -40,9 +40,9 @@ import org.junit.jupiter.api.Test;
 class HoverTooltipHandlerTest {
 
     @Test
-    @DisplayName("the mainboard hover delay is two seconds")
-    void defaultDelayIsTwoSeconds() {
-        assertEquals(2000, HoverTooltipHandler.DEFAULT_DELAY_MILLIS);
+    @DisplayName("the mainboard hover delay is one second")
+    void defaultDelayIsOneSecond() {
+        assertEquals(1000, HoverTooltipHandler.DEFAULT_DELAY_MILLIS);
     }
 
     @Test

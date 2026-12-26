@@ -43,7 +43,7 @@ import pub.source.sysomat.machine.cpu.RegisterId;
  * a PCB-style mainboard on the right contains the existing CPU, memory,
  * process, operating-system and device cards. Its buttons ask the containing
  * {@link MachineViews} to select an existing detail tab, while hardware
- * diagrams and device cards show their details in a two-second hover tooltip.
+ * diagrams and device cards show their details in a one-second hover tooltip.
  * The central execution controls remain untouched. The separate console tab
  * remains available; removing it is a later UI decision.
  */

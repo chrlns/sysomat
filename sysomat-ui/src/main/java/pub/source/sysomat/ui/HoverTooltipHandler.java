@@ -39,7 +39,7 @@ import javax.swing.Timer;
 class HoverTooltipHandler<T> {
 
     /** Delay used by the hardware mainboard. */
-    static final int DEFAULT_DELAY_MILLIS = 2000;
+    static final int DEFAULT_DELAY_MILLIS = 1000;
 
     private final JComponent root;
     private final Function<Point, T> targetProvider;
