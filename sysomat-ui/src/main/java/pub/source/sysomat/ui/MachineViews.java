@@ -102,6 +102,8 @@ public final class MachineViews extends JPanel {
 
     /** The application model supplying the machine, loader and messages. */
     private final AppModel model;
+    /** Shared event model supplying data-bus statistics, or {@code null}. */
+    private final EventListModel eventModel;
 
     /** Action invoked with the instruction address when a disassembly
      *  row is clicked; defaults to a no-op. */
@@ -197,7 +199,18 @@ public final class MachineViews extends JPanel {
      *        messages, not {@code null}
      */
     public MachineViews(AppModel model) {
+        this(model, null);
+    }
+
+    /**
+     * Creates the tabbed machine views with a shared event model.
+     *
+     * @param model the application model supplying the machine and messages
+     * @param eventModel shared event model, or {@code null} for zeroed bus data
+     */
+    public MachineViews(AppModel model, EventListModel eventModel) {
         this.model = model;
+        this.eventModel = eventModel;
         projectModel = model.getProjectModel();
         createSystemDocuments(model.getLoader());
         setLayout(new BorderLayout());
@@ -383,8 +396,10 @@ public final class MachineViews extends JPanel {
     private void buildTabs() {
         tabs = new JTabbedPane();
         overviewPanel = new SystemOverviewPanel(model, overviewModel,
-                consoleModel);
+                consoleModel, eventModel);
         overviewPanel.setDetailHandler(this::openDetail);
+        overviewPanel.setComponentDetailHandler(detail ->
+                tabs.setSelectedIndex(TAB_OVERVIEW));
         tabs.addTab(null, overviewPanel);
         editorPanel = new ProgramEditorPanel(model,
                 projectModel.getSelected().getModel());
@@ -421,7 +436,10 @@ public final class MachineViews extends JPanel {
             case CPU -> tabs.setSelectedIndex(TAB_REGISTER);
             case MEMORY, PROCESSES -> tabs.setSelectedIndex(TAB_MEMORY);
             case OPERATING_SYSTEM -> tabs.setSelectedIndex(TAB_PAGE_FAULT);
-            case DEVICES -> tabs.setSelectedIndex(TAB_HEXDUMP);
+            case DEVICES, TIMER, SWAP -> tabs.setSelectedIndex(TAB_HEXDUMP);
+            case CONSOLE -> tabs.setSelectedIndex(TAB_CONSOLE);
+            case RAM, TLB -> tabs.setSelectedIndex(TAB_MEMORY);
+            case BUS -> tabs.setSelectedIndex(TAB_OVERVIEW);
         }
     }
 
@@ -550,6 +568,9 @@ public final class MachineViews extends JPanel {
      */
     public void setLoader(Loader loader) {
         createModels(loader);
+        if (overviewPanel != null) {
+            overviewPanel.resetHardwareState();
+        }
         rebindProject(loader);
         updateSystemDocuments(loader);
         refresh();

@@ -15,9 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.util.Locale;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -122,6 +125,74 @@ class MainboardPanelTest {
     }
 
     @Test
+    @DisplayName("CPU routes stay behind the bus strip")
+    void cpuRoutesDoNotCoverBusStrip() {
+        MainboardPanel board = new MainboardPanel();
+        board.setLayout(null);
+        board.setSize(500, 350);
+        CpuHardwarePanel cpu = new CpuHardwarePanel();
+        cpu.setBounds(20, 20, 300, 250);
+        MemoryHardwarePanel memory = new MemoryHardwarePanel();
+        memory.setBounds(350, 20, 120, 150);
+        BusStripPanel bus = new BusStripPanel();
+        // The third route ends at (width - 18, height - 18), inside this
+        // non-button child in the revised mainboard layout.
+        bus.setBounds(330, 200, 160, 140);
+        board.add(cpu);
+        board.add(memory);
+        board.add(bus);
+        board.setDiagrams(cpu, memory);
+
+        BufferedImage connected = paint(board);
+        board.setDiagrams(null, null);
+        BufferedImage unconnected = paint(board);
+
+        for (int y = bus.getY(); y < bus.getY() + bus.getHeight(); y++) {
+            for (int x = bus.getX(); x < bus.getX() + bus.getWidth(); x++) {
+                assertEquals(unconnected.getRGB(x, y), connected.getRGB(x, y),
+                        "trace changed bus pixel at " + x + "," + y);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("CPU routes stay behind the bus strip in the production layout")
+    void cpuRoutesDoNotCoverBusStripInProductionLayout() {
+        AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel overview = new SystemOverviewPanel(app,
+                new SystemOverviewModel(app.getLoader()));
+        overview.setSize(1600, 1000);
+        layout(overview);
+        MainboardPanel board = SwingTestSupport.find(overview,
+                MainboardPanel.class).get(0);
+        BusStripPanel bus = SwingTestSupport.find(overview,
+                BusStripPanel.class).get(0);
+        CpuHardwarePanel cpu = SwingTestSupport.find(overview,
+                CpuHardwarePanel.class).get(0);
+        MemoryHardwarePanel memory = SwingTestSupport.find(overview,
+                MemoryHardwarePanel.class).get(0);
+        assertTrue(board.getWidth() > 0 && board.getHeight() > 0);
+        assertTrue(bus.getWidth() > 0 && bus.getHeight() > 0);
+        assertTrue(bus.getBounds().contains(board.getWidth() - 18,
+                board.getHeight() - 18),
+                "the production bus row must cover the third route endpoint");
+
+        BufferedImage connected = paint(board);
+        board.setDiagrams(null, null);
+        BufferedImage unconnected = paint(board);
+        board.setDiagrams(cpu, memory);
+
+        for (int y = bus.getY(); y < bus.getY() + bus.getHeight(); y++) {
+            for (int x = bus.getX(); x < bus.getX() + bus.getWidth(); x++) {
+                assertEquals(unconnected.getRGB(x, y), connected.getRGB(x, y),
+                        "production layout trace changed bus pixel at "
+                                + x + "," + y);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("text children are not painted recursively after the PCB routes")
     void textChildrenArePaintedOnlyOnce() {
         MainboardPanel board = new MainboardPanel();
@@ -153,6 +224,15 @@ class MainboardPanelTest {
         public void paint(Graphics graphics) {
             paintCount++;
             super.paint(graphics);
+        }
+    }
+
+    private static void layout(Container container) {
+        container.doLayout();
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container childContainer) {
+                layout(childContainer);
+            }
         }
     }
 

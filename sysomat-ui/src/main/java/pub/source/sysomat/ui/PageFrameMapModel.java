@@ -261,7 +261,7 @@ public final class PageFrameMapModel
 
     private static Capture capture(Loader loader) {
         int ramSize = loader.getRamSize();
-        int frameCount = (ramSize + Mmu.PAGE_SIZE - 1) / Mmu.PAGE_SIZE;
+        int frameCount = RamFrameAccounting.frameCount(ramSize);
         Map<Integer, List<MappingRow>> mappings = new HashMap<>();
         boolean[] directMap = new boolean[frameCount];
         TreeMap<PageKey, Integer> residentFrames = new TreeMap<>();
@@ -306,16 +306,14 @@ public final class PageFrameMapModel
             int address = index * Mmu.PAGE_SIZE;
             List<MappingRow> frameMappings = mappings.getOrDefault(
                     index, List.of());
-            boolean poolFrame = pool != null && pool.isPoolFrame(address);
+            boolean poolFrame = RamFrameAccounting.isPoolFrame(
+                    index, ramSize, pool);
             FrameState state;
             if (!frameMappings.isEmpty()) {
                 state = FrameState.LOADED;
-            } else if (poolFrame) {
-                state = poolFree.contains(address)
-                        ? FrameState.FREE : FrameState.RESERVED;
             } else {
-                state = loader.isFrameFree(address)
-                        ? FrameState.FREE : FrameState.RESERVED;
+                state = RamFrameAccounting.isFrameFree(loader, pool, poolFree,
+                        index, ramSize) ? FrameState.FREE : FrameState.RESERVED;
             }
             frames.add(new FrameRow(index, address, state,
                     directMap[index], poolFrame, frameMappings));

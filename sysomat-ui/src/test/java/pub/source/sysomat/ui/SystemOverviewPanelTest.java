@@ -14,9 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
+import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.image.BufferedImage;
@@ -92,7 +94,7 @@ class SystemOverviewPanelTest {
     }
 
     @Test
-    @DisplayName("CPU and memory diagrams request their detail views on click")
+    @DisplayName("CPU and memory diagrams retain the legacy detail callback")
     void hardwareDiagramsRequestDetailDestinations() {
         AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
@@ -111,6 +113,63 @@ class SystemOverviewPanelTest {
 
         assertEquals(List.of(SystemOverviewPanel.Detail.CPU,
                 SystemOverviewPanel.Detail.MEMORY), requested);
+    }
+
+    @Test
+    @DisplayName("CPU and memory diagrams populate the local detail area")
+    void hardwareDiagramsPopulateLocalDetails() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+        JTextArea detail = SwingTestSupport.find(panel, JTextArea.class).stream()
+                .filter(text -> "overview.detailArea".equals(text.getName()))
+                .findFirst().orElseThrow();
+
+        for (HardwarePanel diagram : SwingTestSupport.find(panel,
+                HardwarePanel.class)) {
+            MouseEvent event = new MouseEvent(diagram,
+                    MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, 1, false);
+            for (MouseListener listener : diagram.getMouseListeners()) {
+                listener.mouseClicked(event);
+            }
+            String expected = diagram instanceof CpuHardwarePanel
+                    ? "CPU-Details" : "Speicher-Details";
+            assertTrue(detail.getText().contains(expected), detail.getText());
+        }
+    }
+
+    @Test
+    @DisplayName("RAM, TLB and device cards populate specific local details")
+    void hardwareRegionsAndDeviceCardsPopulateDetails() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        SystemOverviewPanel panel = germanPanel(model);
+        JTextArea detail = SwingTestSupport.find(panel, JTextArea.class).stream()
+                .filter(text -> "overview.detailArea".equals(text.getName()))
+                .findFirst().orElseThrow();
+        MemoryHardwarePanel memory = SwingTestSupport.find(panel,
+                MemoryHardwarePanel.class).get(0);
+        memory.setSize(420, 360);
+
+        click(memory, center(memory.ramBounds()));
+        assertTrue(detail.getText().contains("RAM-Details"), detail.getText());
+        click(memory, center(memory.tlbBounds()));
+        assertTrue(detail.getText().contains("TLB-Details"), detail.getText());
+
+        DeviceCardPanel devices = SwingTestSupport.find(panel,
+                DeviceCardPanel.class).get(0);
+        click(devices.getCardPanel(DeviceCardPanel.DeviceKind.TIMER),
+                new Point(1, 1));
+        assertTrue(detail.getText().contains("Reload"), detail.getText());
+        BusStripPanel bus = SwingTestSupport.find(panel,
+                BusStripPanel.class).get(0);
+        assertEquals(1, SwingTestSupport.find(panel, BusStripPanel.class).size());
+        JLabel busLabel = SwingTestSupport.find(bus, JLabel.class).stream()
+                .filter(label -> "bus.accesses".equals(label.getName()))
+                .findFirst().orElseThrow();
+        click(busLabel, new Point(1, 1));
+        assertTrue(detail.getText().contains("Datenbus-Zugriffe"),
+                detail.getText());
     }
 
     @Test
@@ -225,6 +284,19 @@ class SystemOverviewPanelTest {
         }
         assertTrue(differentPixels > 100,
                 "the hardware illustration must contain visible drawing");
+    }
+
+    private static Point center(java.awt.Rectangle bounds) {
+        return new Point(bounds.x + bounds.width / 2,
+                bounds.y + bounds.height / 2);
+    }
+
+    private static void click(Component component, Point point) {
+        MouseEvent event = new MouseEvent(component, MouseEvent.MOUSE_CLICKED,
+                0, 0, point.x, point.y, 1, false);
+        for (MouseListener listener : component.getMouseListeners()) {
+            listener.mouseClicked(event);
+        }
     }
 
     private static List<JLabel> labels(Container root) {

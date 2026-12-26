@@ -10,11 +10,15 @@
  */
 package pub.source.sysomat.ui;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import pub.source.sysomat.kernel.FramePool;
 import pub.source.sysomat.kernel.Kernel;
@@ -25,6 +29,8 @@ import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.RegisterId;
 import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.devices.ConsoleDevice;
+import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.Tlb;
 import pub.source.sysomat.lang.Loader;
 
@@ -39,6 +45,44 @@ public final class SystemOverviewModel {
 
     private Loader loader;
     private Snapshot snapshot;
+    private volatile int lastTlbHitVirtualPage = -1;
+
+    private final Tlb.TlbListener tlbListener =
+            new OverviewTlbListener(this);
+
+    /** Weak listener avoiding a loader-to-model strong reference cycle. */
+    private static final class OverviewTlbListener implements Tlb.TlbListener {
+        private final WeakReference<SystemOverviewModel> model;
+
+        private OverviewTlbListener(SystemOverviewModel model) {
+            this.model = new WeakReference<>(model);
+        }
+
+        @Override
+        public void onTlbHit(int virtualPage) {
+            SystemOverviewModel overview = model.get();
+            if (overview != null) {
+                overview.lastTlbHitVirtualPage = virtualPage;
+            }
+        }
+
+        @Override
+        public void onTlbFlush() {
+            SystemOverviewModel overview = model.get();
+            if (overview != null) {
+                overview.lastTlbHitVirtualPage = -1;
+            }
+        }
+
+        @Override
+        public void onTlbEvict(int virtualPage) {
+            SystemOverviewModel overview = model.get();
+            if (overview != null
+                    && overview.lastTlbHitVirtualPage == virtualPage) {
+                overview.lastTlbHitVirtualPage = -1;
+            }
+        }
+    }
 
     /**
      * Creates a model and captures the initial state of the machine.
@@ -58,7 +102,12 @@ public final class SystemOverviewModel {
         if (loader == null) {
             throw new IllegalArgumentException("loader must not be null");
         }
+        if (this.loader != null) {
+            this.loader.getMmu().getTlb().removeTlbListener(tlbListener);
+        }
         this.loader = loader;
+        lastTlbHitVirtualPage = -1;
+        loader.getMmu().getTlb().addTlbListener(tlbListener);
         this.snapshot = capture(loader);
     }
 
@@ -90,7 +139,7 @@ public final class SystemOverviewModel {
         return snapshot;
     }
 
-    private static Snapshot capture(Loader loader) {
+    private Snapshot capture(Loader loader) {
         Registers registers = loader.getRegisters();
         Kernel kernel = loader.getKernel();
         Process running = kernel.getRunning();
@@ -129,12 +178,264 @@ public final class SystemOverviewModel {
                 loader.getTimer().getReload(),
                 loader.getConsole().getOutput().size(),
                 loader.getSwap().getStatus(),
-                processes, registerValues);
+                processes, registerValues,
+                HardwareSnapshot.capture(loader, tlb, lastTlbHitVirtualPage));
     }
 
     private static String typeName(Object value) {
         String name = value.getClass().getSimpleName();
         return name.isEmpty() ? value.getClass().getName() : name;
+    }
+
+    private static final int RAM_MODULE_COUNT = 4;
+
+    /** Additional immutable values needed by the hardware illustrations. */
+    private static final class HardwareSnapshot {
+        private final List<RamModuleSnapshot> ramModules;
+        private final List<TlbEntrySnapshot> tlbEntries;
+        private final int tlbNextInsert;
+        private final int tlbCr3;
+        private final boolean tlbCr3Loaded;
+        private final long tlbFlushes;
+        private final long tlbEvictions;
+        private final int lastTlbHitVirtualPage;
+        private final int timerCounter;
+        private final int consoleStatus;
+        private final int swapSlot;
+        private final int swapFrame;
+
+        private HardwareSnapshot(List<RamModuleSnapshot> ramModules,
+                List<TlbEntrySnapshot> tlbEntries, int tlbNextInsert,
+                int tlbCr3, boolean tlbCr3Loaded, long tlbFlushes,
+                long tlbEvictions, int lastTlbHitVirtualPage,
+                int timerCounter, int consoleStatus, int swapSlot,
+                int swapFrame) {
+            this.ramModules = List.copyOf(ramModules);
+            this.tlbEntries = List.copyOf(tlbEntries);
+            this.tlbNextInsert = tlbNextInsert;
+            this.tlbCr3 = tlbCr3;
+            this.tlbCr3Loaded = tlbCr3Loaded;
+            this.tlbFlushes = tlbFlushes;
+            this.tlbEvictions = tlbEvictions;
+            this.lastTlbHitVirtualPage = lastTlbHitVirtualPage;
+            this.timerCounter = timerCounter;
+            this.consoleStatus = consoleStatus;
+            this.swapSlot = swapSlot;
+            this.swapFrame = swapFrame;
+        }
+
+        static HardwareSnapshot capture(Loader loader, Tlb tlb,
+                int lastHitVirtualPage) {
+            List<TlbEntrySnapshot> entries =
+                    new ArrayList<>(tlb.getCapacity());
+            for (int slot = 0; slot < tlb.getCapacity(); slot++) {
+                Tlb.Entry entry = tlb.getEntry(slot);
+                entries.add(new TlbEntrySnapshot(slot, entry.isValid(),
+                        entry.getVirtualPage(), entry.getVirtualPage() << 12,
+                        entry.getFrame(), entry.getLeafEntry(),
+                        entry.getLeafAddress()));
+            }
+            return new HardwareSnapshot(captureRamModules(loader), entries,
+                    tlb.getNextInsert(), tlb.getCurrentCr3(),
+                    tlb.isCr3Loaded(), tlb.getFlushCount(),
+                    tlb.getEvictionCount(), lastHitVirtualPage,
+                    loader.getTimer().getCounter(),
+                    loader.getConsole().readRegister(
+                            ConsoleDevice.REG_STATUS),
+                    loader.getSwap().getSlot(), loader.getSwap().getFrame());
+        }
+
+        private static List<RamModuleSnapshot> captureRamModules(
+                Loader loader) {
+            int ramSize = loader.getRamSize();
+            int frameCount = RamFrameAccounting.frameCount(ramSize);
+            if (frameCount == 0) {
+                return List.of();
+            }
+            int[] moduleCapacities = new int[RAM_MODULE_COUNT];
+            int[] freeFrames = new int[RAM_MODULE_COUNT];
+            int[] usedFrames = new int[RAM_MODULE_COUNT];
+            int[] poolUsedFrames = new int[RAM_MODULE_COUNT];
+            for (int frame = 0; frame < frameCount; frame++) {
+                int module = (int) ((long) frame * RAM_MODULE_COUNT
+                        / frameCount);
+                int frameBytes = Math.min(Mmu.PAGE_SIZE,
+                        ramSize - frame * Mmu.PAGE_SIZE);
+                moduleCapacities[module] += frameBytes;
+            }
+
+            FramePool pool = loader.getFramePool();
+            Set<Integer> freePoolFrames = pool == null
+                    ? Set.of() : new HashSet<>(pool.getFreeFrames());
+            for (int frame = 0; frame < frameCount; frame++) {
+                int module = (int) ((long) frame * RAM_MODULE_COUNT
+                        / frameCount);
+                boolean poolFrame = RamFrameAccounting.isPoolFrame(
+                        frame, ramSize, pool);
+                // A trailing partial frame is never allocatable, even when
+                // the loader's bump allocator would report it as free.
+                boolean free = RamFrameAccounting.isFrameFree(loader, pool,
+                        freePoolFrames, frame, ramSize);
+                if (free) {
+                    freeFrames[module]++;
+                } else {
+                    usedFrames[module]++;
+                    if (poolFrame) {
+                        poolUsedFrames[module]++;
+                    }
+                }
+            }
+
+            List<RamModuleSnapshot> result =
+                    new ArrayList<>(RAM_MODULE_COUNT);
+            for (int module = 0; module < RAM_MODULE_COUNT; module++) {
+                result.add(new RamModuleSnapshot(module,
+                        moduleCapacities[module], freeFrames[module],
+                        usedFrames[module], poolUsedFrames[module]));
+            }
+            return result;
+        }
+    }
+
+    /** Immutable usage values of one of the four RAM modules. */
+    public static final class RamModuleSnapshot {
+        private final int index;
+        private final int capacity;
+        private final int freeFrames;
+        private final int usedFrames;
+        private final int poolUsedFrames;
+
+        private RamModuleSnapshot(int index, int capacity, int freeFrames,
+                int usedFrames, int poolUsedFrames) {
+            this.index = index;
+            this.capacity = capacity;
+            this.freeFrames = freeFrames;
+            this.usedFrames = usedFrames;
+            this.poolUsedFrames = poolUsedFrames;
+        }
+
+        /** @return the zero-based module index */
+        public int getIndex() {
+            return index;
+        }
+
+        /** @return the module capacity in bytes */
+        public int getCapacity() {
+            return capacity;
+        }
+
+        /** @return the number of currently free frames */
+        public int getFreeFrames() {
+            return freeFrames;
+        }
+
+        /**
+         * @return allocated or reserved frames; a trailing partial frame is
+         *         counted as reserved
+         */
+        public int getUsedFrames() {
+            return usedFrames;
+        }
+
+        /** @return the allocated frames belonging to the frame pool */
+        public int getPoolUsedFrames() {
+            return poolUsedFrames;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof RamModuleSnapshot)) {
+                return false;
+            }
+            RamModuleSnapshot that = (RamModuleSnapshot) other;
+            return index == that.index && capacity == that.capacity
+                    && freeFrames == that.freeFrames
+                    && usedFrames == that.usedFrames
+                    && poolUsedFrames == that.poolUsedFrames;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(index, capacity, freeFrames, usedFrames,
+                    poolUsedFrames);
+        }
+    }
+
+    /** Immutable state of one physical TLB slot. */
+    public static final class TlbEntrySnapshot {
+        private final int slot;
+        private final boolean valid;
+        private final int virtualPage;
+        private final int virtualAddress;
+        private final int frame;
+        private final int leafEntry;
+        private final int leafAddress;
+
+        private TlbEntrySnapshot(int slot, boolean valid, int virtualPage,
+                int virtualAddress, int frame, int leafEntry,
+                int leafAddress) {
+            this.slot = slot;
+            this.valid = valid;
+            this.virtualPage = virtualPage;
+            this.virtualAddress = virtualAddress;
+            this.frame = frame;
+            this.leafEntry = leafEntry;
+            this.leafAddress = leafAddress;
+        }
+
+        /** @return the zero-based physical slot */
+        public int getSlot() {
+            return slot;
+        }
+
+        /** @return whether this slot contains a valid translation */
+        public boolean isValid() {
+            return valid;
+        }
+
+        /** @return the cached virtual page number */
+        public int getVirtualPage() {
+            return virtualPage;
+        }
+
+        /** @return the cached virtual page base address */
+        public int getVirtualAddress() {
+            return virtualAddress;
+        }
+
+        /** @return the cached physical frame address */
+        public int getFrame() {
+            return frame;
+        }
+
+        /** @return the cached leaf page-table entry */
+        public int getLeafEntry() {
+            return leafEntry;
+        }
+
+        /** @return the physical address of the leaf entry */
+        public int getLeafAddress() {
+            return leafAddress;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof TlbEntrySnapshot)) {
+                return false;
+            }
+            TlbEntrySnapshot that = (TlbEntrySnapshot) other;
+            return slot == that.slot && valid == that.valid
+                    && virtualPage == that.virtualPage
+                    && virtualAddress == that.virtualAddress
+                    && frame == that.frame && leafEntry == that.leafEntry
+                    && leafAddress == that.leafAddress;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(slot, valid, virtualPage, virtualAddress,
+                    frame, leafEntry, leafAddress);
+        }
     }
 
     /** Immutable values of one process in the overview snapshot. */
@@ -250,6 +551,7 @@ public final class SystemOverviewModel {
         private final int swapStatus;
         private final List<ProcessSnapshot> processes;
         private final Map<RegisterId, Integer> registers;
+        private final HardwareSnapshot hardware;
 
         private Snapshot(CpuState cpuState, long logicalTime, int cpl,
                 int eip, int cr3, boolean pagingEnabled, int runningPid,
@@ -260,7 +562,8 @@ public final class SystemOverviewModel {
                 boolean timerEnabled, int timerReload,
                 int consoleOutputCount, int swapStatus,
                 List<ProcessSnapshot> processes,
-                Map<RegisterId, Integer> registers) {
+                Map<RegisterId, Integer> registers,
+                HardwareSnapshot hardware) {
             this.cpuState = cpuState;
             this.logicalTime = logicalTime;
             this.cpl = cpl;
@@ -286,6 +589,7 @@ public final class SystemOverviewModel {
             this.processes = List.copyOf(processes);
             this.registers = Collections.unmodifiableMap(
                     new EnumMap<>(registers));
+            this.hardware = hardware;
         }
 
         /**
@@ -484,6 +788,153 @@ public final class SystemOverviewModel {
          */
         public int getSwapStatus() {
             return swapStatus;
+        }
+
+        /**
+         * Returns immutable usage values for the four RAM modules.
+         *
+         * @return RAM module snapshots in module order
+         */
+        public List<RamModuleSnapshot> getRamModules() {
+            return hardware.ramModules;
+        }
+
+        /**
+         * Returns the number of free physical frames in the configured RAM.
+         *
+         * @return free frame count
+         */
+        public int getRamFreeFrames() {
+            int result = 0;
+            for (RamModuleSnapshot module : hardware.ramModules) {
+                result += module.getFreeFrames();
+            }
+            return result;
+        }
+
+        /**
+         * Returns the number of allocated or reserved physical frames.
+         *
+         * @return used frame count
+         */
+        public int getRamUsedFrames() {
+            int result = 0;
+            for (RamModuleSnapshot module : hardware.ramModules) {
+                result += module.getUsedFrames();
+            }
+            return result;
+        }
+
+        /**
+         * Returns the number of bytes in a trailing partial RAM frame.
+         *
+         * @return zero for page-multiple RAM, otherwise 1 through 4095
+         */
+        public int getRamPartialBytes() {
+            return ramSize % Mmu.PAGE_SIZE;
+        }
+
+        /**
+         * Returns every physical TLB slot, including invalid slots.
+         *
+         * @return immutable TLB slot snapshots in slot order
+         */
+        public List<TlbEntrySnapshot> getTlbEntries() {
+            return hardware.tlbEntries;
+        }
+
+        /**
+         * Returns the FIFO insertion cursor.
+         *
+         * @return the next slot to be replaced
+         */
+        public int getTlbNextInsert() {
+            return hardware.tlbNextInsert;
+        }
+
+        /**
+         * Returns the CR3 value associated with the TLB.
+         *
+         * @return the current TLB CR3 value
+         */
+        public int getTlbCr3() {
+            return hardware.tlbCr3;
+        }
+
+        /**
+         * Returns whether a CR3 has been loaded into the TLB.
+         *
+         * @return {@code true} after the first CR3 load
+         */
+        public boolean isTlbCr3Loaded() {
+            return hardware.tlbCr3Loaded;
+        }
+
+        /**
+         * Returns the number of TLB flushes.
+         *
+         * @return flush count
+         */
+        public long getTlbFlushCount() {
+            return hardware.tlbFlushes;
+        }
+
+        /**
+         * Returns the number of TLB evictions.
+         *
+         * @return eviction count
+         */
+        public long getTlbEvictionCount() {
+            return hardware.tlbEvictions;
+        }
+
+        /**
+         * Returns the virtual page of the most recent observed TLB hit. If no
+         * hit was observed (for example after restoring a snapshot), or the
+         * hit entry was invalidated, returns {@code -1}; FIFO insertion order
+         * is never used as a substitute for hit metadata.
+         *
+         * @return the virtual page number, or {@code -1} when no observed hit
+         *         is available
+         */
+        public int getLastTlbHitVirtualPage() {
+            return hardware.lastTlbHitVirtualPage;
+        }
+
+        /**
+         * Returns the timer's raw remaining counter.
+         *
+         * @return the counter value from this snapshot
+         */
+        public int getTimerCounter() {
+            return hardware.timerCounter;
+        }
+
+        /**
+         * Returns the console status register.
+         *
+         * @return the status value from this snapshot
+         */
+        public int getConsoleStatus() {
+            return hardware.consoleStatus;
+        }
+
+        /**
+         * Returns the swap slot register.
+         *
+         * @return the selected slot from this snapshot
+         */
+        public int getSwapSlot() {
+            return hardware.swapSlot;
+        }
+
+        /**
+         * Returns the swap physical-frame register.
+         *
+         * @return the selected frame address from this snapshot
+         */
+        public int getSwapFrame() {
+            return hardware.swapFrame;
         }
 
         /**

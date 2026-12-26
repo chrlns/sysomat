@@ -28,7 +28,8 @@ final class RetroPalette {
             new Color(0x101810), new Color(0x7DFF9B),
             new Color(0x6A675E), new Color(0xA8D5BA),
             new Color(0x2E7D32), new Color(0xD6B25E),
-            new Color(0x2B2B26));
+            new Color(0x2B2B26), new Color(0x4B5862),
+            new Color(0xDEE7EE), new Color(0xCDE2D6));
     static final RetroPalette PHOSPHOR = new RetroPalette(
             new Color(0x061106), new Color(0x0A1A0C),
             new Color(0x0D2410), new Color(0x0D2410), new Color(0x4DFF7A),
@@ -37,7 +38,8 @@ final class RetroPalette {
             new Color(0x020803), new Color(0x4DFF7A),
             new Color(0x1D5A2C), new Color(0x0D2410),
             new Color(0x4DFF7A), new Color(0x7DFF9B),
-            new Color(0xC8FFD6));
+            new Color(0xC8FFD6), new Color(0xA5B4BE),
+            new Color(0x283744), new Color(0x143230));
 
     private final Color background;
     private final Color panel;
@@ -55,6 +57,9 @@ final class RetroPalette {
     private final Color pcbTrace;
     private final Color pcbPad;
     private final Color pcbSilk;
+    private final Color hardwareMuted;
+    private final Color chipFill;
+    private final Color boardFill;
     private final Font machineFont = new Font(Font.MONOSPACED,
             Font.PLAIN, 13);
 
@@ -62,7 +67,8 @@ final class RetroPalette {
             Color panelRecessed, Color ink, Color inkDim, Color inkBright,
             Color accent, Color line, Color crtBackground,
             Color crtForeground, Color crtBorder, Color pcbBackground,
-            Color pcbTrace, Color pcbPad, Color pcbSilk) {
+            Color pcbTrace, Color pcbPad, Color pcbSilk,
+            Color hardwareMuted, Color chipFill, Color boardFill) {
         this.background = background;
         this.panel = panel;
         this.surface = surface;
@@ -79,6 +85,9 @@ final class RetroPalette {
         this.pcbTrace = pcbTrace;
         this.pcbPad = pcbPad;
         this.pcbSilk = pcbSilk;
+        this.hardwareMuted = hardwareMuted;
+        this.chipFill = chipFill;
+        this.boardFill = boardFill;
     }
 
     /** @return the palette of the theme, with {@code null} selecting Workbench */
@@ -156,6 +165,21 @@ final class RetroPalette {
     /** @return the silkscreen/outline colour of the mainboard */
     Color pcbSilk() {
         return pcbSilk;
+    }
+
+    /** @return secondary text colour for hardware illustrations */
+    Color hardwareMuted() {
+        return hardwareMuted;
+    }
+
+    /** @return fill colour of a hardware chip */
+    Color chipFill() {
+        return chipFill;
+    }
+
+    /** @return fill colour of a hardware board */
+    Color boardFill() {
+        return boardFill;
     }
 
     Font machineFont() {

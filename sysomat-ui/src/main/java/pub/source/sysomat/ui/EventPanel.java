@@ -78,8 +78,12 @@ public final class EventPanel extends JPanel {
 
     /** Sequence of the last selection handled by the list; -1 if none. */
     private long lastSelectedSequence = -1;
+    /** Generation of the last selection handled by the list. */
+    private long lastSelectedGeneration = -1;
     /** Newest visible sequence seen by the previous refresh. */
     private long lastVisibleSequence = -1;
+    /** Generation of the previous visible snapshot. */
+    private long lastVisibleGeneration = -1;
     /** Guard flag suppressing selection events during programmatic refresh. */
     private boolean updatingSelection;
 
@@ -118,12 +122,22 @@ public final class EventPanel extends JPanel {
                 return;
             }
             int row = eventList.getSelectedIndex();
+            boolean staleRow = false;
             if (row >= 0 && row < listModel.getSize()) {
-                events.select(listModel.getRecordAt(row).getSequence());
+                staleRow = !events.select(listModel.getRecordAt(row));
             } else {
                 events.clearSelection();
             }
+            if (staleRow) {
+                // The model has advanced since this Swing snapshot was
+                // painted. Reload it instead of selecting a new-generation
+                // record that merely has the same sequence number.
+                refresh();
+            }
             lastSelectedSequence = events.getSelectedSequence();
+            EventListModel.Record selected = events.getSelectedRecord();
+            lastSelectedGeneration = selected == null ? -1
+                    : selected.getGeneration();
             updateSelectionLabel();
         });
         add(new JScrollPane(eventList), BorderLayout.CENTER);
@@ -185,8 +199,23 @@ public final class EventPanel extends JPanel {
         List<EventListModel.Record> snapshot = events.getVisibleRecords();
         listModel.updateSnapshot(snapshot);
         int size = snapshot.size();
-        long selectedSequence = events.getSelectedSequence();
-        int selectedRow = indexOf(snapshot, selectedSequence);
+        long generation = size == 0 ? events.getGeneration()
+                : snapshot.get(size - 1).getGeneration();
+        boolean generationChanged = generation != lastVisibleGeneration;
+        if (generationChanged) {
+            // Sequence numbers restart after clear(); do not carry the old
+            // selection or tail high-water mark into the new generation.
+            lastSelectedSequence = -1;
+            lastSelectedGeneration = -1;
+            lastVisibleSequence = -1;
+        }
+        EventListModel.Record selected = events.getSelectedRecord();
+        long selectedSequence = selected == null ? -1
+                : selected.getSequence();
+        long selectedGeneration = selected == null ? -1
+                : selected.getGeneration();
+        int selectedRow = selected == null ? -1
+                : indexOf(snapshot, selectedSequence, selectedGeneration);
         if (selectedRow >= 0) {
             if (eventList.getSelectedIndex() != selectedRow) {
                 eventList.setSelectedIndex(selectedRow);
@@ -196,9 +225,11 @@ public final class EventPanel extends JPanel {
         }
         long newestVisibleSequence = size == 0 ? -1
                 : snapshot.get(size - 1).getSequence();
-        boolean newVisibleEvents = newestVisibleSequence > lastVisibleSequence;
+        boolean newVisibleEvents = generationChanged
+                || newestVisibleSequence > lastVisibleSequence;
         if (selectedRow >= 0) {
-            if (selectedSequence != lastSelectedSequence) {
+            if (generationChanged || selectedSequence != lastSelectedSequence
+                    || selectedGeneration != lastSelectedGeneration) {
                 eventList.ensureIndexIsVisible(selectedRow);
             }
         } else if (newVisibleEvents && size > 0) {
@@ -207,7 +238,9 @@ public final class EventPanel extends JPanel {
             eventList.ensureIndexIsVisible(size - 1);
         }
         lastSelectedSequence = selectedSequence;
+        lastSelectedGeneration = selectedGeneration;
         lastVisibleSequence = newestVisibleSequence;
+        lastVisibleGeneration = generation;
 
         Messages messages = model.getMessages();
         countLabel.setText(messages.get("event.count", size, events.size()));
@@ -215,9 +248,11 @@ public final class EventPanel extends JPanel {
     }
 
     private static int indexOf(List<EventListModel.Record> snapshot,
-            long sequence) {
+            long sequence, long generation) {
         for (int i = 0; i < snapshot.size(); i++) {
-            if (snapshot.get(i).getSequence() == sequence) {
+            EventListModel.Record record = snapshot.get(i);
+            if (record.getSequence() == sequence
+                    && record.getGeneration() == generation) {
                 return i;
             }
         }
@@ -253,7 +288,7 @@ public final class EventPanel extends JPanel {
 
         void updateSnapshot(List<EventListModel.Record> updated) {
             List<EventListModel.Record> previous = snapshot;
-            if (sameSequences(previous, updated)) {
+            if (sameRows(previous, updated)) {
                 snapshot = updated;
                 return;
             }
@@ -283,14 +318,17 @@ public final class EventPanel extends JPanel {
             }
         }
 
-        private static boolean sameSequences(
+        private static boolean sameRows(
                 List<EventListModel.Record> first,
                 List<EventListModel.Record> second) {
             if (first.size() != second.size()) {
                 return false;
             }
             for (int i = 0; i < first.size(); i++) {
-                if (first.get(i).getSequence() != second.get(i).getSequence()) {
+                EventListModel.Record left = first.get(i);
+                EventListModel.Record right = second.get(i);
+                if (left.getSequence() != right.getSequence()
+                        || left.getGeneration() != right.getGeneration()) {
                     return false;
                 }
             }
@@ -303,7 +341,10 @@ public final class EventPanel extends JPanel {
                 return false;
             }
             for (int i = 0; i < prefix.size(); i++) {
-                if (prefix.get(i).getSequence() != rows.get(i).getSequence()) {
+                EventListModel.Record left = prefix.get(i);
+                EventListModel.Record right = rows.get(i);
+                if (left.getSequence() != right.getSequence()
+                        || left.getGeneration() != right.getGeneration()) {
                     return false;
                 }
             }

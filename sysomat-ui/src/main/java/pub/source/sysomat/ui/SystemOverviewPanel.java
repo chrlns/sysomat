@@ -15,6 +15,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.Insets;
+import java.awt.Point;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
@@ -32,17 +33,18 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 
 import pub.source.sysomat.kernel.ProcessState;
+import pub.source.sysomat.machine.cpu.RegisterId;
 
 /**
  * Read-only start page of GUI phase 1. The panel displays consistent
  * snapshots from {@link SystemOverviewModel}; it never changes the machine.
  * A 4:3 CRT monitor with the shared console output stands on the left, while
  * a PCB-style mainboard on the right contains the existing CPU, memory,
- * process, operating-system and device cards. Its buttons and hardware
- * diagrams only ask the containing {@link MachineViews} to select an existing
- * detail tab, leaving
- * the central execution controls untouched. The separate console tab remains
- * available; removing it is a later UI decision.
+ * process, operating-system and device cards. Its buttons ask the containing
+ * {@link MachineViews} to select an existing detail tab, while hardware
+ * diagrams and device cards populate a local detail area below the board.
+ * The central execution controls remain untouched. The separate console tab
+ * remains available; removing it is a later UI decision.
  */
 public final class SystemOverviewPanel extends JPanel {
 
@@ -61,7 +63,19 @@ public final class SystemOverviewPanel extends JPanel {
         /** Live page-fault statistics tab. */
         OPERATING_SYSTEM,
         /** Hexdump tab for the device/MMIO addresses. */
-        DEVICES
+        DEVICES,
+        /** RAM module detail in the overview detail area. */
+        RAM,
+        /** TLB slot detail in the overview detail area. */
+        TLB,
+        /** Timer device detail in the overview detail area. */
+        TIMER,
+        /** Console device detail in the overview detail area. */
+        CONSOLE,
+        /** Swap device detail in the overview detail area. */
+        SWAP,
+        /** Bus statistics detail in the overview detail area. */
+        BUS
     }
 
     /** Application model supplying the current messages. */
@@ -70,10 +84,16 @@ public final class SystemOverviewPanel extends JPanel {
     private final SystemOverviewModel overviewModel;
     /** Shared console model for the monitor and the existing console tab. */
     private final ConsoleModel consoleModel;
+    /** Shared event model supplying data-bus statistics. */
+    private final EventListModel eventModel;
     /** CRT monitor on the left of the start-page hardware layout. */
     private CrtMonitorPanel monitor;
     /** Green PCB mainboard on the right of the start-page layout. */
     private MainboardPanel mainboard;
+    /** Scroll container for the mainboard, reset to its top initially. */
+    private JScrollPane boardScroll;
+    /** Whether the initial mainboard scroll position still needs to be set. */
+    private boolean initialBoardScroll = true;
     /** Read-only console text displayed inside the monitor. */
     private JTextArea consoleOutput;
     /** Cards whose titles and buttons are retexted on language changes. */
@@ -92,8 +112,18 @@ public final class SystemOverviewPanel extends JPanel {
     private Card operatingSystemCard;
     /** Card showing timer, console and swap device state. */
     private Card devicesCard;
-    /** Recipient of detail-link requests. */
+    /** Three live device cards inside the devices card. */
+    private DeviceCardPanel deviceCards;
+    /** Data-bus statistics strip below the mainboard cards. */
+    private BusStripPanel busStrip;
+    /** Read-only details of the currently selected hardware component. */
+    private JTextArea detailArea;
+    /** Component whose details are currently shown, or {@code null}. */
+    private Detail selectedDetail;
+    /** Recipient of detail-link requests from the existing card buttons. */
     private Consumer<Detail> detailHandler = detail -> { };
+    /** Optional component-specific recipient; legacy fallback when absent. */
+    private Consumer<Detail> componentDetailHandler;
 
     /**
      * Creates the overview panel.
@@ -103,7 +133,7 @@ public final class SystemOverviewPanel extends JPanel {
      */
     public SystemOverviewPanel(AppModel appModel,
             SystemOverviewModel overviewModel) {
-        this(appModel, overviewModel, null);
+        this(appModel, overviewModel, null, null);
     }
 
     /**
@@ -115,6 +145,19 @@ public final class SystemOverviewPanel extends JPanel {
      */
     SystemOverviewPanel(AppModel appModel, SystemOverviewModel overviewModel,
             ConsoleModel consoleModel) {
+        this(appModel, overviewModel, consoleModel, null);
+    }
+
+    /**
+     * Creates the overview with shared console and event models.
+     *
+     * @param appModel supplies the current messages, not {@code null}
+     * @param overviewModel supplies immutable machine snapshots, not {@code null}
+     * @param consoleModel shared console model, or {@code null} to create one
+     * @param eventModel shared event model, or {@code null} for zeroed bus data
+     */
+    SystemOverviewPanel(AppModel appModel, SystemOverviewModel overviewModel,
+            ConsoleModel consoleModel, EventListModel eventModel) {
         if (appModel == null || overviewModel == null) {
             throw new IllegalArgumentException("models must not be null");
         }
@@ -122,6 +165,7 @@ public final class SystemOverviewPanel extends JPanel {
         this.overviewModel = overviewModel;
         this.consoleModel = consoleModel == null
                 ? new ConsoleModel(appModel.getLoader()) : consoleModel;
+        this.eventModel = eventModel;
         setLayout(new BorderLayout(8, 8));
         buildContent();
         applyTexts();
@@ -141,11 +185,31 @@ public final class SystemOverviewPanel extends JPanel {
         detailHandler = handler;
     }
 
+    /**
+     * Sets an optional recipient for hardware-component clicks. When this is
+     * not set, the legacy {@link #setDetailHandler(Consumer)} recipient is
+     * used, preserving compatibility for existing embedders.
+     *
+     * @param handler receives component detail requests, not {@code null}
+     */
+    public void setComponentDetailHandler(Consumer<Detail> handler) {
+        if (handler == null) {
+            throw new IllegalArgumentException("handler must not be null");
+        }
+        componentDetailHandler = handler;
+    }
+
     /** Re-reads all visible strings from the current message bundle. */
     public void applyTexts() {
         for (Card card : cards) {
             card.title.setText(messages().get(card.titleKey));
             card.button.setText(messages().get(card.buttonKey));
+        }
+        if (deviceCards != null) {
+            deviceCards.setMessages(messages());
+        }
+        if (busStrip != null) {
+            busStrip.setMessages(messages());
         }
         render();
     }
@@ -156,6 +220,23 @@ public final class SystemOverviewPanel extends JPanel {
         render();
     }
 
+    /** Resets component selection and device baselines after a session rebind. */
+    void resetHardwareState() {
+        selectedDetail = null;
+        if (deviceCards != null) {
+            deviceCards.reset();
+        }
+        renderDetails(overviewModel.getSnapshot());
+    }
+
+    @Override
+    public void removeNotify() {
+        if (deviceCards != null) {
+            deviceCards.dispose();
+        }
+        super.removeNotify();
+    }
+
     /** Reapplies the hardware palettes after a theme change. */
     void applyTheme() {
         if (monitor != null) {
@@ -164,7 +245,20 @@ public final class SystemOverviewPanel extends JPanel {
         if (mainboard != null) {
             mainboard.applyTheme(appModel.getTheme());
         }
+        if (deviceCards != null) {
+            deviceCards.applyTheme(appModel.getTheme());
+        }
+        if (busStrip != null) {
+            busStrip.applyTheme(appModel.getTheme());
+        }
+        if (detailArea != null) {
+            RetroPalette palette = RetroPalette.forTheme(appModel.getTheme());
+            detailArea.setBackground(palette.panelRecessed());
+            detailArea.setForeground(palette.ink());
+            detailArea.setFont(palette.machineFont().deriveFont(11.0f));
+        }
         styleCards();
+        renderDetails(overviewModel.getSnapshot());
     }
 
     private void styleCards() {
@@ -201,8 +295,21 @@ public final class SystemOverviewPanel extends JPanel {
         memoryDiagram = new MemoryHardwarePanel();
         memoryCard = new Card("overview.card.memory",
                 "overview.detail.memory", Detail.MEMORY, memoryDiagram);
-        wireDiagramDetail(cpuDiagram, Detail.CPU);
-        wireDiagramDetail(memoryDiagram, Detail.MEMORY);
+        wireComponentDetail(cpuDiagram, Detail.CPU);
+        memoryDiagram.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                MemoryHardwarePanel.Region region =
+                        memoryDiagram.regionAt(event.getPoint());
+                if (region == MemoryHardwarePanel.Region.TLB) {
+                    showComponentDetail(Detail.TLB);
+                } else if (region == MemoryHardwarePanel.Region.RAM) {
+                    showComponentDetail(Detail.RAM);
+                } else {
+                    showComponentDetail(Detail.MEMORY);
+                }
+            }
+        });
         // Few process rows and no extra vertical weight for that row:
         // a long process list scrolls inside its card instead of
         // pushing the OS and device cards below the fold.
@@ -210,8 +317,12 @@ public final class SystemOverviewPanel extends JPanel {
                 "overview.detail.processes", Detail.PROCESSES, 4);
         operatingSystemCard = new Card("overview.card.os",
                 "overview.detail.os", Detail.OPERATING_SYSTEM, 5);
+        deviceCards = new DeviceCardPanel();
+        deviceCards.setDetailHandler(this::showDeviceDetail);
         devicesCard = new Card("overview.card.devices",
                 "overview.detail.devices", Detail.DEVICES, 4);
+        busStrip = new BusStripPanel();
+        busStrip.setDetailHandler(() -> showComponentDetail(Detail.BUS));
 
         mainboard = new MainboardPanel();
         mainboard.applyTheme(appModel.getTheme());
@@ -222,7 +333,25 @@ public final class SystemOverviewPanel extends JPanel {
         addCard(mainboard, processesCard, 0, 1, 2, 0.0);
         addCard(mainboard, operatingSystemCard, 0, 2, 1, 1.0);
         addCard(mainboard, devicesCard, 1, 2, 1, 1.0);
-        JScrollPane boardScroll = new JScrollPane(mainboard);
+        GridBagConstraints deviceConstraints = new GridBagConstraints();
+        deviceConstraints.gridx = 0;
+        deviceConstraints.gridy = 3;
+        deviceConstraints.gridwidth = 2;
+        deviceConstraints.weightx = 1.0;
+        deviceConstraints.weighty = 0.0;
+        deviceConstraints.fill = GridBagConstraints.BOTH;
+        deviceConstraints.insets = new Insets(5, 5, 5, 5);
+        mainboard.add(deviceCards, deviceConstraints);
+        GridBagConstraints busConstraints = new GridBagConstraints();
+        busConstraints.gridx = 0;
+        busConstraints.gridy = 4;
+        busConstraints.gridwidth = 2;
+        busConstraints.weightx = 1.0;
+        busConstraints.weighty = 0.0;
+        busConstraints.fill = GridBagConstraints.HORIZONTAL;
+        busConstraints.insets = new Insets(5, 5, 5, 5);
+        mainboard.add(busStrip, busConstraints);
+        boardScroll = new JScrollPane(mainboard);
         boardScroll.setBorder(BorderFactory.createEmptyBorder());
 
         consoleOutput = new JTextArea(18, 42);
@@ -240,6 +369,27 @@ public final class SystemOverviewPanel extends JPanel {
         hardwareSplit.setContinuousLayout(true);
         hardwareSplit.setBorder(BorderFactory.createEmptyBorder());
         add(hardwareSplit, BorderLayout.CENTER);
+
+        detailArea = new JTextArea(4, 80);
+        detailArea.setName("overview.detailArea");
+        detailArea.setEditable(false);
+        detailArea.setFocusable(false);
+        detailArea.setLineWrap(true);
+        detailArea.setWrapStyleWord(true);
+        detailArea.setMargin(new Insets(6, 6, 6, 6));
+        JScrollPane detailScroll = new JScrollPane(detailArea);
+        detailScroll.setBorder(BorderFactory.createEmptyBorder());
+        add(detailScroll, BorderLayout.SOUTH);
+    }
+
+    @Override
+    public void doLayout() {
+        super.doLayout();
+        if (initialBoardScroll && boardScroll != null
+                && boardScroll.getViewport().getExtentSize().height > 0) {
+            boardScroll.getViewport().setViewPosition(new Point(0, 0));
+            initialBoardScroll = false;
+        }
     }
 
     /**
@@ -275,13 +425,32 @@ public final class SystemOverviewPanel extends JPanel {
         }
     }
 
-    private void wireDiagramDetail(JComponent diagram, Detail detail) {
+    private void wireComponentDetail(JComponent diagram, Detail detail) {
         diagram.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
-                detailHandler.accept(detail);
+                showComponentDetail(detail);
             }
         });
+    }
+
+    private void showDeviceDetail(DeviceCardPanel.DeviceKind kind) {
+        switch (kind) {
+            case TIMER -> showComponentDetail(Detail.TIMER);
+            case CONSOLE -> showComponentDetail(Detail.CONSOLE);
+            case SWAP -> showComponentDetail(Detail.SWAP);
+            default -> showComponentDetail(Detail.DEVICES);
+        }
+    }
+
+    private void showComponentDetail(Detail detail) {
+        selectedDetail = detail;
+        renderDetails(overviewModel.getSnapshot());
+        if (componentDetailHandler != null) {
+            componentDetailHandler.accept(detail);
+        } else {
+            detailHandler.accept(detail);
+        }
     }
 
     private static void addCard(JPanel grid, Card card, int x, int y,
@@ -305,6 +474,7 @@ public final class SystemOverviewPanel extends JPanel {
         renderProcesses(snapshot);
         renderOperatingSystem(snapshot);
         renderDevices(snapshot);
+        renderDetails(snapshot);
     }
 
     private void renderConsole() {
@@ -377,6 +547,193 @@ public final class SystemOverviewPanel extends JPanel {
                         snapshot.getConsoleOutputCount()),
                 messages().get("overview.device.swap",
                         snapshot.getSwapStatus())));
+        deviceCards.setMessages(messages());
+        deviceCards.setSnapshot(snapshot, eventModel);
+        busStrip.setMessages(messages());
+        busStrip.setSnapshot(BusStripModel.capture(snapshot, eventModel));
+    }
+
+    /** Renders the selected component without changing the selected tab. */
+    private void renderDetails(SystemOverviewModel.Snapshot snapshot) {
+        if (detailArea == null) {
+            return;
+        }
+        if (selectedDetail == null) {
+            setDetailText(messages().get("overview.detail.select"));
+            return;
+        }
+        StringBuilder text = new StringBuilder(detailTitle(selectedDetail));
+        text.append('\n');
+        switch (selectedDetail) {
+            case CPU -> appendCpuDetails(text, snapshot);
+            case MEMORY, RAM -> appendMemoryDetails(text, snapshot);
+            case TLB -> appendTlbDetails(text, snapshot);
+            case TIMER, CONSOLE, SWAP -> appendDeviceDetails(text, snapshot);
+            case DEVICES -> appendDeviceSummary(text, snapshot);
+            case BUS -> appendBusDetails(text, snapshot);
+            default -> text.append(messages().get("overview.detail.select"));
+        }
+        setDetailText(text.toString());
+    }
+
+    private String detailTitle(Detail detail) {
+        return switch (detail) {
+            case CPU -> messages().get("overview.detail.cpu");
+            case MEMORY -> messages().get("overview.detail.memory");
+            case RAM -> messages().get("overview.detail.ram");
+            case TLB -> messages().get("overview.detail.tlb");
+            case TIMER -> messages().get("overview.device.timer.title");
+            case CONSOLE -> messages().get("overview.device.console.title");
+            case SWAP -> messages().get("overview.device.swap.title");
+            case DEVICES -> messages().get("overview.detail.devices");
+            case BUS -> messages().get("overview.hardware.bus.title");
+            default -> messages().get("overview.detail.select");
+        };
+    }
+
+    private void appendCpuDetails(StringBuilder text,
+            SystemOverviewModel.Snapshot snapshot) {
+        text.append(messages().get("overview.cpu.state",
+                        cpuState(snapshot.getCpuState())))
+                .append('\n')
+                .append(messages().get("overview.cpu.time",
+                        snapshot.getLogicalTime()))
+                .append('\n')
+                .append(messages().get("overview.cpu.cpl",
+                        snapshot.getCpl()));
+        for (RegisterId id : RegisterId.values()) {
+            text.append('\n').append(messages().get(
+                    "overview.detail.register",
+                    id.name().toLowerCase(Locale.ROOT),
+                    hex(snapshot.getRegister(id))));
+        }
+    }
+
+    private String cpuState(pub.source.sysomat.machine.cpu.CpuState state) {
+        return messages().get("overview.state."
+                + state.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void appendMemoryDetails(StringBuilder text,
+            SystemOverviewModel.Snapshot snapshot) {
+        text.append(messages().get("overview.memory.ram",
+                        snapshot.getRamSize(),
+                        snapshot.getRamSize() / (1024 * 1024)))
+                .append('\n')
+                .append(messages().get("overview.memory.ramUsage",
+                        snapshot.getRamFreeFrames(),
+                        snapshot.getRamUsedFrames()));
+        if (snapshot.getRamPartialBytes() > 0) {
+            text.append('\n').append(messages().get(
+                    "overview.memory.ramPartial", snapshot.getRamPartialBytes()));
+        }
+        for (SystemOverviewModel.RamModuleSnapshot module
+                : snapshot.getRamModules()) {
+            text.append('\n').append(messages().get(
+                    "overview.hardware.memory.dimm", module.getIndex()))
+                    .append(" · ")
+                    .append(messages().get(
+                            "overview.hardware.memory.moduleUsage",
+                            module.getUsedFrames(), module.getFreeFrames()))
+                    .append(" · ")
+                    .append(messages().get("overview.memory.ram",
+                            module.getCapacity(),
+                            module.getCapacity() / (1024 * 1024)));
+        }
+        text.append('\n').append(snapshot.getFramePoolCapacity() == 0
+                ? messages().get("overview.memory.pool.unavailable")
+                : messages().get("overview.memory.pool",
+                        snapshot.getFramePoolFree(),
+                        snapshot.getFramePoolCapacity()))
+                .append('\n')
+                .append(messages().get("overview.memory.swap",
+                        snapshot.getSwapSlots()));
+    }
+
+    private void appendTlbDetails(StringBuilder text,
+            SystemOverviewModel.Snapshot snapshot) {
+        text.append(messages().get("overview.memory.tlb",
+                        snapshot.getTlbCapacity(), snapshot.getTlbHits(),
+                        snapshot.getTlbMisses()))
+                .append('\n')
+                .append(messages().get("overview.detail.tlb.meta",
+                        hex(snapshot.getTlbCr3()), snapshot.getTlbNextInsert(),
+                        snapshot.getTlbFlushCount(),
+                        snapshot.getTlbEvictionCount()));
+        for (SystemOverviewModel.TlbEntrySnapshot entry
+                : snapshot.getTlbEntries()) {
+            text.append('\n').append(messages().get(
+                    "overview.detail.tlb.entry", entry.getSlot(),
+                    entry.isValid() ? messages().get("overview.valid")
+                            : messages().get("overview.invalid"),
+                    entry.isValid() ? hex(entry.getVirtualPage()) : "-",
+                    entry.isValid() ? hex(entry.getFrame()) : "-"));
+        }
+    }
+
+    private void appendDeviceDetails(StringBuilder text,
+            SystemOverviewModel.Snapshot snapshot) {
+        DeviceCardPanel.DeviceKind kind = selectedDetail == Detail.TIMER
+                ? DeviceCardPanel.DeviceKind.TIMER
+                : selectedDetail == Detail.CONSOLE
+                        ? DeviceCardPanel.DeviceKind.CONSOLE
+                        : DeviceCardPanel.DeviceKind.SWAP;
+        text.append(messages().get("overview.device.address",
+                        String.format(Locale.ROOT, "0x%02X", kind.port()),
+                        String.format(Locale.ROOT, "0x%08X", kind.mmio())))
+                .append('\n');
+        switch (kind) {
+            case TIMER -> text.append(messages().get(
+                    "overview.device.timer.detail",
+                    enabled(snapshot.isTimerEnabled()),
+                    snapshot.getTimerReload(), snapshot.getTimerCounter()));
+            case CONSOLE -> text.append(messages().get(
+                    "overview.device.console.detail",
+                    snapshot.getConsoleOutputCount(),
+                    snapshot.getConsoleStatus()));
+            case SWAP -> text.append(messages().get(
+                    "overview.device.swap.detail", snapshot.getSwapStatus(),
+                    snapshot.getSwapSlot(), hex(snapshot.getSwapFrame()),
+                    snapshot.getSwapSlots()));
+            default -> throw new IllegalStateException(
+                    "unknown device kind: " + kind);
+        }
+    }
+
+    private void appendDeviceSummary(StringBuilder text,
+            SystemOverviewModel.Snapshot snapshot) {
+        text.append(messages().get("overview.device.timer",
+                        enabled(snapshot.isTimerEnabled()),
+                        snapshot.getTimerReload()))
+                .append('\n')
+                .append(messages().get("overview.device.console",
+                        snapshot.getConsoleOutputCount()))
+                .append('\n')
+                .append(messages().get("overview.device.swap",
+                        snapshot.getSwapStatus()));
+    }
+
+    private void appendBusDetails(StringBuilder text,
+            SystemOverviewModel.Snapshot snapshot) {
+        BusStripModel.Snapshot bus = BusStripModel.capture(snapshot, eventModel);
+        text.append(messages().get("overview.hardware.bus.accesses",
+                        bus.getDataAccesses()))
+                .append('\n')
+                .append(messages().get("overview.hardware.bus.tlbHitRate",
+                        messages().formatDecimal(bus.getTlbHitRate() * 100.0, 1)))
+                .append('\n')
+                .append(messages().get("overview.hardware.bus.lastAccess",
+                        bus.getLastAccess().isEmpty()
+                                ? messages().get(
+                                        "overview.hardware.bus.noAccess")
+                                : bus.getLastAccess()));
+    }
+
+    private void setDetailText(String text) {
+        if (!text.equals(detailArea.getText())) {
+            detailArea.setText(text);
+            detailArea.setCaretPosition(0);
+        }
     }
 
     private String processState(ProcessState state) {

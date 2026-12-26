@@ -136,4 +136,55 @@ class EventListModelTest {
         assertEquals(0, model.getRowCount());
         assertEquals(0, model.getLastSequence());
     }
+
+    @Test
+    @DisplayName("data access statistics survive ring eviction and reset on clear")
+    void dataAccessStatisticsSurviveRingEviction() {
+        EventListModel model = new EventListModel(1);
+        model.append(0, EventLog.Entry.Kind.MEMORY_READ,
+                "read [00001000]");
+        model.append(1, EventLog.Entry.Kind.REGISTER_WRITE, "reg EAX");
+        model.append(2, EventLog.Entry.Kind.MEMORY_WRITE,
+                "write [F0001000]");
+        model.append(3, EventLog.Entry.Kind.REGISTER_WRITE, "reg EBX");
+        model.setFilter(EventLog.Entry.Kind.REGISTER_WRITE, null);
+
+        assertEquals(2, model.getMemoryAccessCount());
+        assertEquals("write [F0001000]",
+                model.getLastMemoryAccess().getText());
+        assertEquals(1, model.getRowCount());
+
+        model.clear();
+        assertEquals(0, model.getMemoryAccessCount());
+        assertNull(model.getLastMemoryAccess());
+    }
+
+    @Test
+    @DisplayName("listeners observe evicted records and generation restarts")
+    void listenersObserveEvictedRecordsAndGenerationRestarts() {
+        EventListModel model = new EventListModel(1);
+        List<Long> generations = new java.util.ArrayList<>();
+        List<String> texts = new java.util.ArrayList<>();
+        EventListModel.Listener listener = (source, record) -> {
+            if (source != model) {
+                throw new AssertionError("wrong source model");
+            }
+            generations.add(record.getGeneration());
+            texts.add(record.getText());
+        };
+        model.addListener(listener);
+        model.append(0, EventLog.Entry.Kind.MEMORY_READ, "first");
+        model.append(1, EventLog.Entry.Kind.REGISTER_WRITE, "second");
+
+        assertEquals(List.of("first", "second"), texts);
+        long generation = model.getGeneration();
+        model.clear();
+        model.append(0, EventLog.Entry.Kind.MEMORY_WRITE, "third");
+        assertEquals(generation + 1, model.getGeneration());
+        assertEquals(generation + 1, generations.get(2));
+
+        model.removeListener(listener);
+        model.append(1, EventLog.Entry.Kind.REGISTER_WRITE, "fourth");
+        assertEquals(3, texts.size());
+    }
 }

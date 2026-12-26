@@ -140,6 +140,19 @@ class PageFrameMapModelTest {
                         && transition.getSwapSlot() == 7));
     }
 
+    @Test
+    @DisplayName("a trailing partial RAM frame is reserved in the frame map")
+    void trailingPartialFrameIsReserved() {
+        Loader loader = new Loader(1024 * 1024 + 1);
+
+        Snapshot snapshot = new PageFrameMapModel(loader).getSnapshot();
+        FrameRow partial = snapshot.getFrames().get(
+                snapshot.getFrameCount() - 1);
+
+        assertEquals(FrameState.RESERVED, partial.getState());
+        assertEquals(1, 1024 * 1024 + 1 - partial.getAddress());
+    }
+
     private static FrameRow findMapping(Snapshot snapshot, int virtualAddress) {
         for (FrameRow frame : snapshot.getFrames()) {
             for (MappingRow mapping : frame.getMappings()) {

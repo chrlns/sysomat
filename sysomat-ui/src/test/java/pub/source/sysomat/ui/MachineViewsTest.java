@@ -120,6 +120,23 @@ class MachineViewsTest {
         assertEquals(3, tabs.getSelectedIndex());
     }
 
+    @Test
+    @DisplayName("session rebinding resets device highlight baselines")
+    void sessionRebindResetsDeviceBaselines() {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MachineViews views = new MachineViews(model, new EventListModel());
+        DeviceCardPanel devices = SwingTestSupport.find(views,
+                DeviceCardPanel.class).get(0);
+        model.getLoader().getTimer().setReload(25);
+        views.refresh();
+        assertTrue(devices.isActive(DeviceCardPanel.DeviceKind.TIMER));
+
+        views.setLoader(TestMachines.sampleLoader());
+
+        assertFalse(devices.isActive(DeviceCardPanel.DeviceKind.TIMER));
+    }
+
     private static JButton overviewButton(SystemOverviewPanel panel,
             String text) {
         return SwingTestSupport.find(panel, JButton.class).stream()

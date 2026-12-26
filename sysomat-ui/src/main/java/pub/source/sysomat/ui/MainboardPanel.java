@@ -25,7 +25,6 @@ import java.awt.RenderingHints;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
@@ -139,6 +138,9 @@ final class MainboardPanel extends JPanel implements Scrollable {
                     RenderingHints.VALUE_ANTIALIAS_ON);
             paintGrid(g);
             paintTraces(g);
+            // Routes belong to the PCB background. Painting them after the
+            // children would cover opaque device and bus panels.
+            paintCpuConnections(g);
             paintMountingHoles(g);
             g.setColor(palette.pcbSilk());
             g.setStroke(new BasicStroke(1.5f));
@@ -149,47 +151,10 @@ final class MainboardPanel extends JPanel implements Scrollable {
         }
     }
 
-    @Override
-    protected void paintChildren(Graphics graphics) {
-        super.paintChildren(graphics);
+    private void paintCpuConnections(Graphics2D g) {
         if (cpuDiagram == null || memoryDiagram == null) {
             return;
         }
-        Graphics2D g = (Graphics2D) graphics.create();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                    RenderingHints.VALUE_ANTIALIAS_ON);
-            paintCpuConnections(g);
-        } finally {
-            g.dispose();
-        }
-        // CPU routes are painted above the component children so their pin
-        // pads remain visible. Only buttons are repainted here: recursively
-        // painting arbitrary Swing children causes incomplete/flickering
-        // frames; all other children remain owned by super.paintChildren().
-        paintButtons(this, graphics);
-    }
-
-    private void paintButtons(Component component, Graphics graphics) {
-        if (component instanceof JButton button) {
-            Rectangle bounds = boundsInBoard(button);
-            Graphics buttonGraphics = graphics.create(bounds.x, bounds.y,
-                    bounds.width, bounds.height);
-            try {
-                button.paint(buttonGraphics);
-            } finally {
-                buttonGraphics.dispose();
-            }
-            return;
-        }
-        if (component instanceof Container container) {
-            for (Component child : container.getComponents()) {
-                paintButtons(child, graphics);
-            }
-        }
-    }
-
-    private void paintCpuConnections(Graphics2D g) {
         Rectangle cpu = boundsInBoard(cpuDiagram);
         Rectangle memory = boundsInBoard(memoryDiagram);
         Point[] pins = cpuDiagram.connectionPins();

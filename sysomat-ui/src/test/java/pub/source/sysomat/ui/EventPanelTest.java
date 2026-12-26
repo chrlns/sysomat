@@ -137,6 +137,77 @@ class EventPanelTest {
                 "an explicit older selection must not be scrolled away");
     }
 
+    @Test
+    @DisplayName("clicking a stale row cannot select a new-generation record")
+    void staleRowClickDoesNotSelectNewGeneration() {
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        EventListModel events = new EventListModel();
+        events.append(0, EventLog.Entry.Kind.STATE_CHANGE, "old");
+        EventPanel panel = new EventPanel(model, events);
+        JList<?> list = SwingTestSupport.find(panel, JList.class).get(0);
+
+        events.clear();
+        events.append(0, EventLog.Entry.Kind.STATE_CHANGE, "new");
+        list.setSelectedIndex(0);
+
+        assertEquals(-1, events.getSelectedSequence());
+        assertTrue(String.valueOf(list.getModel().getElementAt(0))
+                .contains("new"), "the stale Swing snapshot must be reloaded");
+    }
+
+    @Test
+    @DisplayName("clear and reappend with identical sequences starts a new generation")
+    void clearAndReappendStartsNewGeneration() {
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        EventListModel events = new EventListModel();
+        for (int index = 0; index < 20; index++) {
+            events.append(index, EventLog.Entry.Kind.STATE_CHANGE,
+                    "old " + index);
+        }
+        EventPanel panel = new EventPanel(model, events);
+        panel.setSize(500, 120);
+        layout(panel);
+        JList<?> list = SwingTestSupport.find(panel, JList.class).get(0);
+        JScrollPane scroll = (JScrollPane) list.getParent().getParent();
+        panel.refresh();
+        layout(panel);
+        scroll.getViewport().setViewPosition(new java.awt.Point(0, 0));
+        int[] notifications = {0};
+        list.getModel().addListDataListener(new ListDataListener() {
+            @Override
+            public void intervalAdded(ListDataEvent event) {
+                notifications[0]++;
+            }
+
+            @Override
+            public void intervalRemoved(ListDataEvent event) {
+                notifications[0]++;
+            }
+
+            @Override
+            public void contentsChanged(ListDataEvent event) {
+                notifications[0]++;
+            }
+        });
+
+        events.clear();
+        for (int index = 0; index < 20; index++) {
+            events.append(index, EventLog.Entry.Kind.STATE_CHANGE,
+                    "new " + index);
+        }
+        panel.refresh();
+        layout(panel);
+
+        assertTrue(String.valueOf(list.getModel().getElementAt(19))
+                .contains("new 19"));
+        assertTrue(notifications[0] > 0,
+                "a generation restart must notify the list even with equal sequences");
+        assertTrue(scroll.getViewport().getViewPosition().y > 0,
+                "the restarted generation must follow its new tail");
+    }
+
     private static void layout(Container container) {
         container.doLayout();
         for (Component child : container.getComponents()) {

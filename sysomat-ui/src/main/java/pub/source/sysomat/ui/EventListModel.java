@@ -28,12 +28,24 @@ import java.util.Locale;
  *
  * <p>The class is headless and safe for one writer and concurrent
  * readers. All mutable ring state is guarded by this object's monitor;
- * row readers use the volatile immutable {@link #visible} snapshot.</p>
+ * row readers use the volatile immutable {@link #visible} snapshot.
+ * Cumulative data-access statistics are retained independently of the ring
+ * so the hardware overview can show them after older rows are evicted.</p>
  */
 public final class EventListModel {
 
     /** Default maximum number of retained events (task T7.3). */
     public static final int DEFAULT_CAPACITY = 100_000;
+
+    /** Receives every appended record, independently of the bounded ring. */
+    interface Listener {
+        /**
+         * Called synchronously after a record has been appended. Callbacks
+         * are serialized with appends, clear and listener removal; they must
+         * be short and must not wait for a thread needing the source monitor.
+         */
+        void onRecord(EventListModel source, Record record);
+    }
 
     /** One immutable event and its stable position in the event stream. */
     public static final class Record {
@@ -42,14 +54,16 @@ public final class EventListModel {
         private final EventLog.Entry.Kind kind;
         private final String text;
         private final String normalizedText;
+        private final long generation;
 
         private Record(long sequence, long logicalTime,
-                EventLog.Entry.Kind kind, String text) {
+                EventLog.Entry.Kind kind, String text, long generation) {
             this.sequence = sequence;
             this.logicalTime = logicalTime;
             this.kind = kind;
             this.text = text;
             this.normalizedText = text.toLowerCase(Locale.ROOT);
+            this.generation = generation;
         }
 
         /**
@@ -60,6 +74,11 @@ public final class EventListModel {
          */
         public long getSequence() {
             return sequence;
+        }
+
+        /** @return the generation in which this record was appended */
+        long getGeneration() {
+            return generation;
         }
 
         /**
@@ -109,8 +128,12 @@ public final class EventListModel {
 
     private final int capacity;
     private final ArrayDeque<Record> ring = new ArrayDeque<>();
+    private final List<Listener> listeners = new ArrayList<>();
 
+    private long generation;
     private long nextSequence = 1;
+    private long memoryAccessCount;
+    private Record lastMemoryAccess;
     private EventLog.Entry.Kind filterKind;
     private String filterText = "";
 
@@ -157,12 +180,17 @@ public final class EventListModel {
      * @param entries the drained entries, oldest first
      */
     public void append(List<EventLog.Entry> entries) {
+        if (entries == null) {
+            throw new IllegalArgumentException("entries must not be null");
+        }
+        List<Record> added = new ArrayList<>();
         synchronized (this) {
             for (EventLog.Entry entry : entries) {
-                addLocked(entry.getLogicalTime(), entry.getKind(),
-                        entry.getText());
+                added.add(addLocked(entry.getLogicalTime(), entry.getKind(),
+                        entry.getText()));
             }
             rebuildVisibleLocked();
+            notifyListenersLocked(added);
         }
     }
 
@@ -174,27 +202,87 @@ public final class EventListModel {
      * @param kind the filter category, not {@code null}
      * @param text the event description, not {@code null}
      */
-    public synchronized void append(long logicalTime,
+    public void append(long logicalTime,
             EventLog.Entry.Kind kind, String text) {
-        if (kind == null || text == null) {
-            throw new IllegalArgumentException(
-                    "kind and text must not be null");
+        Record record;
+        synchronized (this) {
+            if (kind == null || text == null) {
+                throw new IllegalArgumentException(
+                        "kind and text must not be null");
+            }
+            record = addLocked(logicalTime, kind, text);
+            rebuildVisibleLocked();
+            notifyListenersLocked(List.of(record));
         }
-        addLocked(logicalTime, kind, text);
-        rebuildVisibleLocked();
     }
 
-    private void addLocked(long logicalTime, EventLog.Entry.Kind kind,
+    private Record addLocked(long logicalTime, EventLog.Entry.Kind kind,
             String text) {
         if (kind == null || text == null) {
             throw new IllegalArgumentException(
                     "kind and text must not be null");
         }
-        ring.addLast(new Record(nextSequence++, logicalTime, kind, text));
+        Record record = new Record(nextSequence++, logicalTime, kind, text,
+                generation);
+        ring.addLast(record);
+        if (kind == EventLog.Entry.Kind.MEMORY_READ
+                || kind == EventLog.Entry.Kind.MEMORY_WRITE) {
+            memoryAccessCount++;
+            lastMemoryAccess = record;
+        }
         while (ring.size() > capacity) {
             ring.removeFirst();
         }
         evictSelectionIfNecessaryLocked();
+        return record;
+    }
+
+    /** Registers a listener for records that may already be evicted later. */
+    void addListener(Listener listener) {
+        if (listener == null) {
+            throw new IllegalArgumentException("listener must not be null");
+        }
+        synchronized (this) {
+            if (!listeners.contains(listener)) {
+                listeners.add(listener);
+            }
+        }
+    }
+
+    /** Removes a listener if it is currently registered. */
+    void removeListener(Listener listener) {
+        synchronized (this) {
+            listeners.remove(listener);
+        }
+    }
+
+    /** @return the generation incremented by every {@link #clear()} */
+    synchronized long getGeneration() {
+        return generation;
+    }
+
+    /**
+     * Delivers records while holding this model's monitor. This serializes
+     * callbacks with clear() and listener removal, so a removed listener
+     * cannot receive a later callback from an already queued append.
+     */
+    private void notifyListenersLocked(List<Record> records) {
+        if (records.isEmpty()) {
+            return;
+        }
+        List<Listener> snapshot = List.copyOf(listeners);
+        for (Listener listener : snapshot) {
+            for (Record record : records) {
+                if (!listeners.contains(listener)) {
+                    continue;
+                }
+                try {
+                    listener.onRecord(this, record);
+                } catch (RuntimeException e) {
+                    System.err.println("event listener failed: " + e);
+                }
+            }
+        }
     }
 
     private void evictSelectionIfNecessaryLocked() {
@@ -338,6 +426,27 @@ public final class EventListModel {
     }
 
     /**
+     * Returns the number of data-memory access events since the model was
+     * cleared. Unlike the ring size, this counter also includes events that
+     * have already been evicted from the bounded display.
+     *
+     * @return the cumulative number of memory read and write events
+     */
+    public synchronized long getMemoryAccessCount() {
+        return memoryAccessCount;
+    }
+
+    /**
+     * Returns the newest data-memory access event, including one that has
+     * already been evicted from the bounded display.
+     *
+     * @return the last memory event, or {@code null} before the first one
+     */
+    public synchronized Record getLastMemoryAccess() {
+        return lastMemoryAccess;
+    }
+
+    /**
      * Returns retained events newer than a sequence number, without
      * applying the display filter. The controller uses this to collect
      * the events of one instruction for micro-stepping.
@@ -376,6 +485,31 @@ public final class EventListModel {
             }
         }
         clearSelectionLocked();
+    }
+
+    /**
+     * Selects exactly the supplied record. A record from an older generation
+     * or one already evicted from the ring is rejected, preventing a stale
+     * Swing row from selecting a newer record with the same sequence number.
+     *
+     * @param record the record represented by the clicked row
+     * @return whether the record is current and was selected
+     */
+    synchronized boolean select(Record record) {
+        if (record == null) {
+            clearSelectionLocked();
+            return false;
+        }
+        for (Record candidate : ring) {
+            if (candidate == record) {
+                selectedSequence = record.sequence;
+                selectedRecord = candidate;
+                updateSelectedRowLocked();
+                return true;
+            }
+        }
+        clearSelectionLocked();
+        return false;
     }
 
     /** Clears the current event selection. */
@@ -419,11 +553,15 @@ public final class EventListModel {
 
     /**
      * Drops all events and the selection and restarts sequence numbering.
-     * The current filters are preserved.
+     * The current filters are preserved. A new generation distinguishes the
+     * restarted sequence from records of the previous generation.
      */
     public synchronized void clear() {
         ring.clear();
         nextSequence = 1;
+        generation++;
+        memoryAccessCount = 0;
+        lastMemoryAccess = null;
         clearSelectionLocked();
         rebuildVisibleLocked();
     }

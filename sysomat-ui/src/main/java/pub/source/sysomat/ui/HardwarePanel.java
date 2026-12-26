@@ -137,27 +137,32 @@ abstract class HardwarePanel extends JComponent {
     /** @return the normal text colour of the current theme */
     final Color foreground() {
         Color color = getForeground();
-        return color == null ? Color.BLACK : color;
+        return color == null ? palette().ink() : color;
     }
 
     /** @return a subdued text colour suitable for secondary values */
     final Color muted() {
-        return dark() ? new Color(165, 180, 190) : new Color(75, 88, 98);
+        return palette().hardwareMuted();
     }
 
     /** @return the fill colour of a CPU or memory chip */
     final Color chipFill() {
-        return dark() ? new Color(40, 55, 68) : new Color(222, 231, 238);
+        return palette().chipFill();
     }
 
     /** @return the fill colour of a memory board */
     final Color boardFill() {
-        return dark() ? new Color(20, 50, 48) : new Color(205, 226, 214);
+        return palette().boardFill();
     }
 
     /** @return the accent colour used for outlines and highlights */
     final Color accent() {
-        return foreground();
+        return palette().accent();
+    }
+
+    /** @return the central palette matching the current component background */
+    final RetroPalette palette() {
+        return dark() ? RetroPalette.PHOSPHOR : RetroPalette.WORKBENCH;
     }
 
     /** @return whether the current background is dark */
