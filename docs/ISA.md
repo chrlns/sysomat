@@ -432,7 +432,9 @@ an unreadable resulting directory or table pointer is an infrastructure
 failure, not a new reserved-bit rule.
 
 Entry bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address
-(31-12). A swapped-out page has P=0, bit 9 set and the swap slot in
+(31-12). A successful page walk sets A in both the directory entry and
+the leaf entry, as on the 80386; a write sets D only in the leaf entry.
+A swapped-out page has P=0, bit 9 set and the swap slot in
 bits 31-12; the MMU treats it as not present. The swap device
 (section 6.5, task T3.3) moves the content between slot and frame.
 
@@ -443,11 +445,11 @@ PWT/PCD caching control.
 ### 7.2 Protection and the A/D bits
 
 Ring 3 may access a page only when its leaf entry has U/S set; writing
-additionally requires R/W. Ring 0 ignores R/W, like the 80386. Any
-access, instruction fetch included, sets A; a write sets D. Clearing A
-bits requires flushing the TLB; a write of `cr3` flushes it
-and is the only invalidation mechanism, there is no `invlpg` (the
-80486 introduced it).
+additionally requires R/W. Ring 0 ignores R/W, like the 80386. A
+successful page walk caused by an access, instruction fetch included,
+sets A in both levels; a write sets D in the leaf entry. Clearing A bits requires
+flushing the TLB; a write of `cr3` flushes it and is the only
+invalidation mechanism, there is no `invlpg` (the 80486 introduced it).
 
 ### 7.2.1 The TLB
 
@@ -457,11 +459,12 @@ and the translation without a page walk; the cached leaf entry is the
 page table entry as loaded by the walk, so protection is checked from
 the cache. Non-present entries are never cached.
 
-The walk that fills an entry sets A, so the cached A bit is always
-set: software that clears an A bit in memory keeps seeing the stale
-entry until the TLB is flushed. A write that hits an entry whose
-cached D bit is clear sets D in the page table (write-back to the
-cached leaf address) and in the entry, like the 80386.
+The walk that fills an entry sets A in both levels. The TLB caches the
+leaf entry, whose cached A bit is therefore always set: software that
+clears an A bit in memory keeps seeing the stale entry until the TLB is
+flushed. A write that hits an entry whose cached D bit is clear sets D
+in the page table (write-back to the cached leaf address) and in the
+entry, like the 80386.
 
 Invalidation follows the 80386: any write of `cr3` flushes the TLB,
 the same value included, and the lookups additionally drop the entries

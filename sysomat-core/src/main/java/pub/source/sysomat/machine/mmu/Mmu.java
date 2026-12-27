@@ -29,9 +29,10 @@ import java.util.List;
  * like RAM: the entry's frame field holds the device address, so the
  * U/S and R/W bits protect devices uniformly.</p>
  *
- * <p>Ring 0 ignores the R/W bit, like the 80386. Accessing a page sets
- * A, writing sets D; clearing A bits requires flushing the TLB (task
- * T3.2). The walk reads and updates page tables through the given bus
+ * <p>Ring 0 ignores the R/W bit, like the 80386. A successful page walk
+ * sets A in both the directory and leaf entries; writing sets D in the
+ * leaf entry. Clearing A bits requires flushing the TLB
+ * (task T3.2). The walk reads and updates page tables through the given bus
  * without emitting CPU events, like instruction fetch. A readable entry
  * with P=0 or a protection violation remains a {@link PageFaultException};
  * an unreadable entry or an A/D update that cannot be written is a
@@ -113,8 +114,9 @@ public class Mmu {
     }
 
     /**
-     * Translates one byte of a virtual address and updates the A and D
-     * bits of its leaf entry.
+     * Translates one byte of a virtual address. A successful page walk
+     * updates the A bits of its directory and leaf entries and the D bit
+     * of its leaf entry.
      *
      * @param virtualAddress the virtual address of the byte
      * @param cpl            the current privilege level, 0 or 3
@@ -154,8 +156,9 @@ public class Mmu {
         // unreadable resulting directory/table pointer is an
         // infrastructure failure, not a new reserved-bit rule.
         int directoryBase = cr3 & FRAME_MASK;
-        int directoryEntry = readEntry(
-                directoryBase + ((virtualAddress >>> 22) & 0x3FF) * 4,
+        int directoryAddress = directoryBase
+                + ((virtualAddress >>> 22) & 0x3FF) * 4;
+        int directoryEntry = readEntry(directoryAddress,
                 virtualAddress, "page directory entry");
         if ((directoryEntry & ENTRY_PRESENT) == 0) {
             throw notPresent(virtualAddress, cpl, write, "no page directory entry");
@@ -171,6 +174,13 @@ public class Mmu {
         }
         if (write && cpl != 0 && (leafEntry & ENTRY_RW) == 0) {
             throw protection(virtualAddress, cpl, write, "read-only page written from ring 3");
+        }
+        // The 80386 marks both levels accessed during a page walk. D is
+        // only defined for the leaf entry.
+        if ((directoryEntry & ENTRY_ACCESSED) == 0) {
+            directoryEntry |= ENTRY_ACCESSED;
+            writeEntry(directoryAddress, directoryEntry, virtualAddress,
+                    "page directory entry");
         }
         if ((leafEntry & ENTRY_ACCESSED) == 0) {
             leafEntry |= ENTRY_ACCESSED;

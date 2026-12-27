@@ -289,14 +289,22 @@ class PagingGoldenTest extends GoldenTestBase {
         int dataLeaf = leafEntry(DATA_V);
         assertTrue((dataLeaf & Mmu.ENTRY_ACCESSED) != 0, "A set by the read");
         assertTrue((dataLeaf & Mmu.ENTRY_DIRTY) == 0, "D untouched by the read");
+        assertTrue((directoryEntry(DATA_V) & Mmu.ENTRY_ACCESSED) != 0,
+                "directory A set by the data access");
+        assertTrue((directoryEntry(DATA_V) & Mmu.ENTRY_DIRTY) == 0,
+                "directory D untouched by the read");
 
         cpu.step(); // write: sets A and D
         dataLeaf = leafEntry(DATA_V);
         assertTrue((dataLeaf & Mmu.ENTRY_ACCESSED) != 0, "A still set");
         assertTrue((dataLeaf & Mmu.ENTRY_DIRTY) != 0, "D set by the write");
+        assertTrue((directoryEntry(DATA_V) & Mmu.ENTRY_DIRTY) == 0,
+                "directory D remains untouched by the write");
         // the code page was fetched: its A bit is set too
         assertTrue((leafEntry(CODE_V) & Mmu.ENTRY_ACCESSED) != 0,
                 "instruction fetch sets A");
+        assertTrue((directoryEntry(CODE_V) & Mmu.ENTRY_ACCESSED) != 0,
+                "instruction fetch sets directory A");
     }
 
     // --- straddling accesses ---
@@ -819,6 +827,10 @@ class PagingGoldenTest extends GoldenTestBase {
     private void enablePaging(int cr3) {
         cpu.getRegisters().setCr3(cr3);
         cpu.getRegisters().setCr0(Registers.CR0_PG);
+    }
+
+    private int directoryEntry(int virtualBase) {
+        return memory.readWord(PD + ((virtualBase >>> 22) & 0x3FF) * 4);
     }
 
     private int leafEntry(int virtualBase) {

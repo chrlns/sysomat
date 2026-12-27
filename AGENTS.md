@@ -134,7 +134,7 @@ There is no segmentation and no GDT. `esi` and `edi` are not part of Teneon T386
 ### 4.4 Memory and MMU
 
 - Configurable physical RAM (default 4 MiB, maximum 256 MiB), little endian.
-- Two-level paging like the 80386: 4 KiB pages, 4-byte entries. Bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address (31–12).
+- Two-level paging like the 80386: 4 KiB pages, 4-byte entries. Bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address (31–12). A successful page walk sets A in both the page-directory and leaf entries; a write sets D only in the leaf entry.
 - Swapped-out page: P=0, bit 9 = "swapped", bits 31–12 = swap slot.
 - Like the 80386, ring 0 ignores the R/W bit.
 - TLB: fully associative, default 16 entries, FIFO replacement. Invalidation exclusively by writing `cr3` (no `invlpg`, which only exists from the 80486). Non-present entries are never cached. The first write access through an entry with D=0 sets D in the page table. Anyone clearing A bits must flush the TLB.

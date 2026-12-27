@@ -46,8 +46,8 @@ Bit(s) & Name & Meaning \\
 1     & R/W   & writable; ignored by ring 0 \\
 2     & U/S   & user page; ring 3 may access only when set \\
 3--4  & ---   & reserved (the 80386 marks them reserved in 1986) \\
-5     & A     & accessed; set by the machine on any access \\
-6     & D     & dirty; set by the machine on writes \\
+5     & A     & accessed; set in both levels during a page walk \\
+6     & D     & dirty; set in the leaf entry on writes \\
 7--8  & ---   & reserved \\
 9     & swapped & with P=0: the page sits in swap, slot in bits 31--12 \\
 10--11& ---   & available for software \\
@@ -64,19 +64,19 @@ Using bit 9 is consistent with the 80386, which marks bits 9--11
 
 \begin{deviation}
 The 80386 decides U/S and R/W from the \emph{combination} of directory and
-leaf entry (both must allow), sets the accessed bit in \emph{both} levels,
-and (in later revisions) offers PWT/PCD cache-control bits. The T386-SX leaf
-entry alone decides U/S and R/W, directory entries only need P, the A bit is
-set only in the leaf entry, and there is no PWT/PCD control (the 1986 manual
-marks bits 3--4 reserved). There are also no 4~MiB pages (no PS bit).
+leaf entry (both must allow), and (in later revisions) offers PWT/PCD
+cache-control bits. The T386-SX leaf entry alone decides U/S and R/W,
+directory entries only need P, and there is no PWT/PCD control (the 1986
+manual marks bits 3--4 reserved). There are also no 4~MiB pages (no PS bit).
 \end{deviation}
 
 \section{Accessed and dirty bits, protection during translation}
 
-Any access sets A in the leaf entry; a write additionally sets D. The
-machine never clears these bits; software that clears A (for example for a
-Clock replacement policy) must flush the TLB afterwards. A write to an
-entry whose cached D bit is clear sets D in the page table and in the cache.
+A successful page walk caused by an access sets A in both the directory
+and leaf entries; a write additionally sets D in the leaf entry. The machine never
+clears these bits; software that clears A (for example for a Clock
+replacement policy) must flush the TLB afterwards. A write to an entry whose
+cached D bit is clear sets D in the page table and in the cache.
 
 Ring 3 may access a page only when its leaf entry has U/S set; writing
 additionally requires R/W. Ring 0 ignores R/W, like the 80386, but is
@@ -88,9 +88,10 @@ Translations are cached in a fully associative TLB with a configurable number
 of entries (default 16) and FIFO replacement. A hit answers the protection
 check and the translation without a page walk; the cached leaf entry is
 the entry as loaded by the walk, so protection is checked from the cache.
-Non-present entries are never cached. The walk that fills an entry sets A,
-so the cached A bit is always set: software that clears an A bit in memory
-keeps seeing the stale entry until the TLB is flushed.
+Non-present entries are never cached. The walk that fills an entry sets A
+in both levels; the TLB caches the leaf entry, so its cached A bit is always
+set: software that clears an A bit in memory keeps seeing the stale entry
+until the TLB is flushed.
 
 Invalidation follows the 80386: \emph{any} write of \reg{cr3} flushes the TLB,
 the same value included; there is no \insn{invlpg} (the 80486 introduced

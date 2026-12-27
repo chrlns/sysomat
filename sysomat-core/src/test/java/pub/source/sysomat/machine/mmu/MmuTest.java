@@ -128,18 +128,41 @@ class MmuTest {
     void readSetsAccessedBit() {
         map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
         mmu.translateAddress(VIRT, 0, PD, false);
+        int directory = directoryEntry();
         int leaf = leafEntry();
-        assertTrue((leaf & Mmu.ENTRY_ACCESSED) != 0, "A bit set");
-        assertTrue((leaf & Mmu.ENTRY_DIRTY) == 0, "D bit untouched");
+        assertTrue((directory & Mmu.ENTRY_ACCESSED) != 0,
+                "directory A bit set");
+        assertTrue((leaf & Mmu.ENTRY_ACCESSED) != 0, "leaf A bit set");
+        assertTrue((directory & Mmu.ENTRY_DIRTY) == 0,
+                "directory D bit untouched");
+        assertTrue((leaf & Mmu.ENTRY_DIRTY) == 0, "leaf D bit untouched");
     }
 
     @Test
     void writeSetsAccessedAndDirtyBits() {
         map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
         mmu.translateAddress(VIRT, 0, PD, true);
+        int directory = directoryEntry();
         int leaf = leafEntry();
-        assertTrue((leaf & Mmu.ENTRY_ACCESSED) != 0, "A bit set");
-        assertTrue((leaf & Mmu.ENTRY_DIRTY) != 0, "D bit set");
+        assertTrue((directory & Mmu.ENTRY_ACCESSED) != 0,
+                "directory A bit set");
+        assertTrue((leaf & Mmu.ENTRY_ACCESSED) != 0, "leaf A bit set");
+        assertTrue((directory & Mmu.ENTRY_DIRTY) == 0,
+                "directory D bit remains undefined and untouched");
+        assertTrue((leaf & Mmu.ENTRY_DIRTY) != 0, "leaf D bit set");
+    }
+
+    @Test
+    void directoryAccessedBitIsUpdatedIndependentlyOfLeaf() {
+        map(VIRT, PHYS, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        int leafAddress = PT + ((VIRT >>> 12) & 0x3FF) * 4;
+        memory.writeWord(leafAddress,
+                memory.readWord(leafAddress) | Mmu.ENTRY_ACCESSED);
+
+        mmu.translateAddress(VIRT, 0, PD, false);
+
+        assertTrue((directoryEntry() & Mmu.ENTRY_ACCESSED) != 0,
+                "directory A bit set although leaf A was already set");
     }
 
     @Test
@@ -255,6 +278,10 @@ class MmuTest {
                 PT | Mmu.ENTRY_PRESENT);
         memory.writeWord(PT + ((virtualBase >>> 12) & 0x3FF) * 4,
                 physicalBase | leafFlags);
+    }
+
+    private int directoryEntry() {
+        return memory.readWord(PD + ((VIRT >>> 22) & 0x3FF) * 4);
     }
 
     private int leafEntry() {
