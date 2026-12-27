@@ -17,18 +17,19 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
 
 import javax.swing.JComponent;
-import javax.swing.UIManager;
 
 import pub.source.sysomat.ui.PageFaultStatsModel.ProcessStats;
 import pub.source.sysomat.ui.PageFaultStatsModel.Sample;
 
 /**
- * The live page-fault chart of task T8.3: two labelled plots over the
+ * The live page-fault chart of task T8.3: one or two labelled plots over
  * logical time — the global and selected-process fault rate (per 1000
  * ticks) on top and the selected-process working-set size below. All
  * natural-language texts come from the message bundle; the component
@@ -37,40 +38,52 @@ import pub.source.sysomat.ui.PageFaultStatsModel.Sample;
  *
  * <p>The data are the immutable {@link Sample} list of {@link
  * PageFaultStatsModel}; the component never touches the machine. Dense
- * series are drawn as polylines without per-sample markers, so adjacent
- * zero values cannot accumulate into an artificial thick band. Isolated
- * points, including a process that exists in only one retained sample,
- * remain visible.</p>
+ * contiguous series are drawn as clipped polylines without per-sample
+ * markers. Isolated markers are spacing-limited and deterministically
+ * downsampled in dense null-gap histories so they do not form marker bands;
+ * CSV remains the authoritative representation of every sample. Axes, labels
+ * and series use the active
+ * {@link RetroPalette}; the layout reserves space for wrapped legends,
+ * y-axis labels and logical-time labels instead of painting over them.</p>
  */
 final class PageFaultChart extends JComponent {
 
     private static final long serialVersionUID = 1L;
 
-    /** The colour of the global fault-rate polyline. */
+    /** The Workbench colour of the global fault-rate polyline. */
     static final Color GLOBAL_COLOR = new Color(0xC0, 0x39, 0x2B);
-    /** The colour of the selected-process fault-rate polyline. */
+    /** The Workbench colour of the selected-process fault-rate polyline. */
     static final Color PROCESS_COLOR = new Color(0x1F, 0x4E, 0xC4);
-    /** The colour of the working-set polyline. */
+    /** The Workbench colour of the working-set polyline. */
     static final Color WORKING_SET_COLOR = new Color(0x1E, 0x7B, 0x34);
 
-    private static final Color AXIS_COLOR = new Color(0x40, 0x40, 0x40);
-    private static final int MIN_LEFT = 72;
-    private static final int RIGHT = 20;
-    private static final int LEGEND = 24;
-    private static final int PLOT_GAP = 14;
-    private static final int TIME_AXIS = 54;
-    private static final int MIN_PLOT_HEIGHT = 40;
-    private static final int MIN_HEIGHT = 220;
+    private static final int MIN_LEFT = 56;
+    private static final int RIGHT = 18;
+    private static final int LEGEND_TOP = 16;
+    private static final int LEGEND_ENTRY_GAP = 18;
+    private static final int PLOT_GAP = 12;
+    private static final int MIN_PLOT_WIDTH = 80;
+    private static final int MIN_PLOT_HEIGHT = 36;
+    private static final int MIN_WIDTH = 240;
+    private static final int MIN_HEIGHT = 160;
 
     private List<Sample> samples = List.of();
     private int selectedPid;
     private Messages messages;
+    private RetroPalette palette = RetroPalette.WORKBENCH;
 
     PageFaultChart() {
         setOpaque(true);
-        Color background = UIManager.getColor("Panel.background");
-        setBackground(background != null ? background : Color.WHITE);
+        applyTheme(Theme.WORKBENCH);
         setPreferredSize(new Dimension(480, 360));
+    }
+
+    /** Applies the colours of the selected application theme. */
+    void applyTheme(Theme newTheme) {
+        palette = RetroPalette.forTheme(newTheme);
+        setBackground(palette.panel());
+        setForeground(palette.ink());
+        repaint();
     }
 
     /**
@@ -112,7 +125,7 @@ final class PageFaultChart extends JComponent {
         Graphics2D g2 = image.createGraphics();
         try {
             Color background = getBackground();
-            g2.setColor(background != null ? background : Color.WHITE);
+            g2.setColor(background != null ? background : palette.panel());
             g2.fillRect(0, 0, width, height);
             paintChart(g2, width, height);
         } finally {
@@ -128,131 +141,333 @@ final class PageFaultChart extends JComponent {
     }
 
     private void paintChart(Graphics2D g2, int width, int height) {
+        // Use identical text metrics in both Swing painting and PNG rendering,
+        // regardless of the hints installed by a look and feel.
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,
+                RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        g2.setFont(getFont());
         Messages texts = messages;
         if (texts == null) {
             return;
         }
-        if (samples.isEmpty()) {
-            drawCenteredMessage(g2, texts.get("pagefault.noData"),
-                    width, height);
-            return;
-        }
-        if (width < MIN_LEFT + RIGHT + 80 || height < MIN_HEIGHT) {
+        if (width < MIN_WIDTH || height < MIN_HEIGHT) {
             drawCenteredMessage(g2, texts.get("pagefault.insufficientSize"),
                     width, height);
             return;
         }
-
-        long minTime = samples.get(0).getLogicalTime();
-        long maxTime = samples.get(samples.size() - 1).getLogicalTime();
-        double maxRate = 0.0;
-        int maxWorkingSet = 0;
-        for (Sample sample : samples) {
-            maxRate = Math.max(maxRate, sample.getGlobalRatePer1000Ticks());
-            ProcessStats process = sample.getProcess(selectedPid);
-            if (process != null) {
-                maxRate = Math.max(maxRate, process.getRatePer1000Ticks());
-                maxWorkingSet = Math.max(maxWorkingSet,
-                        process.getWorkingSetSize());
-            }
-        }
-        double rateTop = maxRate > 0.0 ? maxRate : 1.0;
-        int workingSetTop = Math.max(1, maxWorkingSet);
-        String rateMaximum = texts.get("pagefault.scaleMaximum",
-                formatRate(texts, rateTop));
-        String rateMiddle = formatRate(texts, rateTop / 2.0);
-        String setMaximum = texts.get("pagefault.scaleMaximum",
-                Integer.toString(workingSetTop));
-        String setMiddle = formatWorkingSetMiddle(texts, workingSetTop);
 
         FontMetrics metrics = g2.getFontMetrics();
-        int left = Math.max(MIN_LEFT, Math.max(
-                metrics.stringWidth(rateMaximum),
-                metrics.stringWidth(setMaximum)) + 12);
+        boolean empty = samples.isEmpty();
+        long minTime = 0;
+        long maxTime = 0;
+        double maxRate = 0.0;
+        int maxWorkingSet = 0;
+        boolean processSeen = false;
+        if (!empty) {
+            minTime = samples.get(0).getLogicalTime();
+            maxTime = samples.get(samples.size() - 1).getLogicalTime();
+            for (Sample sample : samples) {
+                maxRate = Math.max(maxRate, sample.getGlobalRatePer1000Ticks());
+                ProcessStats process = sample.getProcess(selectedPid);
+                if (process != null) {
+                    processSeen = true;
+                    maxRate = Math.max(maxRate, process.getRatePer1000Ticks());
+                    maxWorkingSet = Math.max(maxWorkingSet,
+                            process.getWorkingSetSize());
+                }
+            }
+        }
+        boolean showProcess = !empty && selectedPid != 0 && processSeen;
+        boolean showWorkingSet = showProcess;
+        int rateDecimals = rateScaleDecimals(maxRate);
+        double rateTop = rateScaleTop(maxRate);
+        int workingSetTop = Math.max(1, maxWorkingSet);
+        String rateValue = formatScaleRate(texts, rateTop, rateDecimals);
+        String setValue = Integer.toString(workingSetTop);
+        String rateMaximum = texts.get("pagefault.scaleMaximum", rateValue);
+        String rateMiddle = formatScaleRate(texts, rateTop / 2.0,
+                rateDecimals + 1);
+        String setMaximum = texts.get("pagefault.scaleMaximum", setValue);
+        String setMiddle = formatWorkingSetMiddle(texts, workingSetTop);
+
         int right = width - RIGHT;
-        int rateTitleBaseline = LEGEND + metrics.getAscent();
-        int rateTopY = rateTitleBaseline + 6;
-        int setTitleHeight = metrics.getHeight() + 6;
-        int plotHeight = (height - rateTopY - PLOT_GAP - setTitleHeight
-                - TIME_AXIS) / 2;
-        if (plotHeight < MIN_PLOT_HEIGHT || right - left < 80) {
+        int left = leftMargin(metrics, rateMaximum, rateMiddle, setMaximum, setMiddle);
+        int requiredPlotWidth = Math.max(MIN_PLOT_WIDTH,
+                Math.max(metrics.stringWidth(texts.get("pagefault.rateAxis")),
+                        metrics.stringWidth(texts.get("pagefault.timeAxis"))));
+        if (showWorkingSet) {
+            requiredPlotWidth = Math.max(requiredPlotWidth,
+                    metrics.stringWidth(texts.get("pagefault.workingSetAxis")));
+        }
+        if (right - left < requiredPlotWidth) {
+            // Long localized scale captions must not squeeze the plot or
+            // truncate its unit-bearing title. Numeric-only extremes are
+            // an understandable compact representation; the titles still
+            // carry the units.
+            rateMaximum = rateValue;
+            setMaximum = setValue;
+            left = leftMargin(metrics, rateMaximum, rateMiddle, setMaximum, setMiddle);
+        }
+        if (right - left < requiredPlotWidth) {
+            // Never ellipsize a unit-bearing title to make a narrow plot
+            // appear usable; ask for more space instead.
             drawCenteredMessage(g2, texts.get("pagefault.insufficientSize"),
                     width, height);
             return;
         }
-        int rateBottomY = rateTopY + plotHeight;
-        int setTitleBaseline = rateBottomY + PLOT_GAP + metrics.getAscent();
-        int setTopY = setTitleBaseline + 6;
-        int setBottomY = setTopY + plotHeight;
 
-        drawLegend(g2, texts, left);
+        int timeRows = timeAxisRows(metrics, right - left, minTime, maxTime);
+        if (!timeAxisFits(metrics, right - left, minTime, maxTime, timeRows)) {
+            drawCenteredMessage(g2, texts.get("pagefault.insufficientSize"),
+                    width, height);
+            return;
+        }
+        List<LegendEntry> legendEntries = legendEntries(texts, showProcess);
+        if (!empty && !legendFits(metrics, legendEntries, left, right)) {
+            drawCenteredMessage(g2, texts.get("pagefault.insufficientSize"),
+                    width, height);
+            return;
+        }
+        int legendRows = empty ? 0
+                : legendRows(metrics, legendEntries, left, right);
+        int legendBottom = empty ? LEGEND_TOP
+                : LEGEND_TOP + metrics.getAscent()
+                        + (legendRows - 1) * metrics.getHeight()
+                        + metrics.getDescent();
+        int rateTitleBaseline = legendBottom + 6 + metrics.getAscent();
+        int rateTopY = rateTitleBaseline + 6;
+        int timeReserve = metrics.getAscent() + metrics.getDescent()
+                + timeRows * metrics.getHeight() + 12;
+        int gapAndTitle = showWorkingSet
+                ? PLOT_GAP + metrics.getAscent() + 6 : 0;
+        int plotCount = showWorkingSet ? 2 : 1;
+        int plotHeight = (height - rateTopY - timeReserve - gapAndTitle)
+                / plotCount;
+        int minimumPlotHeight = Math.max(MIN_PLOT_HEIGHT,
+                metrics.getHeight() + 8);
+        if (plotHeight < minimumPlotHeight) {
+            drawCenteredMessage(g2, texts.get("pagefault.insufficientSize"),
+                    width, height);
+            return;
+        }
+
+        int rateBottomY = rateTopY + plotHeight;
+        int setTitleBaseline = 0;
+        int setTopY = 0;
+        int setBottomY = 0;
+        int timeBottom = rateBottomY;
+        if (showWorkingSet) {
+            setTitleBaseline = rateBottomY + PLOT_GAP + metrics.getAscent();
+            setTopY = setTitleBaseline + 6;
+            setBottomY = setTopY + plotHeight;
+            timeBottom = setBottomY;
+        }
+        boolean showMiddle = plotHeight >= 3 * metrics.getHeight();
+
+        if (!empty) {
+            drawLegend(g2, metrics, legendEntries, left, right);
+        }
         drawPlotTitle(g2, texts.get("pagefault.rateAxis"), left,
                 rateTitleBaseline);
         drawPlotFrame(g2, left, right, rateTopY, rateBottomY,
-                rateMaximum, rateMiddle);
-        drawPlotTitle(g2, texts.get("pagefault.workingSetAxis"), left,
-                setTitleBaseline);
-        drawPlotFrame(g2, left, right, setTopY, setBottomY,
-                setMaximum, setMiddle);
-        drawTimeAxis(g2, texts, left, right, setBottomY,
-                minTime, maxTime, height);
+                rateMaximum, rateMiddle, showMiddle);
+        if (showWorkingSet) {
+            drawPlotTitle(g2, texts.get("pagefault.workingSetAxis"), left,
+                    setTitleBaseline);
+            drawPlotFrame(g2, left, right, setTopY, setBottomY,
+                    setMaximum, setMiddle, showMiddle);
+        }
+        drawTimeAxis(g2, texts, left, right, timeBottom, minTime, maxTime,
+                timeRows);
 
-        drawRateSeries(g2, left, right, rateTopY, rateBottomY,
-                minTime, maxTime, rateTop);
-        drawWorkingSetSeries(g2, left, right, setTopY, setBottomY,
-                minTime, maxTime, workingSetTop);
-    }
-
-    private static void drawCenteredMessage(Graphics2D g2, String message,
-            int width, int height) {
-        g2.setColor(AXIS_COLOR);
-        FontMetrics metrics = g2.getFontMetrics();
-        int x = Math.max(2, (width - metrics.stringWidth(message)) / 2);
-        int y = Math.max(metrics.getAscent(), height / 2);
-        g2.drawString(message, x, y);
-    }
-
-    private void drawLegend(Graphics2D g2, Messages texts, int left) {
-        FontMetrics metrics = g2.getFontMetrics();
-        int y = 16;
-        int x = left;
-        x = drawLegendEntry(g2, metrics, x, y, GLOBAL_COLOR,
-                texts.get("pagefault.legend.global"));
-        if (selectedPid != 0) {
-            x = drawLegendEntry(g2, metrics, x, y, PROCESS_COLOR,
-                    texts.get("pagefault.legend.process", selectedPid));
-            drawLegendEntry(g2, metrics, x, y, WORKING_SET_COLOR,
-                    texts.get("pagefault.legend.workingSet"));
+        if (empty) {
+            drawWrappedCenteredMessage(g2, texts.get("pagefault.noData"),
+                    left, right, rateTopY, rateBottomY);
+        } else {
+            drawRateSeries(g2, left, right, rateTopY, rateBottomY,
+                    minTime, maxTime, rateTop, showProcess);
+            if (showWorkingSet) {
+                drawWorkingSetSeries(g2, left, right, setTopY, setBottomY,
+                        minTime, maxTime, workingSetTop);
+            }
         }
     }
 
-    private int drawLegendEntry(Graphics2D g2, FontMetrics metrics,
-            int x, int y, Color color, String label) {
-        g2.setColor(color);
-        g2.setStroke(seriesStroke(color == GLOBAL_COLOR && selectedPid != 0));
-        g2.drawLine(x, y - 4, x + 18, y - 4);
-        g2.setColor(AXIS_COLOR);
-        g2.drawString(label, x + 24, y);
-        return x + 24 + metrics.stringWidth(label) + 18;
+    static int leftMargin(FontMetrics metrics, String... labels) {
+        int widest = 0;
+        for (String label : labels) {
+            if (label != null) {
+                widest = Math.max(widest, metrics.stringWidth(label));
+            }
+        }
+        return Math.max(MIN_LEFT, widest + 12);
     }
 
-    private static void drawPlotTitle(Graphics2D g2, String title,
-            int left, int baseline) {
-        g2.setColor(AXIS_COLOR);
+    private void drawCenteredMessage(Graphics2D g2, String message,
+            int width, int height) {
+        drawWrappedCenteredMessage(g2, message, 0, width, 0, height);
+    }
+
+    /** Draws wrapped text without letting it cross the supplied bounds. */
+    private void drawWrappedCenteredMessage(Graphics2D g2, String message,
+            int left, int right, int top, int bottom) {
+        FontMetrics metrics = g2.getFontMetrics();
+        int availableWidth = Math.max(1, right - left - 8);
+        List<String> lines = wrapText(metrics, message, availableWidth);
+        int availableLines = Math.max(1, (bottom - top) / metrics.getHeight());
+        if (lines.size() > availableLines) {
+            lines = new ArrayList<>(lines.subList(0, availableLines));
+            int last = lines.size() - 1;
+            lines.set(last, fitText(metrics, lines.get(last) + " …",
+                    availableWidth));
+        }
+        if (lines.isEmpty()) {
+            return;
+        }
+        g2.setColor(palette.ink());
+        int textHeight = lines.size() * metrics.getHeight();
+        int baseline = top + Math.max(metrics.getAscent(),
+                (bottom - top - textHeight) / 2 + metrics.getAscent());
+        for (String line : lines) {
+            int x = left + Math.max(0, (right - left
+                    - metrics.stringWidth(line)) / 2);
+            g2.drawString(line, x, baseline);
+            baseline += metrics.getHeight();
+        }
+    }
+
+    private static List<String> wrapText(FontMetrics metrics, String text,
+            int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            return lines;
+        }
+        StringBuilder line = new StringBuilder();
+        for (String word : trimmed.split("\\s+")) {
+            String candidate = line.length() == 0
+                    ? word : line + " " + word;
+            if (line.length() > 0
+                    && metrics.stringWidth(candidate) > maxWidth) {
+                lines.add(fitText(metrics, line.toString(), maxWidth));
+                line.setLength(0);
+                line.append(word);
+            } else {
+                line.setLength(0);
+                line.append(candidate);
+            }
+        }
+        if (line.length() > 0) {
+            lines.add(fitText(metrics, line.toString(), maxWidth));
+        }
+        return lines;
+    }
+
+    private static String fitText(FontMetrics metrics, String text,
+            int maxWidth) {
+        if (metrics.stringWidth(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = "…";
+        if (maxWidth <= 0) {
+            return "";
+        }
+        if (metrics.stringWidth(ellipsis) > maxWidth) {
+            return "";
+        }
+        int end = text.length();
+        while (end > 0 && metrics.stringWidth(
+                text.substring(0, end) + ellipsis) > maxWidth) {
+            end--;
+        }
+        return end == 0 ? ellipsis : text.substring(0, end) + ellipsis;
+    }
+
+    private List<LegendEntry> legendEntries(Messages texts,
+            boolean showProcess) {
+        List<LegendEntry> entries = new ArrayList<>();
+        entries.add(new LegendEntry(palette.chartGlobal(),
+                texts.get("pagefault.legend.global"), showProcess));
+        if (showProcess) {
+            entries.add(new LegendEntry(palette.chartProcess(),
+                    texts.get("pagefault.legend.process", selectedPid), false));
+            entries.add(new LegendEntry(palette.chartWorkingSet(),
+                    texts.get("pagefault.legend.workingSet"), false));
+        }
+        return entries;
+    }
+
+    private static boolean legendFits(FontMetrics metrics,
+            List<LegendEntry> entries, int left, int right) {
+        int available = right - left;
+        for (LegendEntry entry : entries) {
+            if (legendEntryWidth(metrics, entry) > available) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int legendRows(FontMetrics metrics,
+            List<LegendEntry> entries, int left, int right) {
+        int rows = 1;
+        int x = left;
+        for (LegendEntry entry : entries) {
+            int entryWidth = legendEntryWidth(metrics, entry);
+            if (x > left && x + entryWidth > right) {
+                rows++;
+                x = left;
+            }
+            x += entryWidth;
+        }
+        return rows;
+    }
+
+    private void drawLegend(Graphics2D g2, FontMetrics metrics,
+            List<LegendEntry> entries, int left, int right) {
+        int x = left;
+        int y = LEGEND_TOP + metrics.getAscent();
+        for (LegendEntry entry : entries) {
+            int entryWidth = legendEntryWidth(metrics, entry);
+            if (x > left && x + entryWidth > right) {
+                x = left;
+                y += metrics.getHeight();
+            }
+            g2.setColor(entry.color);
+            g2.setStroke(seriesStroke(entry.dashed));
+            g2.drawLine(x, y - 4, x + 18, y - 4);
+            g2.setColor(palette.ink());
+            g2.drawString(entry.label, x + 24, y);
+            x += entryWidth;
+        }
+    }
+
+    private static int legendEntryWidth(FontMetrics metrics,
+            LegendEntry entry) {
+        return 24 + metrics.stringWidth(entry.label) + LEGEND_ENTRY_GAP;
+    }
+
+    private void drawPlotTitle(Graphics2D g2, String title, int left,
+            int baseline) {
+        g2.setColor(palette.ink());
+        // The layout reserves the complete title width before drawing.
         g2.drawString(title, left, baseline);
     }
 
-    /** Draws one y axis with zero, middle and explicitly labelled maximum. */
-    private static void drawPlotFrame(Graphics2D g2, int left, int right,
-            int top, int bottom, String maximum, String middle) {
-        g2.setColor(AXIS_COLOR);
+    /** Draws one y axis with zero, optional middle and maximum labels. */
+    private void drawPlotFrame(Graphics2D g2, int left, int right,
+            int top, int bottom, String maximum, String middle,
+            boolean showMiddle) {
+        g2.setColor(palette.ink());
         g2.setStroke(new BasicStroke(1f));
         g2.drawLine(left, top, left, bottom);
         g2.drawLine(left, bottom, right, bottom);
         FontMetrics metrics = g2.getFontMetrics();
         drawYLabel(g2, metrics, "0", left, bottom + 4);
         drawYLabel(g2, metrics, maximum, left, top + metrics.getAscent());
-        if (middle != null) {
+        if (showMiddle && middle != null) {
             drawYLabel(g2, metrics, middle, left,
                     (top + bottom) / 2 + metrics.getAscent() / 2);
         }
@@ -263,34 +478,71 @@ final class PageFaultChart extends JComponent {
         g2.drawString(label, left - metrics.stringWidth(label) - 6, baseline);
     }
 
-    /** Draws time extremes and title wholly inside the component bounds. */
-    private static void drawTimeAxis(Graphics2D g2, Messages texts,
-            int left, int right, int bottom, long minTime, long maxTime,
-            int height) {
-        g2.setColor(AXIS_COLOR);
-        FontMetrics metrics = g2.getFontMetrics();
-        int labelBaseline = bottom + metrics.getAscent() + 4;
+    /** Returns whether the time labels need a second line. */
+    static int timeAxisRows(FontMetrics metrics, int plotWidth,
+            long minTime, long maxTime) {
         if (minTime == maxTime) {
-            String time = Long.toString(minTime);
-            g2.drawString(time, left + (right - left
-                    - metrics.stringWidth(time)) / 2, labelBaseline);
-        } else {
-            String min = Long.toString(minTime);
-            String max = Long.toString(maxTime);
+            return 1;
+        }
+        String min = Long.toString(minTime);
+        String max = Long.toString(maxTime);
+        if (metrics.stringWidth(min) + metrics.stringWidth(max) + 16
+                <= plotWidth) {
+            return 1;
+        }
+        String range = min + " – " + max;
+        return metrics.stringWidth(range) <= plotWidth ? 1 : 2;
+    }
+
+    /** Returns whether all logical-time values fit without ellipsizing. */
+    static boolean timeAxisFits(FontMetrics metrics, int plotWidth,
+            long minTime, long maxTime, int rows) {
+        String min = Long.toString(minTime);
+        String max = Long.toString(maxTime);
+        if (minTime == maxTime) {
+            return metrics.stringWidth(min) <= plotWidth;
+        }
+        if (rows == 2) {
+            return Math.max(metrics.stringWidth(min),
+                    metrics.stringWidth(max)) <= plotWidth;
+        }
+        return true;
+    }
+
+    /** Draws logical-time extremes and their unit wholly inside bounds. */
+    private void drawTimeAxis(Graphics2D g2, Messages texts, int left,
+            int right, int bottom, long minTime, long maxTime, int rows) {
+        g2.setColor(palette.ink());
+        FontMetrics metrics = g2.getFontMetrics();
+        int plotWidth = right - left;
+        int labelBaseline = bottom + metrics.getAscent() + 4;
+        String min = Long.toString(minTime);
+        String max = Long.toString(maxTime);
+        if (minTime == maxTime) {
+            g2.drawString(min, left + (plotWidth
+                    - metrics.stringWidth(min)) / 2, labelBaseline);
+        } else if (rows == 2) {
             g2.drawString(min, left, labelBaseline);
             g2.drawString(max, right - metrics.stringWidth(max),
-                    labelBaseline);
+                    labelBaseline + metrics.getHeight());
+        } else if (metrics.stringWidth(min) + metrics.stringWidth(max) + 16
+                <= plotWidth) {
+            g2.drawString(min, left, labelBaseline);
+            g2.drawString(max, right - metrics.stringWidth(max), labelBaseline);
+        } else {
+            String range = min + " – " + max;
+            g2.drawString(range, left + (plotWidth
+                    - metrics.stringWidth(range)) / 2, labelBaseline);
         }
         String title = texts.get("pagefault.timeAxis");
-        int titleBaseline = Math.min(height - 6,
-                bottom + 2 * metrics.getHeight() + 6);
-        g2.drawString(title, left + (right - left
+        int titleBaseline = labelBaseline + rows * metrics.getHeight() + 4;
+        g2.drawString(title, left + (plotWidth
                 - metrics.stringWidth(title)) / 2, titleBaseline);
     }
 
     private void drawRateSeries(Graphics2D g2, int left, int right,
             int top, int bottom, long minTime, long maxTime,
-            double rateTop) {
+            double rateTop, boolean showProcess) {
         int plotWidth = right - left;
         int plotHeight = bottom - top;
         List<Point> globalPoints = new ArrayList<>(samples.size());
@@ -301,7 +553,7 @@ final class PageFaultChart extends JComponent {
                     scaleY(sample.getGlobalRatePer1000Ticks(), rateTop,
                             bottom, plotHeight)));
         }
-        if (selectedPid != 0) {
+        if (showProcess) {
             List<Point> processPoints = new ArrayList<>(samples.size());
             for (Sample sample : samples) {
                 ProcessStats process = sample.getProcess(selectedPid);
@@ -315,20 +567,18 @@ final class PageFaultChart extends JComponent {
                                     bottom, plotHeight)));
                 }
             }
-            drawSeries(g2, PROCESS_COLOR, processPoints, false, false);
+            drawSeriesClipped(g2, left, top, right, bottom,
+                    palette.chartProcess(), processPoints, false, false);
         }
         // Draw the global series last as a dashed line when both series
         // overlap, so neither the global nor the process values disappear.
-        drawSeries(g2, GLOBAL_COLOR, globalPoints, selectedPid != 0,
-                selectedPid != 0);
+        drawSeriesClipped(g2, left, top, right, bottom,
+                palette.chartGlobal(), globalPoints, showProcess, showProcess);
     }
 
     private void drawWorkingSetSeries(Graphics2D g2, int left, int right,
             int top, int bottom, long minTime, long maxTime,
             int workingSetTop) {
-        if (selectedPid == 0) {
-            return;
-        }
         int plotWidth = right - left;
         int plotHeight = bottom - top;
         List<Point> points = new ArrayList<>(samples.size());
@@ -343,7 +593,20 @@ final class PageFaultChart extends JComponent {
                         minTime, maxTime, left, plotWidth), y));
             }
         }
-        drawSeries(g2, WORKING_SET_COLOR, points, false, false);
+        drawSeriesClipped(g2, left, top, right, bottom,
+                palette.chartWorkingSet(), points, false, false);
+    }
+
+    private static void drawSeriesClipped(Graphics2D g2, int left, int top,
+            int right, int bottom, Color color, List<Point> points,
+            boolean dashed, boolean hollowPoints) {
+        Graphics2D copy = (Graphics2D) g2.create();
+        try {
+            copy.clipRect(left, top, right - left, bottom - top);
+            drawSeries(copy, color, points, dashed, hollowPoints);
+        } finally {
+            copy.dispose();
+        }
     }
 
     /** Draws contiguous segments and keeps isolated points visible. */
@@ -351,6 +614,7 @@ final class PageFaultChart extends JComponent {
             List<Point> points, boolean dashed, boolean hollowPoints) {
         g2.setColor(color);
         g2.setStroke(seriesStroke(dashed));
+        int lastMarkerX = Integer.MIN_VALUE;
         for (int index = 0; index < points.size(); index++) {
             Point current = points.get(index);
             if (current == null) {
@@ -363,14 +627,25 @@ final class PageFaultChart extends JComponent {
                 g2.drawLine(previous.x, previous.y, current.x, current.y);
             }
             if (previous == null && next == null) {
-                if (hollowPoints) {
-                    // A ring around a coincident process point keeps both
-                    // colours visible; dashing alone would not affect fillOval.
-                    g2.setStroke(new BasicStroke(2f));
-                    g2.drawOval(current.x - 4, current.y - 4, 9, 9);
-                    g2.setStroke(seriesStroke(dashed));
-                } else {
-                    drawPoint(g2, current.x, current.y);
+                // Points are ordered by logical time, hence by x. Keeping
+                // each new marker at least this far to the right of the last
+                // one prevents dense null-gap series from becoming bands.
+                // Dense isolated markers are deterministically downsampled;
+                // CSV remains the authoritative representation of every sample.
+                int clearance = hollowPoints ? 12 : 6;
+                if (lastMarkerX == Integer.MIN_VALUE
+                        || current.x - lastMarkerX >= clearance) {
+                    if (hollowPoints) {
+                        // A ring around a coincident process point keeps both
+                        // colours visible; dashing alone would not affect
+                        // fillOval.
+                        g2.setStroke(new BasicStroke(2f));
+                        g2.drawOval(current.x - 4, current.y - 4, 9, 9);
+                        g2.setStroke(seriesStroke(dashed));
+                    } else {
+                        drawPoint(g2, current.x, current.y);
+                    }
+                    lastMarkerX = current.x;
                 }
             }
         }
@@ -402,6 +677,47 @@ final class PageFaultChart extends JComponent {
         return bottom - (int) (value * plotHeight / top);
     }
 
+    /** Returns a scale maximum rounded up at the displayed precision. */
+    static double rateScaleTop(double maximum) {
+        if (maximum <= 0.0) {
+            return 1.0;
+        }
+        double factor = Math.pow(10, rateScaleDecimals(maximum));
+        return Math.ceil(maximum * factor) / factor;
+    }
+
+    private static int rateScaleDecimals(double maximum) {
+        double absolute = Math.abs(maximum);
+        if (absolute > 0.0 && absolute < 0.001) {
+            return 4;
+        }
+        if (absolute > 0.0 && absolute < 0.01) {
+            return 3;
+        }
+        if (absolute > 0.0 && absolute < 0.1) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /** Formats an axis value without hiding its scale precision. */
+    static String formatScaleRate(Messages messages, double value,
+            int fractionDigits) {
+        String formatted = messages.formatDecimal(value, fractionDigits);
+        char separator = DecimalFormatSymbols.getInstance(
+                messages.getLocale()).getDecimalSeparator();
+        int decimal = formatted.lastIndexOf(separator);
+        if (decimal >= 0) {
+            int end = formatted.length();
+            while (end - 1 > decimal + 1
+                    && formatted.charAt(end - 1) == '0') {
+                end--;
+            }
+            formatted = formatted.substring(0, end);
+        }
+        return formatted;
+    }
+
     static String formatWorkingSetMiddle(Messages messages, int maximum) {
         return maximum <= 1 ? null : formatRate(messages, maximum / 2.0);
     }
@@ -419,5 +735,18 @@ final class PageFaultChart extends JComponent {
             decimals = 4;
         }
         return messages.formatDecimal(rate, decimals);
+    }
+
+    /** One entry in the wrapping chart legend. */
+    private static final class LegendEntry {
+        private final Color color;
+        private final String label;
+        private final boolean dashed;
+
+        private LegendEntry(Color color, String label, boolean dashed) {
+            this.color = color;
+            this.label = label;
+            this.dashed = dashed;
+        }
     }
 }

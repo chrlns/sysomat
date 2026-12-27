@@ -265,8 +265,13 @@ The **Page faults** tab is intended for machines with a frame pool. It shows:
 
 The CSV file contains logical timestamps, PID/CR3, working set, fault count,
 rate, window size, and dropped events. PNG export is at least 640×480 pixels.
-With very dense data, chart labels can overlap; the live values and exports
-remain the authoritative representation.
+The chart labels its axes, units and scale values. Empty histories retain a
+labelled plot and an explicit no-data message. Dense contiguous histories use
+polylines; isolated markers are spacing-limited and deterministically
+downsampled instead of forming bands. CSV is the authoritative representation
+of every sample. The legend, time labels and
+axis titles adapt to the window size and active colour palette. Live values
+and PNG use the same retained samples.
 
 ![Page faults](images/en-page-fault.png)
 
@@ -713,8 +718,6 @@ configuration, and expected end states is in
 - Applying a different frame count starts a fresh machine and removes
   installed guest modules and custom timer settings. Central Reset instead
   restores the last session baseline, including its modules.
-- The page-fault tab chart is not yet optimal for very dense series; T8.3
-  remains explicitly open for this reason.
 
 <a id="sec-export"></a>
 

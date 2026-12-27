@@ -90,6 +90,7 @@ final class PageFaultPanel extends JPanel {
         this.stats = stats;
         setLayout(new BorderLayout(4, 4));
         buildContent();
+        chart.applyTheme(app.getTheme());
         applyTexts();
     }
 
@@ -160,6 +161,11 @@ final class PageFaultPanel extends JPanel {
         csvButton.setText(messages.get("pagefault.export.csv"));
         pngButton.setText(messages.get("pagefault.export.png"));
         updateView();
+    }
+
+    /** Reapplies the chart palette after an application theme change. */
+    void applyTheme() {
+        chart.applyTheme(app.getTheme());
     }
 
     /**

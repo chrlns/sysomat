@@ -717,6 +717,9 @@ public final class MachineViews extends JPanel {
         if (memoryPanel != null) {
             memoryPanel.applyTheme();
         }
+        if (pageFaultPanel != null) {
+            pageFaultPanel.applyTheme();
+        }
         applyCrtTheme();
     }
 

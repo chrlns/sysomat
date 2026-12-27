@@ -78,7 +78,15 @@ that was merely outside a smaller window. CSV export contains every
 retained sample, one global row (`pid=0`, with zero as the `cr3`
 sentinel) and one row per known process, with header
 `logical_time,pid,cr3,working_set,faults_in_window,faults_per_1000_ticks,window_ticks,dropped_events`.
-PNG rendering uses `BufferedImage`/`ImageIO` in the UI module.
+PNG rendering uses `BufferedImage`/`ImageIO` in the UI module. The chart
+reserves space for its legend, unit-bearing axis titles, scale labels and
+logical-time labels; narrow layouts wrap the legend and time labels instead
+of painting over them. Empty histories retain a labelled plot and an explicit
+no-data message. Dense contiguous histories use clipped polylines; isolated
+markers are spacing-limited and deterministically downsampled to prevent bands
+in null-gap series. All chart colours follow the active Workbench or Phosphor
+palette. Live values and PNG images use the same retained samples, while CSV
+remains the authoritative representation of every sample.
 
 ## Changing the frame count
 

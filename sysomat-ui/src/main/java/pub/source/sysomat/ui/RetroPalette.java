@@ -29,7 +29,9 @@ final class RetroPalette {
             new Color(0x6A675E), new Color(0xA8D5BA),
             new Color(0x2E7D32), new Color(0xD6B25E),
             new Color(0x2B2B26), new Color(0x4B5862),
-            new Color(0xDEE7EE), new Color(0xCDE2D6));
+            new Color(0xDEE7EE), new Color(0xCDE2D6),
+            new Color(0xC0392B), new Color(0x1F4EC4),
+            new Color(0x1E7B34));
     static final RetroPalette PHOSPHOR = new RetroPalette(
             new Color(0x061106), new Color(0x0A1A0C),
             new Color(0x0D2410), new Color(0x0D2410), new Color(0x4DFF7A),
@@ -39,7 +41,9 @@ final class RetroPalette {
             new Color(0x1D5A2C), new Color(0x0D2410),
             new Color(0x4DFF7A), new Color(0x7DFF9B),
             new Color(0xC8FFD6), new Color(0xA5B4BE),
-            new Color(0x283744), new Color(0x143230));
+            new Color(0x283744), new Color(0x143230),
+            new Color(0xFF8A80), new Color(0x8AB4FF),
+            new Color(0x7DFF9B));
 
     private final Color background;
     private final Color panel;
@@ -60,6 +64,9 @@ final class RetroPalette {
     private final Color hardwareMuted;
     private final Color chipFill;
     private final Color boardFill;
+    private final Color chartGlobal;
+    private final Color chartProcess;
+    private final Color chartWorkingSet;
     private final Font machineFont = new Font(Font.MONOSPACED,
             Font.PLAIN, 13);
 
@@ -68,7 +75,8 @@ final class RetroPalette {
             Color accent, Color line, Color crtBackground,
             Color crtForeground, Color crtBorder, Color pcbBackground,
             Color pcbTrace, Color pcbPad, Color pcbSilk,
-            Color hardwareMuted, Color chipFill, Color boardFill) {
+            Color hardwareMuted, Color chipFill, Color boardFill,
+            Color chartGlobal, Color chartProcess, Color chartWorkingSet) {
         this.background = background;
         this.panel = panel;
         this.surface = surface;
@@ -88,6 +96,9 @@ final class RetroPalette {
         this.hardwareMuted = hardwareMuted;
         this.chipFill = chipFill;
         this.boardFill = boardFill;
+        this.chartGlobal = chartGlobal;
+        this.chartProcess = chartProcess;
+        this.chartWorkingSet = chartWorkingSet;
     }
 
     /** @return the palette of the theme, with {@code null} selecting Workbench */
@@ -180,6 +191,21 @@ final class RetroPalette {
     /** @return fill colour of a hardware board */
     Color boardFill() {
         return boardFill;
+    }
+
+    /** @return high-contrast colour of the global chart series */
+    Color chartGlobal() {
+        return chartGlobal;
+    }
+
+    /** @return high-contrast colour of the selected-process chart series */
+    Color chartProcess() {
+        return chartProcess;
+    }
+
+    /** @return high-contrast colour of the working-set chart series */
+    Color chartWorkingSet() {
+        return chartWorkingSet;
     }
 
     Font machineFont() {

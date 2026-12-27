@@ -173,4 +173,20 @@ class PageFaultPanelTest {
                 .anyMatch(pngText::equals));
         assertEquals(1, SwingTestSupport.find(panel, JComboBox.class).size());
     }
+
+    @Test
+    void themeChangeRecolorsTheChart() {
+        Loader loader = TestMachines.sampleLoader();
+        AppModel app = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
+        PageFaultPanel panel = new PageFaultPanel(app,
+                new PageFaultStatsModel(loader));
+        PageFaultChart chart = SwingTestSupport.find(panel,
+                PageFaultChart.class).get(0);
+
+        app.setTheme(Theme.PHOSPHOR);
+        panel.applyTheme();
+
+        assertEquals(RetroPalette.PHOSPHOR.panel(), chart.getBackground());
+        assertEquals(RetroPalette.PHOSPHOR.ink(), chart.getForeground());
+    }
 }

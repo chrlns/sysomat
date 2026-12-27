@@ -279,9 +279,16 @@ Der Tab **Seitenfehler** ist für Maschinen mit Rahmenpool gedacht. Er zeigt:
 
 Die CSV-Datei enthält die logischen Zeitpunkte, PID/CR3, Working Set,
 Fehlerzahl, Rate, Fenstergröße und verworfene Ereignisse. Der PNG-Export wird
-mindestens 640×480 Pixel groß. Bei sehr dichten Daten können sich
-Diagrammbeschriftungen überlappen; die Live-Werte und Exporte bleiben die
-maßgebliche Darstellung.
+mindestens 640×480 Pixel groß. Das Diagramm beschriftet Achsen, Einheiten und
+Skalenwerte; ohne Daten bleibt ein beschrifteter Plot mit einem ausdrücklichen
+Hinweistext sichtbar. Dichte zusammenhängende Serien werden als Linien ohne
+Marker pro Stichprobe dargestellt; isolierte Marker werden mit
+Abstandsbegrenzung und deterministischer Dichteminderung dargestellt, ohne
+Markerband zu bilden. CSV bleibt die maßgebliche Darstellung jeder
+Stichprobe. Legende,
+Zeitwerte und Achsentitel passen sich der
+Fenstergröße und dem aktiven Farbschema an. Live-Werte, CSV und PNG verwenden
+dieselben Stichproben.
 
 ![Seitenfehler](images/de-page-fault.png)
 
@@ -744,8 +751,6 @@ steht in [`examples/README.md`](../../examples/README.md).
   installierte Gast-Module sowie eigene Timer-Einstellungen. Die zentrale
   Reset-Funktion stellt dagegen den letzten Session-Basisstand inklusive
   Modulen wieder her.
-- Die Diagrammdarstellung des Seitenfehler-Tabs ist bei sehr dichten
-  Datenreihen noch nicht optimal; T8.3 bleibt dafür ausdrücklich offen.
 
 <a id="sec-export"></a>
 
