@@ -182,17 +182,27 @@ indicators.
 
 ### Hexdump
 
-The **Hexdump** tab shows 512 rows of 16 bytes starting at the text address.
-Each row contains the virtual address, physical address, hexadecimal bytes,
-and ASCII. Unmapped memory is marked with `--------` or `--`. The hexdump is
-a read-only fixed view without address navigation.
+The **Hexdump** tab shows 512 rows of 16 bytes starting at the text address by
+default. Each row contains the selected virtual or physical address, the
+physical address, hexadecimal bytes, and ASCII. Use **Address space**
+(**Virtual** or **Physical**), the hexadecimal **Address**, and **Go** (or
+**Enter**) to navigate. **Follow EIP** restores virtual mode and follows the
+current `eip`. Unmapped memory is marked with `--------` or `--`.
+
+Timer, console, and swap MMIO registers are readable too. Complete aligned
+32-bit registers are rendered little-endian as bytes; invalid byte or unaligned
+accesses and missing registers are shown as `--`. Observation does not change
+device state.
 
 ### Disassembly
 
-The **Disassembly** tab shows 24 instruction slots starting at the text
-address. `>` marks the current `eip`, `B` a breakpoint, and `*` both.
-Unmappable bytes are shown as `<unmapped>` or `???`. Left-click a row, or press
-**Enter**/**Space** on the keyboard-selected row, to toggle its breakpoint.
+The **Disassembly** tab shows 24 instruction slots starting at the text address
+by default and provides the same address navigation and **Follow EIP**
+function. `>` marks the current `eip`, `B` a breakpoint, and `*` both; these
+markers and breakpoint toggling apply only in virtual mode. Physical mode
+decodes the bytes at the physical address. Unmappable bytes are shown as
+`<unmapped>` or `???`. Left-click a row, or press **Enter**/**Space** on the
+keyboard-selected row, to toggle its breakpoint.
 
 ![Disassembly](images/en-disassembly.png)
 
@@ -695,8 +705,9 @@ configuration, and expected end states is in
 
 ## 9. Limitations of this development stage
 
-- Hexdump, disassembly, and stack are fixed read-only views without address
-  navigation. Manual page-table bit edits are available in the memory lab.
+- The stack is a fixed read-only view without address navigation. Hexdump and
+  disassembly offer virtual and physical address navigation; manual page-table
+  bit edits are available in the memory lab.
 - Page-fault statistics describe the Java handler; a guest `__interrupt(14)`
   handler bypasses these counters.
 - Applying a different frame count starts a fresh machine and removes

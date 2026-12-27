@@ -34,6 +34,7 @@ import java.util.Set;
 import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -127,6 +128,11 @@ class MachineViewsTest {
         assertEquals(7, tabs.getSelectedIndex());
         overviewButton(overview, "Geräte-Hexdump").doClick();
         assertEquals(3, tabs.getSelectedIndex());
+        assertEquals(0xF0000000, views.getHexdumpModel().getBaseAddress());
+        JList<?> hexList = SwingTestSupport.find(views, JList.class).get(0);
+        assertTrue(hexList.getModel().getElementAt(0).toString()
+                .startsWith("F0000000"),
+                "the device link refreshes the visible MMIO rows");
     }
 
     @Test
@@ -151,6 +157,12 @@ class MachineViewsTest {
         clickComponent(devices.getCardPanel(DeviceCardPanel.DeviceKind.TIMER),
                 new Point(1, 1));
         assertEquals(3, tabs.getSelectedIndex());
+        assertEquals(0xF0000000, views.getHexdumpModel().getBaseAddress());
+
+        clickComponent(devices.getCardPanel(DeviceCardPanel.DeviceKind.SWAP),
+                new Point(1, 1));
+        assertEquals(3, tabs.getSelectedIndex());
+        assertEquals(0xF0002000, views.getHexdumpModel().getBaseAddress());
 
         BusStripPanel bus = SwingTestSupport.find(views,
                 BusStripPanel.class).get(0);
@@ -585,6 +597,66 @@ class MachineViewsTest {
         assertEquals(0x00401000,
                 views.getDisassemblyModel().getStartAddress());
         assertFalse(disassemblyFollow.isSelected());
+    }
+
+    @Test
+    @DisplayName("physical navigation works and Follow EIP restores virtual mode")
+    void physicalMemoryNavigationAndFollowEip() {
+        Loader loader = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH, loader);
+        MachineViews views = new MachineViews(model);
+        int physical = new MemoryReader(loader).translate(Loader.TEXT_VA);
+        List<Integer> breakpoints = new java.util.ArrayList<>();
+        views.setBreakpointHandler(breakpoints::add);
+
+        JComboBox<?> hexSpace = named(views, JComboBox.class,
+                "hexdump.addressSpace");
+        hexSpace.setSelectedIndex(1);
+        JTextField hexAddress = named(views, JTextField.class,
+                "hexdump.address");
+        hexAddress.setText(String.format("0x%08X", physical));
+        named(views, JButton.class, "hexdump.go").doClick();
+
+        JComboBox<?> disassemblySpace = named(views, JComboBox.class,
+                "disassembly.addressSpace");
+        disassemblySpace.setSelectedIndex(1);
+        JTextField disassemblyAddress = named(views, JTextField.class,
+                "disassembly.address");
+        disassemblyAddress.setText(String.format("0x%08X", physical));
+        named(views, JButton.class, "disassembly.go").doClick();
+
+        assertAll(
+                () -> assertEquals(MemoryReader.AddressSpace.PHYSICAL,
+                        views.getHexdumpModel().getAddressSpace()),
+                () -> assertEquals(physical,
+                        views.getHexdumpModel().getBaseAddress()),
+                () -> assertEquals(MemoryReader.AddressSpace.PHYSICAL,
+                        views.getDisassemblyModel().getAddressSpace()),
+                () -> assertEquals(physical,
+                        views.getDisassemblyModel().getStartAddress()));
+
+        JList<?> disassembly = named(views, JList.class, "disassembly.list");
+        disassembly.setSelectedIndex(0);
+        assertKeyboardToggle(disassembly, KeyEvent.VK_ENTER);
+        assertTrue(breakpoints.isEmpty(),
+                "a physical slot must not toggle a virtual breakpoint");
+
+        JCheckBox hexFollow = named(views, JCheckBox.class,
+                "hexdump.followEip");
+        JCheckBox disassemblyFollow = named(views, JCheckBox.class,
+                "disassembly.followEip");
+        hexFollow.doClick();
+        disassemblyFollow.doClick();
+
+        int eip = loader.getRegisters().getEip();
+        assertAll(
+                () -> assertEquals(MemoryReader.AddressSpace.VIRTUAL,
+                        views.getHexdumpModel().getAddressSpace()),
+                () -> assertEquals(eip, views.getHexdumpModel().getBaseAddress()),
+                () -> assertEquals(MemoryReader.AddressSpace.VIRTUAL,
+                        views.getDisassemblyModel().getAddressSpace()),
+                () -> assertEquals(eip,
+                        views.getDisassemblyModel().getStartAddress()));
     }
 
     @Test

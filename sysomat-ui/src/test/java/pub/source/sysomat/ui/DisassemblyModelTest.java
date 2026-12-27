@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import pub.source.sysomat.lang.Loader;
+import pub.source.sysomat.machine.cpu.RegisterId;
 
 /**
  * Tests for {@link DisassemblyModel}: the decoded mnemonics, the
@@ -139,5 +140,45 @@ class DisassemblyModelTest {
         dis.setSymbols(Map.of("start", Loader.TEXT_VA));
         assertTrue(dis.getRow(5).contains("start"),
                 "jmp start, got: " + dis.getRow(5));
+    }
+
+    @Test
+    @DisplayName("physical disassembly reads bytes but keeps virtual markers disabled")
+    void physicalDisassemblyKeepsVirtualMarkersDisabled() {
+        Loader loader = TestMachines.sampleLoader();
+        int physical = new MemoryReader(loader).translate(Loader.TEXT_VA);
+        loader.getRegisters().set(RegisterId.EIP, physical);
+        loader.getCpu().addBreakpoint(physical);
+        DisassemblyModel dis = new DisassemblyModel(loader);
+        dis.setStartAddress(physical, MemoryReader.AddressSpace.PHYSICAL);
+        dis.setCount(1);
+        dis.refresh();
+
+        String row = dis.getRow(0);
+        assertEquals(MemoryReader.AddressSpace.PHYSICAL,
+                dis.getAddressSpace());
+        assertTrue(row.startsWith("  "), row);
+        assertTrue(row.contains(String.format("%08X", physical)), row);
+        assertTrue(row.contains("mov eax, 0xa"), row);
+    }
+
+    @Test
+    @DisplayName("a null address space is refused")
+    void nullAddressSpaceRefused() {
+        DisassemblyModel dis = sample();
+        assertThrows(IllegalArgumentException.class,
+                () -> dis.setStartAddress(Loader.TEXT_VA, null));
+    }
+
+    @Test
+    @DisplayName("slots beyond the 32-bit address space do not wrap")
+    void slotsBeyondAddressSpaceDoNotWrap() {
+        DisassemblyModel dis = new DisassemblyModel(TestMachines.sampleLoader());
+        dis.setStartAddress(0xFFFFFFF0, MemoryReader.AddressSpace.PHYSICAL);
+        dis.setCount(2);
+
+        String row = dis.getRow(1);
+        assertTrue(row.startsWith("  --------"), row);
+        assertTrue(row.contains("<unmapped>"), row);
     }
 }

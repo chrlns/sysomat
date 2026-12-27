@@ -43,9 +43,11 @@ public final class Disassembler {
      * Disassembles one instruction.
      *
      * @param bytes   exactly {@link Decoder#LENGTH} bytes
-     * @param address the virtual address of the instruction, needed for
-     *            PC-relative jumps
-     * @param symbols the symbol table (name to address), may be empty
+     * @param address the address used as the base for PC-relative jumps:
+     *            normally the virtual instruction address, or the physical
+     *            address for a raw physical listing
+     * @param symbols the symbol table in the same address space (name to
+     *            address), may be empty
      * @return the assembly text, or {@code null} when the opcode is
      *         unknown
      * @throws IllegalArgumentException if the array has the wrong length

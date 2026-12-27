@@ -190,16 +190,26 @@ Anzeigen dargestellt.
 
 ### Hexdump
 
-Der Tab **Hexdump** zeigt 512 Zeilen mit jeweils 16 Bytes ab der Textadresse.
-Jede Zeile enthält virtuelle Adresse, physische Adresse, Hex-Bytes und ASCII.
-Nicht abgebildete Speicherbereiche werden mit `--------` beziehungsweise `--`
-gekennzeichnet. Der Hexdump ist eine schreibgeschützte, feste Ansicht ohne
-Adressnavigation.
+Der Tab **Hexdump** zeigt standardmäßig 512 Zeilen mit jeweils 16 Bytes ab der
+Textadresse. Jede Zeile enthält die gewählte virtuelle oder physische Adresse,
+die physische Adresse, Hex-Bytes und ASCII. Mit **Adressraum** (**Virtuell** oder
+**Physisch**), der hexadezimalen **Adresse** und **Gehe zu** (auch **Enter**) kann
+die Ansicht navigiert werden. **EIP folgen** stellt den virtuellen Modus wieder
+her und folgt dem aktuellen `eip`. Nicht abgebildete Speicherbereiche werden mit
+`--------` beziehungsweise `--` gekennzeichnet.
+
+MMIO-Register von Timer, Konsole und Swap sind ebenfalls lesbar. Vollständige,
+ausgerichtete 32-Bit-Register werden little-endian als Bytes dargestellt;
+ungültige Byte-Zugriffe, nicht ausgerichtete Zugriffe sowie nicht vorhandene
+Register werden als `--` angezeigt. Die Beobachtung verändert keinen Gerätestatus.
 
 ### Disassembly
 
-Der Tab **Disassembly** zeigt 24 Instruktionsslots ab der Textadresse. `>`
-markiert den aktuellen `eip`, `B` einen Haltepunkt und `*` beides.
+Der Tab **Disassembly** zeigt standardmäßig 24 Instruktionsslots ab der
+Textadresse und bietet dieselbe Adressnavigation und **EIP folgen**-Funktion.
+`>` markiert den aktuellen `eip`, `B` einen Haltepunkt und `*` beides; diese
+Marker und das Umschalten von Haltepunkten gelten nur im virtuellen Modus.
+Im physischen Modus werden die Bytes an der physischen Adresse dekodiert.
 Nicht abbildbare Bytes werden als `<unmapped>` oder `???` angezeigt. Ein
 Linksklick auf eine Zeile oder **Enter**/**Leertaste** auf der mit der Tastatur
 selektierten Zeile schaltet den Haltepunkt um.
@@ -725,9 +735,9 @@ steht in [`examples/README.md`](../../examples/README.md).
 
 ## 9. Grenzen dieser Ausbaustufe
 
-- Hexdump, Disassembly und Stack sind feste Leseansichten ohne
-  Adressnavigation. Manuelle Änderungen an Seitentabellenbits sind im
-  Speicher-Labor möglich.
+- Der Stack ist eine feste Leseansicht ohne Adressnavigation. Hexdump und
+  Disassembly bieten virtuelle und physische Adressnavigation; manuelle
+  Änderungen an Seitentabellenbits sind im Speicher-Labor möglich.
 - Die Seitenfehlerstatistik beschreibt den Java-Handler; ein Gast-Handler
   `__interrupt(14)` umgeht diese Zähler.
 - Eine andere Rahmenzahl startet eine frische Maschine und entfernt

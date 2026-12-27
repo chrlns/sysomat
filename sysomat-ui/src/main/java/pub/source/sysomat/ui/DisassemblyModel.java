@@ -29,9 +29,13 @@ import pub.source.sysomat.machine.cpu.Decoder;
  * <p>Symbols are not available from the {@link Loader} after a program
  * has been loaded, so the symbol table is empty and branch targets are
  * shown as addresses; {@link #setSymbols} allows a richer listing when
- * a symbol table becomes available. The class is headless.</p>
+ * a symbol table becomes available. Physical mode is a raw listing: PC-relative
+ * targets use the displayed physical address, and virtual symbols, EIP markers
+ * and breakpoint markers are not applied. The class is headless.</p>
  */
 public final class DisassemblyModel {
+
+    private static final long ADDRESS_SPACE_SIZE = 0x1_0000_0000L;
 
     private final Loader loader;
     private final MemoryReader reader;
@@ -40,6 +44,8 @@ public final class DisassemblyModel {
 
     private int startAddress;
     private int count;
+    private MemoryReader.AddressSpace addressSpace =
+            MemoryReader.AddressSpace.VIRTUAL;
     private Messages messages = Messages.forLocale(Locale.ENGLISH);
     private Map<String, Integer> symbols = Collections.emptyMap();
     private Set<Integer> breakpoints = Collections.emptySet();
@@ -65,19 +71,46 @@ public final class DisassemblyModel {
     /**
      * Sets the virtual address of the first instruction.
      *
-     * @param startAddress the new start address
+     * @param startAddress the new virtual start address
      */
     public void setStartAddress(int startAddress) {
-        this.startAddress = startAddress;
+        setStartAddress(startAddress, MemoryReader.AddressSpace.VIRTUAL);
     }
 
     /**
-     * Returns the virtual address of the first instruction slot.
+     * Sets the address of the first instruction in the selected address
+     * space. Physical mode is useful for inspecting a loaded image; EIP
+     * and breakpoint markers remain virtual-address markers.
      *
-     * @return the virtual address of the first instruction
+     * @param startAddress  the new start address
+     * @param addressSpace virtual or physical address space
+     */
+    public void setStartAddress(int startAddress,
+            MemoryReader.AddressSpace addressSpace) {
+        if (addressSpace == null) {
+            throw new IllegalArgumentException(
+                    "addressSpace must not be null");
+        }
+        this.startAddress = startAddress;
+        this.addressSpace = addressSpace;
+    }
+
+    /**
+     * Returns the address of the first instruction slot.
+     *
+     * @return the virtual or physical start address
      */
     public int getStartAddress() {
         return startAddress;
+    }
+
+    /**
+     * Returns the address space of the instruction slots.
+     *
+     * @return virtual or physical address space
+     */
+    public MemoryReader.AddressSpace getAddressSpace() {
+        return addressSpace;
     }
 
     /**
@@ -121,15 +154,25 @@ public final class DisassemblyModel {
      * Formats one instruction slot: an {@code eip}/breakpoint marker, the
      * address and the assembly text. Unmapped memory is shown through the
      * localized {@code view.unmapped} message; unknown opcodes as {@code ???}.
+     * EIP and breakpoint markers are only meaningful in virtual mode.
      *
      * @param index the slot index, {@code 0 <= index < getCount()}
      * @return the formatted line
      */
     public String getRow(int index) {
-        int address = startAddress + index * Decoder.LENGTH;
-        reader.readBytes(address, Decoder.LENGTH, buffer);
-        boolean atEip = address == loader.getRegisters().getEip();
-        boolean atBreakpoint = breakpoints.contains(address);
+        boolean valid = isValidAddress(index);
+        int address = valid ? (int) addressOf(index) : 0;
+        if (valid) {
+            reader.readBytes(address, Decoder.LENGTH, buffer, addressSpace);
+        } else {
+            for (int i = 0; i < buffer.length; i++) {
+                buffer[i] = -1;
+            }
+        }
+        boolean virtual = valid
+                && addressSpace == MemoryReader.AddressSpace.VIRTUAL;
+        boolean atEip = virtual && address == loader.getRegisters().getEip();
+        boolean atBreakpoint = virtual && breakpoints.contains(address);
         String marker;
         if (atEip && atBreakpoint) {
             marker = "* ";
@@ -141,16 +184,33 @@ public final class DisassemblyModel {
             marker = "  ";
         }
         StringBuilder line = new StringBuilder();
-        line.append(String.format("%08X", address));
+        if (valid) {
+            line.append(String.format("%08X", address));
+        } else {
+            line.append("--------");
+        }
         line.append(": ");
         if (!readInstruction()) {
             line.append(messages.get("view.unmapped"));
         } else {
+            Map<String, Integer> activeSymbols = virtual
+                    ? symbols : Collections.emptyMap();
             String text = Disassembler.disassembleInstruction(
-                    instruction, address, symbols);
+                    instruction, address, activeSymbols);
             line.append(text != null ? text : unknownOpcode());
         }
         return marker + line;
+    }
+
+    /** Returns whether a slot remains inside the 32-bit address space. */
+    boolean isValidAddress(int index) {
+        long address = addressOf(index);
+        return index >= 0 && address >= 0 && address < ADDRESS_SPACE_SIZE;
+    }
+
+    private long addressOf(int index) {
+        return Integer.toUnsignedLong(startAddress)
+                + (long) index * Decoder.LENGTH;
     }
 
     /**

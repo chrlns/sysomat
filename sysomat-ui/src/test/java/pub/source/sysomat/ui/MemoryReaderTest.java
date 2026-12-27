@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.cpu.RegisterId;
 import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.mmu.Mmu;
 
 /**
  * Tests for {@link MemoryReader}: the side-effect-free translation,
@@ -151,5 +152,102 @@ class MemoryReaderTest {
                 () -> assertEquals(cr3, loader.getRegisters().getCr3()),
                 () -> assertEquals(eflags, loader.getRegisters().getEflags(),
                         "the A/D bits must not be touched"));
+    }
+
+    @Test
+    @DisplayName("MMIO registers are observed without changing device state")
+    void mmioRegistersAreObservedWithoutSideEffects() {
+        Loader loader = TestMachines.sampleLoader();
+        loader.getTimer().setReload(6);
+        loader.getTimer().setEnabled(true);
+        loader.getTimer().setCounter(5);
+        loader.getSwap().writeRegister(0, 2);
+        loader.getSwap().writeRegister(1, 0x2000);
+        MemoryReader reader = new MemoryReader(loader);
+        int[] bytes = new int[16];
+
+        assertAll(
+                () -> assertEquals(6, reader.readWord(0xF0000000)),
+                () -> assertEquals(1, reader.readWord(0xF0000004)),
+                () -> assertEquals(5, reader.readWord(0xF0000008)),
+                () -> assertEquals(1, reader.readWord(0xF0001004)),
+                () -> assertEquals(2, reader.readWord(0xF0002000)),
+                () -> assertEquals(0x2000, reader.readWord(0xF0002004)),
+                () -> assertEquals(-1, reader.readByte(0xF0000000)),
+                () -> assertEquals(0, reader.readWord(0xF0000002)),
+                () -> assertEquals(MemoryReader.UNMAPPED,
+                        reader.translate(0xF000000C)),
+                () -> assertDoesNotThrow(() -> reader.readBytes(
+                        0xF0000000, bytes.length, bytes)));
+
+        assertAll(
+                () -> assertEquals(6, bytes[0]),
+                () -> assertEquals(0, bytes[1]),
+                () -> assertEquals(0, bytes[2]),
+                () -> assertEquals(0, bytes[3]),
+                () -> assertEquals(1, bytes[4]),
+                () -> assertEquals(5, bytes[8]),
+                () -> assertEquals(-1, bytes[12]),
+                () -> assertEquals(6, loader.getTimer().getReload()),
+                () -> assertEquals(5, loader.getTimer().getCounter()),
+                () -> assertTrue(loader.getTimer().isEnabled()),
+                () -> assertEquals(2, loader.getSwap().getSlot()),
+                () -> assertEquals(0x2000, loader.getSwap().getFrame()),
+                () -> assertTrue(loader.getConsole().getOutput().isEmpty()));
+    }
+
+    @Test
+    @DisplayName("physical addresses bypass translation and include MMIO")
+    void physicalAddressesBypassTranslationAndIncludeMmio() {
+        Loader loader = TestMachines.sampleLoader();
+        loader.getTimer().setReload(9);
+        MemoryReader reader = new MemoryReader(loader);
+        int physical = reader.translate(Loader.TEXT_VA);
+
+        assertAll(
+                () -> assertEquals(physical,
+                        reader.translate(physical,
+                                MemoryReader.AddressSpace.PHYSICAL)),
+                () -> assertEquals(reader.readByte(Loader.TEXT_VA),
+                        reader.readByte(physical,
+                                MemoryReader.AddressSpace.PHYSICAL)),
+                () -> assertEquals(9, reader.readWord(0xF0000000,
+                        MemoryReader.AddressSpace.PHYSICAL)));
+
+        loader.getRegisters().set(RegisterId.CR0, 0);
+        assertAll(
+                () -> assertEquals(0xF0000000,
+                        reader.translate(0xF0000000)),
+                () -> assertEquals(9, reader.readWord(0xF0000000)));
+    }
+
+    @Test
+    @DisplayName("a batched read re-translates at a virtual page boundary")
+    void batchedReadRetranslatesAtVirtualPageBoundary() {
+        Loader loader = TestMachines.sampleLoader();
+        int cr3 = loader.getRegisters().getCr3();
+        int directoryEntry = loader.getMemory().readWord(cr3
+                + ((Loader.TEXT_VA >>> 22) & 0x3FF) * 4);
+        int table = directoryEntry & Mmu.FRAME_MASK;
+        int dataPte = table + ((TestMachines.TOTAL_VA >>> 12) & 0x3FF) * 4;
+        int newFrame = 0x80000;
+        loader.getMemory().writeWord(dataPte,
+                newFrame | Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
+        for (int i = 0; i < 16; i++) {
+            loader.getMemory().writeByte(newFrame + i, 0x5A + i);
+        }
+        MemoryReader reader = new MemoryReader(loader);
+        int[] buffer = new int[16];
+
+        reader.readBytes(Loader.TEXT_VA + 0xFF8, buffer.length, buffer);
+
+        for (int i = 0; i < buffer.length; i++) {
+            assertEquals(reader.readByte(Loader.TEXT_VA + 0xFF8 + i),
+                    buffer[i], "byte " + i + " must use its own mapping");
+        }
+        for (int i = 8; i < buffer.length; i++) {
+            assertEquals(0x5A + i - 8, buffer[i],
+                    "the second page uses the new physical frame");
+        }
     }
 }

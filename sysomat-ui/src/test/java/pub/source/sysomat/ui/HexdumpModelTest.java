@@ -119,4 +119,76 @@ class HexdumpModelTest {
         assertTrue(elapsedMillis < 100,
                 "10000 rows took " + elapsedMillis + " ms, limit is 100 ms");
     }
+
+    @Test
+    @DisplayName("MMIO rows show timer, console and swap registers")
+    void mmioRowsShowDeviceRegisters() {
+        Loader loader = TestMachines.sampleLoader();
+        loader.getTimer().setReload(0x11223344);
+        loader.getTimer().setEnabled(true);
+        loader.getTimer().setCounter(0x55667788);
+        loader.getSwap().writeRegister(0, 2);
+        loader.getSwap().writeRegister(1, 0x2000);
+        HexdumpModel hex = new HexdumpModel(loader);
+        hex.setRowCount(1);
+
+        hex.setBaseAddress(0xF0000000);
+        assertTrue(hex.getRow(0).contains("44 33 22 11"),
+                hex.getRow(0));
+        assertTrue(hex.getRow(0).contains("01 00 00 00"),
+                hex.getRow(0));
+        assertTrue(hex.getRow(0).contains("88 77 66 55"),
+                hex.getRow(0));
+
+        hex.setBaseAddress(0xF0001000);
+        assertTrue(hex.getRow(0).contains("01 00 00 00"),
+                hex.getRow(0));
+
+        hex.setBaseAddress(0xF0002000);
+        assertTrue(hex.getRow(0).contains("02 00 00 00 00 20 00 00"),
+                hex.getRow(0));
+    }
+
+    @Test
+    @DisplayName("physical navigation reads RAM without virtual translation")
+    void physicalNavigation() {
+        Loader loader = TestMachines.sampleLoader();
+        int physical = new MemoryReader(loader).translate(Loader.TEXT_VA);
+        HexdumpModel hex = new HexdumpModel(loader);
+        hex.setBaseAddress(physical, MemoryReader.AddressSpace.PHYSICAL);
+        hex.setRowCount(1);
+
+        assertEquals(MemoryReader.AddressSpace.PHYSICAL,
+                hex.getAddressSpace());
+        assertEquals(physical, hex.getBaseAddress());
+        assertEquals(physical, hex.physicalAddressOf(0));
+        assertTrue(hex.getRow(0).startsWith(String.format("%08X", physical)),
+                hex.getRow(0));
+        assertTrue(hex.getRow(0).contains("02 00 00 10"), hex.getRow(0));
+    }
+
+    @Test
+    @DisplayName("an unmapped physical row remains dashed")
+    void unmappedPhysicalRow() {
+        HexdumpModel hex = new HexdumpModel(TestMachines.sampleLoader());
+        hex.setBaseAddress(0x20000000, MemoryReader.AddressSpace.PHYSICAL);
+        hex.setRowCount(1);
+
+        assertEquals(MemoryReader.UNMAPPED, hex.physicalAddressOf(0));
+        assertTrue(hex.getRow(0).contains("--------"), hex.getRow(0));
+        assertTrue(hex.getRow(0).contains("-- -- --"), hex.getRow(0));
+    }
+
+    @Test
+    @DisplayName("rows beyond the 32-bit address space do not wrap")
+    void rowsBeyondAddressSpaceDoNotWrap() {
+        HexdumpModel hex = new HexdumpModel(TestMachines.sampleLoader());
+        hex.setBaseAddress(0xFFFFFFF0, MemoryReader.AddressSpace.PHYSICAL);
+        hex.setRowCount(2);
+
+        assertEquals(MemoryReader.UNMAPPED, hex.physicalAddressOf(1));
+        String row = hex.getRow(1);
+        assertTrue(row.startsWith("--------"), row);
+        assertTrue(row.contains("-- -- --"), row);
+    }
 }

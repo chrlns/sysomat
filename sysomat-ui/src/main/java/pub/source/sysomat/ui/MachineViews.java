@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
@@ -31,6 +32,7 @@ import javax.swing.AbstractListModel;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -276,12 +278,14 @@ public final class MachineViews extends JPanel {
         disasm.setCount(DEFAULT_DISASM_COUNT);
         if (hexNavigation == null) {
             hexNavigation = new AddressNavigation("hexdump",
-                    address -> hexdump.setBaseAddress(address));
+                    (address, space) -> hexdump.setBaseAddress(address, space));
             disasmNavigation = new AddressNavigation("disassembly",
-                    address -> disasm.setStartAddress(address));
+                    (address, space) -> disasm.setStartAddress(address, space));
         }
-        hexNavigation.setAddress(hexdump.getBaseAddress());
-        disasmNavigation.setAddress(disasm.getStartAddress());
+        hexNavigation.setAddress(hexdump.getBaseAddress(),
+                hexdump.getAddressSpace());
+        disasmNavigation.setAddress(disasm.getStartAddress(),
+                disasm.getAddressSpace());
         stack = new StackModel(loader);
         stack.setMessages(model.getMessages());
         disasm.setMessages(model.getMessages());
@@ -450,11 +454,18 @@ public final class MachineViews extends JPanel {
             case CPU -> tabs.setSelectedIndex(TAB_REGISTER);
             case MEMORY, PROCESSES -> tabs.setSelectedIndex(TAB_MEMORY);
             case OPERATING_SYSTEM -> tabs.setSelectedIndex(TAB_PAGE_FAULT);
-            case DEVICES, TIMER, SWAP -> tabs.setSelectedIndex(TAB_HEXDUMP);
+            case DEVICES, TIMER -> openDeviceHexdump(0xF0000000);
+            case SWAP -> openDeviceHexdump(0xF0002000);
             case CONSOLE -> tabs.setSelectedIndex(TAB_CONSOLE);
             case RAM, TLB -> tabs.setSelectedIndex(TAB_MEMORY);
             case BUS -> tabs.setSelectedIndex(TAB_OVERVIEW);
         }
+    }
+
+    private void openDeviceHexdump(int address) {
+        hexNavigation.showAddress(address, MemoryReader.AddressSpace.VIRTUAL);
+        tabs.setSelectedIndex(TAB_HEXDUMP);
+        refresh();
     }
 
     private JPanel buildRegisterTab() {
@@ -542,7 +553,12 @@ public final class MachineViews extends JPanel {
     }
 
     private void toggleBreakpointAt(int index) {
-        if (index < 0 || index >= disasm.getCount()) {
+        if (index < 0 || index >= disasm.getCount()
+                || !disasm.isValidAddress(index)
+                || disasm.getAddressSpace()
+                        != MemoryReader.AddressSpace.VIRTUAL) {
+            // Breakpoints are virtual instruction addresses. A physical
+            // disassembly slot has no unambiguous virtual counterpart.
             return;
         }
         breakpointHandler.accept(disasm.getStartAddress()
@@ -771,13 +787,14 @@ public final class MachineViews extends JPanel {
         cpu.refresh();
         if (hexNavigation.isFollowSelected()) {
             int eip = model.getLoader().getRegisters().getEip();
-            hexdump.setBaseAddress(eip);
-            hexNavigation.setAddress(eip);
+            hexdump.setBaseAddress(eip, MemoryReader.AddressSpace.VIRTUAL);
+            hexNavigation.setAddress(eip, MemoryReader.AddressSpace.VIRTUAL);
         }
         if (disasmNavigation.isFollowSelected()) {
             int eip = model.getLoader().getRegisters().getEip();
-            disasm.setStartAddress(eip);
-            disasmNavigation.setAddress(eip);
+            disasm.setStartAddress(eip, MemoryReader.AddressSpace.VIRTUAL);
+            disasmNavigation.setAddress(eip,
+                    MemoryReader.AddressSpace.VIRTUAL);
         }
         hexdump.refresh();
         disasm.refresh();
@@ -824,24 +841,44 @@ public final class MachineViews extends JPanel {
     private final class AddressNavigation {
 
         private final JCheckBox follow = new JCheckBox();
+        private final JLabel addressSpaceLabel = new JLabel();
+        private final JComboBox<String> addressSpace = new JComboBox<>();
         private final JLabel addressLabel = new JLabel();
         private final JTextField address = new JTextField(10);
         private final JButton go = new JButton();
         private final JLabel error = new JLabel(" ");
-        private final IntConsumer handler;
+        private final BiConsumer<Integer, MemoryReader.AddressSpace> handler;
+        private MemoryReader.AddressSpace selectedSpace =
+                MemoryReader.AddressSpace.VIRTUAL;
         private boolean invalid;
+        private boolean updating;
 
-        AddressNavigation(String name, IntConsumer handler) {
+        AddressNavigation(String name,
+                BiConsumer<Integer, MemoryReader.AddressSpace> handler) {
             this.handler = handler;
             follow.setName(name + ".followEip");
+            addressSpace.setName(name + ".addressSpace");
             address.setName(name + ".address");
             go.setName(name + ".go");
             error.setName(name + ".error");
+            addressSpaceLabel.setLabelFor(addressSpace);
             addressLabel.setLabelFor(address);
             go.addActionListener(event -> navigate());
             address.addActionListener(event -> navigate());
+            addressSpace.addActionListener(event -> {
+                if (updating) {
+                    return;
+                }
+                selectedSpace = addressSpace.getSelectedIndex() == 1
+                        ? MemoryReader.AddressSpace.PHYSICAL
+                        : MemoryReader.AddressSpace.VIRTUAL;
+                if (selectedSpace == MemoryReader.AddressSpace.PHYSICAL) {
+                    follow.setSelected(false);
+                }
+            });
             follow.addActionListener(event -> {
                 if (follow.isSelected()) {
+                    setAddressSpace(MemoryReader.AddressSpace.VIRTUAL);
                     refresh();
                 }
             });
@@ -850,6 +887,8 @@ public final class MachineViews extends JPanel {
         JPanel controls() {
             JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
             panel.add(follow);
+            panel.add(addressSpaceLabel);
+            panel.add(addressSpace);
             panel.add(addressLabel);
             panel.add(address);
             panel.add(go);
@@ -859,8 +898,19 @@ public final class MachineViews extends JPanel {
 
         void applyTexts(Messages messages) {
             follow.setText(messages.get("view.followEip"));
+            addressSpaceLabel.setText(messages.get("view.addressSpace"));
             addressLabel.setText(messages.get("view.address"));
             go.setText(messages.get("view.go"));
+            updating = true;
+            try {
+                addressSpace.removeAllItems();
+                addressSpace.addItem(messages.get("view.addressSpace.virtual"));
+                addressSpace.addItem(messages.get("view.addressSpace.physical"));
+                addressSpace.setSelectedIndex(selectedSpace
+                        == MemoryReader.AddressSpace.PHYSICAL ? 1 : 0);
+            } finally {
+                updating = false;
+            }
             error.setText(invalid ? messages.get("view.invalidAddress") : " ");
         }
 
@@ -869,9 +919,33 @@ public final class MachineViews extends JPanel {
         }
 
         void setAddress(int value) {
+            setAddress(value, MemoryReader.AddressSpace.VIRTUAL);
+        }
+
+        void setAddress(int value, MemoryReader.AddressSpace space) {
+            setAddressSpace(space);
             address.setText(String.format(Locale.ROOT, "0x%08X", value));
             invalid = false;
             error.setText(" ");
+        }
+
+        private void setAddressSpace(MemoryReader.AddressSpace space) {
+            selectedSpace = space;
+            updating = true;
+            try {
+                if (addressSpace.getItemCount() > 0) {
+                    addressSpace.setSelectedIndex(space
+                            == MemoryReader.AddressSpace.PHYSICAL ? 1 : 0);
+                }
+            } finally {
+                updating = false;
+            }
+        }
+
+        void showAddress(int value, MemoryReader.AddressSpace space) {
+            follow.setSelected(false);
+            handler.accept(value, space);
+            setAddress(value, space);
         }
 
         private void navigate() {
@@ -883,9 +957,7 @@ public final class MachineViews extends JPanel {
             }
             invalid = false;
             error.setText(" ");
-            follow.setSelected(false);
-            handler.accept(value);
-            setAddress(value);
+            showAddress(value, selectedSpace);
             refresh();
         }
 
