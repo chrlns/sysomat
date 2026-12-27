@@ -81,16 +81,18 @@ file access, including in tests, in this development stage.
 |---|---|---|
 | New | Ctrl+N | Start a new project and machine with the sample program. |
 | Load session… | Ctrl+O | Open a saved `.sysomat` session. |
-| Save session… | Ctrl+S | Save machine state, project documents, installed OS modules, language, and theme as `.sysomat`. |
+| Save session… | Ctrl+S | Save machine state, project documents, installed OS modules, bounded event history, language, and theme as `.sysomat`. |
 | Exit | Ctrl+Q | Close the window and stop the execution executor. |
 
 The `.sysomat` extension is appended automatically when saving if it is
 missing. Loading restores the machine state, the complete project tree and
-its source texts, the selected document, installed OS modules, and view
-settings. The session format uses version 1 and stores stable document IDs
-and loader-local installation IDs. The saved colour theme is restored.
-Invalid or foreign files and other versions are rejected with an error
-message.
+its source texts, the selected document, installed OS modules, the bounded
+event history, and view settings. Event records retain their kind, text,
+logical timestamp, sequence number, and generation. The session format uses
+version 1 and stores stable document IDs and loader-local installation IDs.
+The event-history part is mandatory; files without it are rejected as
+malformed. The saved colour theme is restored. Invalid or foreign files and
+other versions are rejected with an error message.
 
 ### View menu
 

@@ -10,6 +10,7 @@
  */
 package pub.source.sysomat.ui;
 
+import pub.source.sysomat.machine.EventLog;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -27,9 +28,10 @@ import java.util.Set;
 
 /**
  * Serialises a session consisting of a machine snapshot, view settings, the
- * complete project, and installed OS-module records. The byte form has one
- * current version; file access lives in this UI module because AGENTS.md
- * section 3.2 keeps file I/O out of core and lang.
+ * complete project, installed OS-module records, and bounded event history.
+ * The byte form has one current version; the event-history part is mandatory.
+ * File access lives in this UI module because AGENTS.md section 3.2 keeps
+ * file I/O out of core and lang.
  *
  * <p>Stable document IDs distinguish equal display names, and loader-local
  * installation IDs reattach isolated modules. A module document ID of -1
@@ -66,9 +68,16 @@ public final class SessionStore {
      */
     static byte[] saveProject(Locale locale, Theme theme, byte[] snapshot,
             ProjectModel project, List<ModuleSession.Entry> modules) {
-        if (project == null || modules == null) {
+        return saveProject(locale, theme, snapshot, project, modules,
+                EventListModel.Snapshot.empty());
+    }
+
+    static byte[] saveProject(Locale locale, Theme theme, byte[] snapshot,
+            ProjectModel project, List<ModuleSession.Entry> modules,
+            EventListModel.Snapshot eventHistory) {
+        if (project == null || modules == null || eventHistory == null) {
             throw new IllegalArgumentException(
-                    "project and modules must not be null");
+                    "project, modules and event history must not be null");
         }
         if (snapshot == null) {
             throw new IllegalArgumentException("snapshot must not be null");
@@ -105,6 +114,7 @@ public final class SessionStore {
                     out.writeInt(vector);
                 }
             }
+            writeEventHistory(out, eventHistory);
         } catch (IOException e) {
             throw new IllegalStateException(
                     "session serialization failed", e);
@@ -219,8 +229,9 @@ public final class SessionStore {
                         language, source, moduleId, functionAddress, vectors,
                         documentId));
             }
+            EventListModel.Snapshot eventHistory = readEventHistory(in);
             return new SessionData(locale, theme, snapshot, documents,
-                    selected, modules);
+                    selected, modules, eventHistory);
         } catch (IOException | RuntimeException e) {
             if (e instanceof IllegalArgumentException illegal) {
                 throw illegal;
@@ -228,6 +239,65 @@ public final class SessionStore {
             throw new IllegalArgumentException("session truncated or malformed",
                     e);
         }
+    }
+
+    /** Writes the bounded event history at the end of a version 1 session. */
+    private static void writeEventHistory(DataOutputStream out,
+            EventListModel.Snapshot eventHistory) throws IOException {
+        EventListModel.validateSnapshot(eventHistory);
+        out.writeInt(eventHistory.getRecords().size());
+        out.writeLong(eventHistory.getGeneration());
+        out.writeLong(eventHistory.getNextSequence());
+        out.writeLong(eventHistory.getMemoryAccessCount());
+        out.writeBoolean(eventHistory.getLastMemoryAccess() != null);
+        if (eventHistory.getLastMemoryAccess() != null) {
+            writeRecord(out, eventHistory.getLastMemoryAccess());
+        }
+        for (EventListModel.Record record : eventHistory.getRecords()) {
+            writeRecord(out, record);
+        }
+    }
+
+    private static void writeRecord(DataOutputStream out,
+            EventListModel.Record record) throws IOException {
+        out.writeLong(record.getSequence());
+        out.writeLong(record.getLogicalTime());
+        out.writeInt(record.getKind().ordinal());
+        writeString(out, record.getText());
+        out.writeLong(record.getGeneration());
+    }
+
+    /** Reads and validates the mandatory event-history part. */
+    private static EventListModel.Snapshot readEventHistory(
+            DataInputStream in) throws IOException {
+        int count = readCount(in);
+        long generation = in.readLong();
+        long nextSequence = in.readLong();
+        long memoryAccessCount = in.readLong();
+        boolean hasLastMemoryAccess = in.readBoolean();
+        EventListModel.Record lastMemoryAccess = hasLastMemoryAccess
+                ? readRecord(in) : null;
+        List<EventListModel.Record> records = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            records.add(readRecord(in));
+        }
+        EventListModel.Snapshot snapshot = EventListModel.Snapshot.restored(
+                records, generation, nextSequence, memoryAccessCount,
+                lastMemoryAccess);
+        EventListModel.validateSnapshot(snapshot);
+        return snapshot;
+    }
+
+    private static EventListModel.Record readRecord(DataInputStream in)
+            throws IOException {
+        long sequence = in.readLong();
+        long logicalTime = in.readLong();
+        EventLog.Entry.Kind kind = enumValue(EventLog.Entry.Kind.class,
+                in.readInt());
+        String text = readString(in);
+        long generation = in.readLong();
+        return EventListModel.Record.restored(sequence, logicalTime, kind,
+                text, generation);
     }
 
     private static int readCount(DataInputStream in) throws IOException {
@@ -295,11 +365,13 @@ public final class SessionStore {
         private final List<ProjectModel.Document> documents;
         private final int selectedDocumentIndex;
         private final List<ModuleSession.Entry> modules;
+        private final EventListModel.Snapshot eventHistory;
 
         SessionData(Locale locale, Theme theme, byte[] snapshot,
                 List<ProjectModel.Document> documents,
                 int selectedDocumentIndex,
-                List<ModuleSession.Entry> modules) {
+                List<ModuleSession.Entry> modules,
+                EventListModel.Snapshot eventHistory) {
             this.locale = locale;
             this.theme = theme;
             this.snapshot = snapshot;
@@ -307,6 +379,7 @@ public final class SessionStore {
                     new ArrayList<>(documents));
             this.selectedDocumentIndex = selectedDocumentIndex;
             this.modules = Collections.unmodifiableList(new ArrayList<>(modules));
+            this.eventHistory = eventHistory;
         }
 
         /**
@@ -349,6 +422,11 @@ public final class SessionStore {
         /** @return installed module entries */
         List<ModuleSession.Entry> getModules() {
             return modules;
+        }
+
+        /** @return retained event history and sequencing metadata */
+        EventListModel.Snapshot getEventHistory() {
+            return eventHistory;
         }
     }
 }

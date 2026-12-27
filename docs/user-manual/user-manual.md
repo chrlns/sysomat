@@ -83,17 +83,20 @@ Ausbaustufe auch in Tests keinen Dateizugriff erlauben.
 |---|---|---|
 | Neu / New | Strg+N | Ein neues Projekt und eine neue Maschine mit dem Demoprogramm beginnen. |
 | Session laden… / Load session… | Strg+O | Eine gespeicherte `.sysomat`-Sitzung öffnen. |
-| Session speichern… / Save session… | Strg+S | Maschinenzustand, Projektdokumente, installierte OS-Module, Sprache und Theme als `.sysomat` speichern. |
+| Session speichern… / Save session… | Strg+S | Maschinenzustand, Projektdokumente, installierte OS-Module, begrenzte Event-History, Sprache und Theme als `.sysomat` speichern. |
 | Beenden / Exit | Strg+Q | Fenster schließen und den Ausführungs-Executor beenden. |
 
 Beim Speichern wird die Endung `.sysomat` automatisch ergänzt, falls sie
 fehlt. Beim Laden werden Maschinenzustand, der vollständige Projektbaum mit
-Quelltexten, die ausgewählte Datei, installierte OS-Module und die
-Ansichtseinstellungen wiederhergestellt. Das Sitzungsformat verwendet
-Version 1 und speichert stabile Dokument-IDs sowie loader-lokale
-Installations-IDs. Das gespeicherte Farbschema wird wiederhergestellt.
-Ungültige oder fremde Dateien und abweichende Versionen werden mit einer
-Fehlermeldung abgelehnt.
+Quelltexten, die ausgewählte Datei, installierte OS-Module, die begrenzte
+Event-History und die Ansichtseinstellungen wiederhergestellt. Event-Einträge
+behalten ihre Art, ihren Text, ihren logischen Zeitstempel, ihre
+Fortlaufnummer und ihre Generation. Das Sitzungsformat verwendet Version 1
+und speichert stabile Dokument-IDs sowie loader-lokale Installations-IDs.
+Der Abschnitt zur Event-History ist Pflicht; Dateien ohne diesen Abschnitt
+werden als fehlerhaft abgelehnt. Das gespeicherte Farbschema wird
+wiederhergestellt. Ungültige oder fremde Dateien und abweichende Versionen
+werden mit einer Fehlermeldung abgelehnt.
 
 ### Menü „Ansicht“ / View
 

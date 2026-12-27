@@ -32,8 +32,9 @@ import java.util.Map;
  *
  * <p>A "session" is a machine snapshot (task T5.4) together with the
  * view settings language and theme and, since GUI-6, the project documents
- * and installed OS-module records; {@link SessionStore} serialises them to
- * and from bytes. The model also retains the session's initial machine and
+ * and installed OS-module records, together with the bounded event history;
+ * {@link SessionStore} serialises them to and from bytes. The model also
+ * retains the session's initial machine and
  * module baseline so Reset can restore them without resetting language,
  * theme, editor texts or the user's breakpoints.</p>
  */
@@ -79,6 +80,8 @@ public class AppModel {
             ReplacementStrategy.FIFO;
     /** Project documents shared with the Swing project tree and editor. */
     private final ProjectModel projectModel;
+    /** Shared bounded event history, also used by the machine controller. */
+    private final EventListModel eventModel = new EventListModel();
     /** Starting directory shared by all file-open dialogs. */
     private final FileDialogModel fileDialogModel = new FileDialogModel();
     /** Installer whose per-loader trap bookkeeping survives session restore. */
@@ -162,6 +165,11 @@ public class AppModel {
      */
     public Messages getMessages() {
         return messages;
+    }
+
+    /** @return the shared bounded event history */
+    EventListModel getEventModel() {
+        return eventModel;
     }
 
     /**
@@ -528,6 +536,7 @@ public class AppModel {
         activeModules.clear();
         projectModel.markDirty();
         captureInitialState();
+        eventModel.clear();
         support.firePropertyChange(PROP_SESSION, previous, rebuilt);
     }
 
@@ -587,6 +596,7 @@ public class AppModel {
         this.replacementStrategy = newLoader.getPageFaultHandler() == null
                 ? ReplacementStrategy.FIFO
                 : newLoader.getPageFaultHandler().getReplacementStrategy();
+        eventModel.clear();
         support.firePropertyChange(PROP_SESSION, previous, newLoader);
     }
 
@@ -602,6 +612,7 @@ public class AppModel {
         activeModules.clear();
         projectModel.reset(messages.get("project.initialProgram"));
         captureInitialState();
+        eventModel.clear();
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
     }
 
@@ -627,6 +638,7 @@ public class AppModel {
         replacementStrategy = restored.getPageFaultHandler() == null
                 ? ReplacementStrategy.FIFO
                 : restored.getPageFaultHandler().getReplacementStrategy();
+        eventModel.clear();
         support.firePropertyChange(PROP_SESSION, previous, this.loader);
     }
 
@@ -645,7 +657,7 @@ public class AppModel {
         initialMachine = snapshot;
         initialModules = copyModules(activeModules);
         return SessionStore.saveProject(getLocale(), getTheme(), snapshot,
-                projectModel, getActiveModules());
+                projectModel, getActiveModules(), eventModel.snapshot());
     }
 
     /**
@@ -684,6 +696,7 @@ public class AppModel {
                         .getReplacementStrategy();
         this.theme = restored.getTheme();
         this.messages = Messages.forLocale(restored.getLocale());
+        eventModel.restore(restored.getEventHistory());
 
         // Project replacement invalidates the views' read-only document
         // references. Rebind first; otherwise a locale event can retexture

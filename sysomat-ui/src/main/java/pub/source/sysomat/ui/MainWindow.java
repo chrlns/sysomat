@@ -132,7 +132,8 @@ public class MainWindow extends JFrame {
      */
     public MainWindow(AppModel model) {
         this.model = model;
-        this.controller = new MachineController(model.getLoader());
+        this.controller = new MachineController(model.getLoader(),
+                model.getEventModel());
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override
@@ -164,7 +165,7 @@ public class MainWindow extends JFrame {
                 case AppModel.PROP_THEME -> applyTheme(true);
                 default -> {
                     // PROP_SESSION: rebind execution and all machine views
-                    controller.setLoader(model.getLoader());
+                    controller.setLoader(model.getLoader(), true);
                     controller.read(() ->
                             machineViews.setLoader(model.getLoader()));
                     refreshMachine();

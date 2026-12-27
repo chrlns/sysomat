@@ -71,7 +71,7 @@ public final class MachineController implements AutoCloseable {
     private final ReentrantReadWriteLock lock =
             new ReentrantReadWriteLock();
     private final ScheduledExecutorService executor;
-    private final EventListModel events = new EventListModel();
+    private final EventListModel events;
     private final Set<Integer> breakpoints = new HashSet<>();
 
     private Loader loader;
@@ -99,29 +99,39 @@ public final class MachineController implements AutoCloseable {
      * @param loader the initial machine, not {@code null}
      */
     public MachineController(Loader loader) {
-        if (loader == null) {
-            throw new IllegalArgumentException("loader must not be null");
+        this(loader, new EventListModel());
+    }
+
+    /** Creates a controller sharing the application's event history. */
+    MachineController(Loader loader, EventListModel events) {
+        if (loader == null || events == null) {
+            throw new IllegalArgumentException(
+                    "loader and event model must not be null");
         }
+        this.events = events;
         executor = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "sysomat-machine");
             thread.setDaemon(true);
             return thread;
         });
-        attachLoader(loader);
+        attachLoader(loader, false);
         executor.scheduleAtFixedRate(this::runTickSafely, TICK_MILLIS,
                 TICK_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     /** Attaches a fresh protocol log; called before publication or on
      * the machine executor with the write lock held. */
-    private void attachLoader(Loader newLoader) {
+    private void attachLoader(Loader newLoader,
+            boolean preserveEventHistory) {
         loader = newLoader;
         breakpoints.clear();
         breakpoints.addAll(newLoader.getCpu().getBreakpoints());
         log = new EventLog();
         log.attach(newLoader.getCpu());
         newLoader.getKernel().setEventLog(log);
-        events.clear();
+        if (!preserveEventHistory) {
+            events.clear();
+        }
         clearMicroStepsLocked();
         tempoRemainder = 0;
         resumeBreakpoint = null;
@@ -135,6 +145,11 @@ public final class MachineController implements AutoCloseable {
      * @param newLoader the new session machine, not {@code null}
      */
     public void setLoader(Loader newLoader) {
+        setLoader(newLoader, false);
+    }
+
+    /** Rebinds while retaining history already restored by the model. */
+    void setLoader(Loader newLoader, boolean preserveEventHistory) {
         if (newLoader == null) {
             throw new IllegalArgumentException("loader must not be null");
         }
@@ -142,7 +157,7 @@ public final class MachineController implements AutoCloseable {
             running = false;
             stopReason = StopReason.NONE;
             lastError = null;
-            attachLoader(newLoader);
+            attachLoader(newLoader, preserveEventHistory);
         });
     }
 

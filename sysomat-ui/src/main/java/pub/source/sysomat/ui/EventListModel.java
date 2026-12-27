@@ -66,6 +66,16 @@ public final class EventListModel {
             this.generation = generation;
         }
 
+        /** Recreates an immutable record from session data. */
+        static Record restored(long sequence, long logicalTime,
+                EventLog.Entry.Kind kind, String text, long generation) {
+            if (kind == null || text == null) {
+                throw new IllegalArgumentException(
+                        "kind and text must not be null");
+            }
+            return new Record(sequence, logicalTime, kind, text, generation);
+        }
+
         /**
          * Returns the stable sequence number of this event. Numbering
          * is one-based and restarts when the list is cleared.
@@ -126,6 +136,56 @@ public final class EventListModel {
         }
     }
 
+    /** Immutable session snapshot of the retained event history. */
+    static final class Snapshot {
+        private final List<Record> records;
+        private final long generation;
+        private final long nextSequence;
+        private final long memoryAccessCount;
+        private final Record lastMemoryAccess;
+
+        private Snapshot(List<Record> records, long generation,
+                long nextSequence, long memoryAccessCount,
+                Record lastMemoryAccess) {
+            this.records = List.copyOf(records);
+            this.generation = generation;
+            this.nextSequence = nextSequence;
+            this.memoryAccessCount = memoryAccessCount;
+            this.lastMemoryAccess = lastMemoryAccess;
+        }
+
+        static Snapshot empty() {
+            return new Snapshot(List.of(), 0, 1, 0, null);
+        }
+
+        static Snapshot restored(List<Record> records, long generation,
+                long nextSequence, long memoryAccessCount,
+                Record lastMemoryAccess) {
+            return new Snapshot(records, generation, nextSequence,
+                    memoryAccessCount, lastMemoryAccess);
+        }
+
+        List<Record> getRecords() {
+            return records;
+        }
+
+        long getGeneration() {
+            return generation;
+        }
+
+        long getNextSequence() {
+            return nextSequence;
+        }
+
+        long getMemoryAccessCount() {
+            return memoryAccessCount;
+        }
+
+        Record getLastMemoryAccess() {
+            return lastMemoryAccess;
+        }
+    }
+
     private final int capacity;
     private final ArrayDeque<Record> ring = new ArrayDeque<>();
     private final List<Listener> listeners = new ArrayList<>();
@@ -160,6 +220,99 @@ public final class EventListModel {
                     "capacity must be positive: " + capacity);
         }
         this.capacity = capacity;
+    }
+
+    /** Returns an immutable copy of the retained history and its counters. */
+    synchronized Snapshot snapshot() {
+        return Snapshot.restored(new ArrayList<>(ring), generation,
+                nextSequence, memoryAccessCount, lastMemoryAccess);
+    }
+
+    /**
+     * Replaces the retained history without emitting new machine events.
+     * An empty snapshot restores an empty history and its saved generation.
+     *
+     * @param snapshot the validated or deserialized history, not {@code null}
+     */
+    void restore(Snapshot snapshot) {
+        validateSnapshot(snapshot);
+        if (snapshot.records.size() > capacity) {
+            throw new IllegalArgumentException(
+                    "event history exceeds the model capacity");
+        }
+        synchronized (this) {
+            ring.clear();
+            ring.addAll(snapshot.records);
+            generation = snapshot.generation;
+            nextSequence = snapshot.nextSequence;
+            memoryAccessCount = snapshot.memoryAccessCount;
+            lastMemoryAccess = snapshot.lastMemoryAccess;
+            clearSelectionLocked();
+            rebuildVisibleLocked();
+        }
+    }
+
+    /** Validates sequencing and counter invariants of a session snapshot. */
+    static void validateSnapshot(Snapshot snapshot) {
+        if (snapshot == null) {
+            throw new IllegalArgumentException("event history must not be null");
+        }
+        if (snapshot.records.size() > DEFAULT_CAPACITY
+                || snapshot.generation < 0 || snapshot.nextSequence <= 0
+                || snapshot.memoryAccessCount < 0) {
+            throw new IllegalArgumentException("invalid event history bounds");
+        }
+        if (snapshot.records.isEmpty()
+                && (snapshot.nextSequence != 1
+                || snapshot.memoryAccessCount != 0
+                || snapshot.lastMemoryAccess != null)) {
+            throw new IllegalArgumentException(
+                    "empty event history has inconsistent counters");
+        }
+        long previousSequence = 0;
+        long retainedMemoryEvents = 0;
+        long newestRetainedMemorySequence = -1;
+        for (Record record : snapshot.records) {
+            if (record == null || record.sequence <= 0
+                    || record.sequence <= previousSequence
+                    || record.logicalTime < 0
+                    || record.generation != snapshot.generation
+                    || record.kind == null || record.text == null) {
+                throw new IllegalArgumentException(
+                        "invalid event history record");
+            }
+            previousSequence = record.sequence;
+            if (isMemoryAccess(record)) {
+                retainedMemoryEvents++;
+                newestRetainedMemorySequence = record.sequence;
+            }
+        }
+        if (snapshot.nextSequence <= previousSequence
+                || snapshot.memoryAccessCount < retainedMemoryEvents) {
+            throw new IllegalArgumentException(
+                    "inconsistent event history counters");
+        }
+        Record last = snapshot.lastMemoryAccess;
+        if (snapshot.memoryAccessCount == 0) {
+            if (last != null) {
+                throw new IllegalArgumentException(
+                        "memory access counter is zero");
+            }
+            return;
+        }
+        if (last == null || !isMemoryAccess(last) || last.sequence <= 0
+                || last.sequence >= snapshot.nextSequence
+                || last.generation != snapshot.generation
+                || last.logicalTime < 0 || last.text == null
+                || last.sequence < newestRetainedMemorySequence) {
+            throw new IllegalArgumentException(
+                    "invalid last memory access");
+        }
+    }
+
+    private static boolean isMemoryAccess(Record record) {
+        return record.kind == EventLog.Entry.Kind.MEMORY_READ
+                || record.kind == EventLog.Entry.Kind.MEMORY_WRITE;
     }
 
     /**
