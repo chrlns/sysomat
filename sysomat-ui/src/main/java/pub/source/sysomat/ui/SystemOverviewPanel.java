@@ -533,6 +533,12 @@ public final class SystemOverviewPanel extends JPanel {
         }
     }
 
+    private static void setTextIfChanged(JTextArea textArea, String text) {
+        if (!text.equals(textArea.getText())) {
+            textArea.setText(text);
+        }
+    }
+
     private void renderCpu(SystemOverviewModel.Snapshot snapshot) {
         cpuDiagram.setMessages(messages());
         cpuDiagram.setSnapshot(snapshot);
@@ -567,7 +573,7 @@ public final class SystemOverviewPanel extends JPanel {
                 }
             }
         }
-        processesCard.text.setText(text.toString());
+        setTextIfChanged(processesCard.text, text.toString());
     }
 
     private void renderOperatingSystem(
@@ -576,7 +582,7 @@ public final class SystemOverviewPanel extends JPanel {
                 ? messages().get("overview.os.kernel.idle")
                 : messages().get("overview.os.kernel.running",
                         snapshot.getRunningPid());
-        operatingSystemCard.text.setText(String.join("\n",
+        setTextIfChanged(operatingSystemCard.text, String.join("\n",
                 kernel,
                 messages().get("overview.os.scheduler",
                         scheduler(snapshot.getSchedulerName())),
@@ -587,7 +593,7 @@ public final class SystemOverviewPanel extends JPanel {
     }
 
     private void renderDevices(SystemOverviewModel.Snapshot snapshot) {
-        devicesCard.text.setText(String.join("\n",
+        setTextIfChanged(devicesCard.text, String.join("\n",
                 messages().get("overview.device.timer",
                         enabled(snapshot.isTimerEnabled()),
                         snapshot.getTimerReload()),

@@ -86,6 +86,12 @@ class MachineViewsTest {
     }
 
     @Test
+    @DisplayName("machine tabs use the hover-stable delegate")
+    void machineTabsUseStableHoverDelegate() {
+        assertTrue(tabsOf(germanViews()) instanceof HoverStableTabbedPane);
+    }
+
+    @Test
     @DisplayName("the tab titles come from the message bundle")
     void tabTitlesFromBundle() {
         MachineViews views = germanViews();

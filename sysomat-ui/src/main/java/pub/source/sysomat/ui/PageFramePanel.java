@@ -143,11 +143,19 @@ final class PageFramePanel extends JPanel {
 
     /** Captures a fresh model snapshot under the caller's read lock. */
     void refresh() {
+        Snapshot previous = snapshot;
+        int previousSelectedFrame = selectedFrame;
         model.refresh();
-        snapshot = model.getSnapshot();
+        Snapshot updated = model.getSnapshot();
+        snapshot = updated;
         if (selectedFrame >= snapshot.getFrameCount()) {
             selectedFrame = -1;
         }
+        boolean gridChanged = previous == null
+                || previousSelectedFrame != selectedFrame
+                || !previous.getFrames().equals(updated.getFrames())
+                || !previous.getLatestTransitions().equals(
+                        updated.getLatestTransitions());
         latestFrameTransitions.clear();
         for (Transition transition : snapshot.getLatestTransitions()) {
             latestFrameTransitions.put(transition.getFrameAddress(),
@@ -158,7 +166,9 @@ final class PageFramePanel extends JPanel {
         updateSummary();
         updateTransition();
         updateSelectedDetail();
-        grid.repaint();
+        if (gridChanged) {
+            grid.repaint();
+        }
     }
 
     /** Re-reads all visible texts without reading the machine. */
@@ -201,9 +211,21 @@ final class PageFramePanel extends JPanel {
         label.setForeground(contrastingText(color));
     }
 
+    private static void setTextIfChanged(JLabel label, String text) {
+        if (!text.equals(label.getText())) {
+            label.setText(text);
+        }
+    }
+
+    private static void setTextIfChanged(JTextArea textArea, String text) {
+        if (!text.equals(textArea.getText())) {
+            textArea.setText(text);
+        }
+    }
+
     private void updateSummary() {
         Messages messages = app.getMessages();
-        summary.setText(messages.get("memory.frames.summary",
+        setTextIfChanged(summary, messages.get("memory.frames.summary",
                 snapshot.getFrameCount(), snapshot.getLoadedFrames(),
                 snapshot.getFreeFrames(), snapshot.getReservedFrames(),
                 snapshot.getSwappedPages().size(), snapshot.getLogicalTime()));
@@ -213,7 +235,8 @@ final class PageFramePanel extends JPanel {
         Messages messages = app.getMessages();
         List<Transition> recent = snapshot.getRecentTransitions();
         if (recent.isEmpty()) {
-            transitionLabel.setText(messages.get("memory.frames.transition.none"));
+            setTextIfChanged(transitionLabel,
+                    messages.get("memory.frames.transition.none"));
             return;
         }
         StringBuilder lastTransfers = new StringBuilder();
@@ -224,8 +247,9 @@ final class PageFramePanel extends JPanel {
             }
             lastTransfers.append(transitionText(recent.get(index)));
         }
-        transitionLabel.setText(messages.get("memory.frames.transition.last",
-                lastTransfers.toString(), snapshot.getLatestTransitions().size()));
+        setTextIfChanged(transitionLabel, messages.get(
+                "memory.frames.transition.last", lastTransfers.toString(),
+                snapshot.getLatestTransitions().size()));
     }
 
     private String transitionText(Transition transition) {
@@ -249,7 +273,7 @@ final class PageFramePanel extends JPanel {
     private void updateSelectedDetail() {
         if (snapshot == null || selectedFrame < 0
                 || selectedFrame >= snapshot.getFrames().size()) {
-            selectedDetail.setText(app.getMessages().get(
+            setTextIfChanged(selectedDetail, app.getMessages().get(
                     "memory.frames.selected.none"));
             return;
         }
@@ -275,7 +299,7 @@ final class PageFramePanel extends JPanel {
                         hex(mapping.getCr3())));
             }
         }
-        selectedDetail.setText(text.toString());
+        setTextIfChanged(selectedDetail, text.toString());
         selectedDetail.setCaretPosition(0);
     }
 
@@ -380,9 +404,12 @@ final class PageFramePanel extends JPanel {
         private void refreshGeometry() {
             int rows = snapshot == null ? 0
                     : (snapshot.getFrameCount() + COLUMNS - 1) / COLUMNS;
-            setPreferredSize(new Dimension(COLUMNS * (CELL_WIDTH + GAP),
-                    Math.max(1, rows * (CELL_HEIGHT + GAP))));
-            revalidate();
+            Dimension preferred = new Dimension(COLUMNS * (CELL_WIDTH + GAP),
+                    Math.max(1, rows * (CELL_HEIGHT + GAP)));
+            if (!preferred.equals(getPreferredSize())) {
+                setPreferredSize(preferred);
+                revalidate();
+            }
         }
 
         private int frameAt(Point point) {

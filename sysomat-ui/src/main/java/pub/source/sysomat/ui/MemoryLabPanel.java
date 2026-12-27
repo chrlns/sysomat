@@ -183,7 +183,7 @@ final class MemoryLabPanel extends JPanel {
         }
         editor.add(bits, BorderLayout.CENTER);
 
-        rightTabs = new JTabbedPane();
+        rightTabs = new HoverStableTabbedPane();
         rightTabs.addTab(null, tlbPanel);
         framePanel = new PageFramePanel(app, frameMap);
         rightTabs.addTab(null, framePanel);

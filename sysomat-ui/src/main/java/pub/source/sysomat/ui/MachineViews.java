@@ -410,7 +410,7 @@ public final class MachineViews extends JPanel {
     }
 
     private void buildTabs() {
-        tabs = new JTabbedPane();
+        tabs = new HoverStableTabbedPane();
         overviewPanel = new SystemOverviewPanel(model, overviewModel,
                 consoleModel, eventModel);
         overviewPanel.setDetailHandler(this::openDetail);

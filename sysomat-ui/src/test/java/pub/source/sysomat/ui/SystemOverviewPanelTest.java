@@ -25,14 +25,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.lang.Program;
 
 /** Swing wiring tests for the read-only system overview. */
@@ -226,6 +230,45 @@ class SystemOverviewPanelTest {
         assertTrue(allText(panel).contains(
                 "Scheduler: 09-round-robin-scheduler"));
         assertFalse(allText(panel).contains("Scheduler: SysC Upcall"));
+    }
+
+    @Test
+    @DisplayName("an unchanged refresh leaves overview documents untouched")
+    void unchangedRefreshDoesNotRewriteOverviewDocuments() {
+        Loader loader = TestMachines.sampleLoader();
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, loader);
+        SystemOverviewModel overviewModel = new SystemOverviewModel(loader);
+        SystemOverviewPanel panel = new SystemOverviewPanel(model, overviewModel);
+        AtomicInteger documentChanges = new AtomicInteger();
+        DocumentListener listener = new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                documentChanges.incrementAndGet();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                documentChanges.incrementAndGet();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                documentChanges.incrementAndGet();
+            }
+        };
+        for (JTextArea textArea : textAreas(panel)) {
+            textArea.getDocument().addDocumentListener(listener);
+        }
+
+        panel.refresh();
+        assertEquals(0, documentChanges.get(),
+                "an identical snapshot must not replace text documents");
+
+        loader.getTimer().setReload(loader.getTimer().getReload() + 1);
+        overviewModel.refresh();
+        panel.refresh();
+        assertTrue(documentChanges.get() > 0,
+                "a real machine change must still update the overview");
     }
 
     @Test
