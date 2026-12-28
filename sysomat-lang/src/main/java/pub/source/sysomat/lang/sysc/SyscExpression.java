@@ -406,12 +406,20 @@ public abstract class SyscExpression {
             this.fieldName = fieldName;
         }
 
-        /** @return the struct value expression */
+        /**
+         * The base expression of the field access.
+         *
+         * @return the struct value expression
+         */
         public SyscExpression getBase() {
             return base;
         }
 
-        /** @return the accessed field name */
+        /**
+         * The name of the accessed field.
+         *
+         * @return the accessed field name
+         */
         public String getFieldName() {
             return fieldName;
         }

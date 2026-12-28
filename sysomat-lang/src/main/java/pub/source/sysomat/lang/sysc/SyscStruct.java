@@ -50,22 +50,38 @@ public final class SyscStruct {
             this.column = column;
         }
 
-        /** @return the declared field type */
+        /**
+         * The declared type of the field.
+         *
+         * @return the declared field type
+         */
         public SyscType getType() {
             return type;
         }
 
-        /** @return the field name */
+        /**
+         * The declared name of the field.
+         *
+         * @return the field name
+         */
         public String getName() {
             return name;
         }
 
-        /** @return the one-based source line */
+        /**
+         * The one-based source line of the field declaration.
+         *
+         * @return the one-based source line
+         */
         public int getLine() {
             return line;
         }
 
-        /** @return the one-based source column */
+        /**
+         * The one-based source column of the field declaration.
+         *
+         * @return the one-based source column
+         */
         public int getColumn() {
             return column;
         }
@@ -121,12 +137,20 @@ public final class SyscStruct {
         this.byteSize = align(offset, structAlignment);
     }
 
-    /** @return the struct tag */
+    /**
+     * The tag of the struct declaration.
+     *
+     * @return the struct tag
+     */
     public String getName() {
         return name;
     }
 
-    /** @return the fields in declaration order */
+    /**
+     * The fields of the struct in declaration order.
+     *
+     * @return the fields in declaration order
+     */
     public List<Field> getFields() {
         return fields;
     }
@@ -161,22 +185,38 @@ public final class SyscStruct {
         return offset;
     }
 
-    /** @return the complete struct size in bytes, including tail padding */
+    /**
+     * The complete size of the struct, including tail padding.
+     *
+     * @return the complete struct size in bytes, including tail padding
+     */
     public int byteSize() {
         return byteSize;
     }
 
-    /** @return the struct alignment in bytes */
+    /**
+     * The alignment of the complete struct.
+     *
+     * @return the struct alignment in bytes
+     */
     public int alignment() {
         return alignment;
     }
 
-    /** @return the one-based source line of the declaration */
+    /**
+     * The one-based source line of the struct declaration.
+     *
+     * @return the one-based source line of the declaration
+     */
     public int getLine() {
         return line;
     }
 
-    /** @return the one-based source column of the declaration */
+    /**
+     * The one-based source column of the struct declaration.
+     *
+     * @return the one-based source column of the declaration
+     */
     public int getColumn() {
         return column;
     }
