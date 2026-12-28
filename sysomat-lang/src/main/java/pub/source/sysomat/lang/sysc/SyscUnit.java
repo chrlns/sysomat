@@ -10,6 +10,7 @@
  */
 package pub.source.sysomat.lang.sysc;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -20,16 +21,30 @@ public final class SyscUnit {
 
     private final List<SyscGlobal> globals;
     private final List<SyscFunction> functions;
+    private final List<SyscStruct> structs;
+
+    /**
+     * Creates a compilation unit without struct declarations.
+     *
+     * @param globals   the global variable declarations, may be empty
+     * @param functions the function declarations, may be empty
+     */
+    public SyscUnit(List<SyscGlobal> globals, List<SyscFunction> functions) {
+        this(globals, functions, List.of());
+    }
 
     /**
      * Creates a compilation unit from its parts.
      *
      * @param globals   the global variable declarations, may be empty
      * @param functions the function declarations, may be empty
+     * @param structs   the struct declarations in source order, may be empty
      */
-    public SyscUnit(List<SyscGlobal> globals, List<SyscFunction> functions) {
+    public SyscUnit(List<SyscGlobal> globals, List<SyscFunction> functions,
+            List<SyscStruct> structs) {
         this.globals = globals;
         this.functions = functions;
+        this.structs = Collections.unmodifiableList(List.copyOf(structs));
     }
 
     /**
@@ -48,5 +63,14 @@ public final class SyscUnit {
      */
     public List<SyscFunction> getFunctions() {
         return functions;
+    }
+
+    /**
+     * The struct declarations of the unit.
+     *
+     * @return the structs in declaration order, never {@code null}
+     */
+    public List<SyscStruct> getStructs() {
+        return structs;
     }
 }

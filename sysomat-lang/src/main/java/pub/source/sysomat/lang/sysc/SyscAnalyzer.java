@@ -15,6 +15,7 @@ import pub.source.sysomat.lang.sysc.SyscExpression.Binary;
 import pub.source.sysomat.lang.sysc.SyscExpression.BinaryOp;
 import pub.source.sysomat.lang.sysc.SyscExpression.Call;
 import pub.source.sysomat.lang.sysc.SyscExpression.CharLiteral;
+import pub.source.sysomat.lang.sysc.SyscExpression.FieldAccess;
 import pub.source.sysomat.lang.sysc.SyscExpression.Index;
 import pub.source.sysomat.lang.sysc.SyscExpression.NumberLiteral;
 import pub.source.sysomat.lang.sysc.SyscExpression.StringLiteral;
@@ -43,10 +44,12 @@ import java.util.Set;
  * column taken from the AST node.
  *
  * <p>Type rules follow AGENTS.md section 5: {@code char} and
- * {@code int} interconvert in arithmetic and assignment; pointer
- * comparisons are unsigned (a code generation note, not a check
- * here); arrays decay to pointers to their first element when used
- * as values.</p>
+ * {@code int} interconvert in arithmetic and assignment; {@code u32}
+ * is strict unsigned arithmetic with integer-literal constants;
+ * pointer and {@code u32} comparisons are unsigned (a code generation
+ * note, not a check here); arrays decay to pointers to their first
+ * element when used as values. Struct values have no whole-value
+ * operations, while scalar and pointer fields are accessible.</p>
  */
 public final class SyscAnalyzer {
 
@@ -112,7 +115,16 @@ public final class SyscAnalyzer {
         if (type.getKind() == SyscType.Kind.VOID) {
             throw error("variable cannot be void", global.getLine(), global.getColumn());
         }
+        checkStructArrayStorage(type, global.getLine(), global.getColumn());
         SyscExpression initializer = global.getInitializer();
+        if (initializer != null && type.isArray()) {
+            throw error("arrays cannot be initialized in this language stage",
+                    global.getLine(), global.getColumn());
+        }
+        if (initializer != null && type.getKind() == SyscType.Kind.STRUCT) {
+            throw error("whole-struct initializers are not supported",
+                    global.getLine(), global.getColumn());
+        }
         if (initializer == null) {
             return;
         }
@@ -121,7 +133,7 @@ public final class SyscAnalyzer {
                     initializer.getLine(), initializer.getColumn());
         }
         SyscType valueType = expressionType(initializer);
-        if (!assignable(valueType, type)) {
+        if (!assignable(initializer, valueType, type)) {
             throw error("cannot initialize '" + global.getName() + "' of type "
                     + type.describe() + " with " + valueType.describe(),
                     initializer.getLine(), initializer.getColumn());
@@ -152,6 +164,10 @@ public final class SyscAnalyzer {
 
     private void analyzeFunction(SyscFunction function) throws SyscException {
         SyscType returnType = function.getReturnType();
+        if (returnType.getKind() == SyscType.Kind.STRUCT) {
+            throw error("struct return values are not supported",
+                    function.getLine(), function.getColumn());
+        }
         if (function.getInterruptVector() >= 0) {
             if (usedVectors.contains(function.getInterruptVector())) {
                 throw error("interrupt vector " + function.getInterruptVector()
@@ -171,6 +187,10 @@ public final class SyscAnalyzer {
         for (SyscFunction.Parameter parameter : function.getParameters()) {
             if (parameter.getType().getKind() == SyscType.Kind.VOID) {
                 throw error("parameter '" + parameter.getName() + "' cannot be void",
+                        function.getLine(), function.getColumn());
+            }
+            if (parameter.getType().getKind() == SyscType.Kind.STRUCT) {
+                throw error("struct parameters are not supported",
                         function.getLine(), function.getColumn());
             }
             if (!parameterNames.add(parameter.getName())) {
@@ -223,7 +243,12 @@ public final class SyscAnalyzer {
         } else if (statement instanceof LocalDeclaration) {
             analyzeLocalDeclaration((LocalDeclaration) statement);
         } else if (statement instanceof ExpressionStatement) {
-            expressionType(((ExpressionStatement) statement).getExpression());
+            SyscExpression expression = ((ExpressionStatement) statement).getExpression();
+            SyscType type = expressionType(expression);
+            if (type.getKind() == SyscType.Kind.STRUCT) {
+                throw error("whole-struct expressions are not supported",
+                        expression.getLine(), expression.getColumn());
+            }
         } else if (statement instanceof SyscStatement.AsmBlock) {
             // asm lines pass through; the code generator checks names.
         } else {
@@ -251,7 +276,11 @@ public final class SyscAnalyzer {
             checkScalar(loop.getCondition(), "for condition");
         }
         if (loop.getStep() != null) {
-            expressionType(loop.getStep());
+            SyscType stepType = expressionType(loop.getStep());
+            if (stepType.getKind() == SyscType.Kind.STRUCT) {
+                throw error("whole-struct expressions are not supported",
+                        loop.getStep().getLine(), loop.getStep().getColumn());
+            }
         }
         analyzeBody(loop.getBody());
         popScope();
@@ -276,7 +305,7 @@ public final class SyscAnalyzer {
             throw error("void expression cannot be returned as a value",
                     value.getLine(), value.getColumn());
         }
-        if (!assignable(valueType, returnType)) {
+        if (!assignable(value, valueType, returnType)) {
             throw error("cannot return " + valueType.describe() + " as "
                     + returnType.describe(), value.getLine(), value.getColumn());
         }
@@ -291,7 +320,12 @@ public final class SyscAnalyzer {
             throw error("variable cannot be void",
                     declaration.getLine(), declaration.getColumn());
         }
+        checkStructArrayStorage(type, declaration.getLine(), declaration.getColumn());
         SyscExpression initializer = declaration.getInitializer();
+        if (initializer != null && type.getKind() == SyscType.Kind.STRUCT) {
+            throw error("whole-struct initializers are not supported",
+                    declaration.getLine(), declaration.getColumn());
+        }
         if (initializer != null) {
             if (type.isArray()) {
                 throw error("arrays cannot be initialized in this language stage",
@@ -300,7 +334,7 @@ public final class SyscAnalyzer {
             // The initializer is evaluated before the name enters the
             // scope, so 'int x = x;' refers to an outer x.
             SyscType valueType = expressionType(initializer);
-            if (!assignable(valueType, type)) {
+            if (!assignable(initializer, valueType, type)) {
                 throw error("cannot initialize '" + declaration.getName() + "' of type "
                         + type.describe() + " with " + valueType.describe(),
                         initializer.getLine(), initializer.getColumn());
@@ -357,6 +391,9 @@ public final class SyscAnalyzer {
         if (expression instanceof Index) {
             return indexType((Index) expression);
         }
+        if (expression instanceof FieldAccess) {
+            return fieldType((FieldAccess) expression);
+        }
         throw new IllegalStateException("unknown expression " + expression);
     }
 
@@ -371,6 +408,22 @@ public final class SyscAnalyzer {
         }
         throw error("undeclared variable '" + variable.getName() + "'",
                 variable.getLine(), variable.getColumn());
+    }
+
+    private SyscType fieldType(FieldAccess access) throws SyscException {
+        SyscType baseType = expressionType(access.getBase());
+        if (baseType.getKind() != SyscType.Kind.STRUCT || baseType.isArray()) {
+            throw error("field access needs a struct expression, got "
+                    + baseType.describe() + "; use (*pointer).field for pointers",
+                    access.getLine(), access.getColumn());
+        }
+        SyscStruct definition = baseType.getStruct();
+        SyscStruct.Field field = definition.getField(access.getFieldName());
+        if (field == null) {
+            throw error("unknown field '" + access.getFieldName() + "' in struct "
+                    + definition.getName(), access.getLine(), access.getColumn());
+        }
+        return field.getType();
     }
 
     private SyscType callType(Call call) throws SyscException {
@@ -398,7 +451,7 @@ public final class SyscAnalyzer {
                 throw error("void expression passed as argument to '"
                         + call.getName() + "'", argument.getLine(), argument.getColumn());
             }
-            if (!assignable(valueType, parameterType)) {
+            if (!assignable(argument, valueType, parameterType)) {
                 throw error("argument " + (i + 1) + " of '" + call.getName()
                         + "' expects " + parameterType.describe() + ", got "
                         + valueType.describe(), argument.getLine(), argument.getColumn());
@@ -415,10 +468,17 @@ public final class SyscAnalyzer {
                 checkScalar(operand, operandType, "unary !");
                 return SyscType.of(SyscType.Kind.INT);
             case NEG:
-            case COMPLEMENT:
-                checkNumeric(operand, operandType,
-                        unary.getOp() == UnaryOp.NEG ? "unary -" : "unary ~");
+                if (operandType.getKind() == SyscType.Kind.U32) {
+                    throw error("unary - is not supported for u32",
+                            operand.getLine(), operand.getColumn());
+                }
+                checkNumeric(operand, operandType, "unary -");
                 return SyscType.of(SyscType.Kind.INT);
+            case COMPLEMENT:
+                checkNumeric(operand, operandType, "unary ~");
+                return operandType.getKind() == SyscType.Kind.U32
+                        ? SyscType.of(SyscType.Kind.U32)
+                        : SyscType.of(SyscType.Kind.INT);
             case DEREF:
                 if (operandType.getKind() != SyscType.Kind.POINTER) {
                     throw error("cannot dereference a " + operandType.describe()
@@ -446,13 +506,14 @@ public final class SyscAnalyzer {
             }
             return SyscType.pointerTo(operandType);
         }
-        if (operand instanceof Index) {
+        if (operand instanceof Index || operand instanceof FieldAccess) {
             return SyscType.pointerTo(expressionType(operand));
         }
         if (operand instanceof Unary
                 && ((Unary) operand).getOp() == UnaryOp.DEREF) {
-            // &*p is p again.
-            return expressionType(operand);
+            // &*p is p again; the dereference node itself has the
+            // pointed-to value type, not the pointer type.
+            return expressionType(((Unary) operand).getOperand());
         }
         throw error("cannot take the address of this expression",
                 operand.getLine(), operand.getColumn());
@@ -471,9 +532,8 @@ public final class SyscAnalyzer {
             case MUL:
             case DIV:
             case MOD:
-                checkNumeric(left, leftType, "multiplicative operator");
-                checkNumeric(right, rightType, "multiplicative operator");
-                return SyscType.of(SyscType.Kind.INT);
+                return numericBinaryType(left, right, leftType, rightType,
+                        "multiplicative operator");
             case EQ:
             case NE:
             case LT:
@@ -481,6 +541,7 @@ public final class SyscAnalyzer {
             case GT:
             case GE:
                 checkComparison(op, left, leftType, right, rightType);
+                checkU32Operands(left, right, leftType, rightType, "comparison");
                 return SyscType.of(SyscType.Kind.INT);
             case LOGIC_AND:
             case LOGIC_OR:
@@ -491,9 +552,8 @@ public final class SyscAnalyzer {
             case BIT_OR:
             case BIT_XOR:
             default:
-                checkNumeric(left, leftType, "bitwise operator");
-                checkNumeric(right, rightType, "bitwise operator");
-                return SyscType.of(SyscType.Kind.INT);
+                return numericBinaryType(left, right, leftType, rightType,
+                        "bitwise operator");
         }
     }
 
@@ -509,6 +569,10 @@ public final class SyscAnalyzer {
                 }
                 return SyscType.of(SyscType.Kind.INT);
             }
+            if (op == BinaryOp.SUB && !leftPointer && rightPointer) {
+                throw error("pointer subtraction requires a pointer on the left",
+                        left.getLine(), left.getColumn());
+            }
             SyscType pointerType = leftPointer ? leftType : rightType;
             SyscType numberType = leftPointer ? rightType : leftType;
             if (pointerType.getKind() != SyscType.Kind.POINTER) {
@@ -516,11 +580,54 @@ public final class SyscAnalyzer {
                         left.getLine(), left.getColumn());
             }
             checkNumeric(leftPointer ? right : left, numberType, "pointer arithmetic");
+            if (numberType.getKind() == SyscType.Kind.U32) {
+                throw error("u32 pointer offsets are not supported",
+                        (leftPointer ? right : left).getLine(),
+                        (leftPointer ? right : left).getColumn());
+            }
             return pointerType;
         }
         checkNumeric(left, leftType, "arithmetic operator");
         checkNumeric(right, rightType, "arithmetic operator");
+        if (leftType.getKind() == SyscType.Kind.U32
+                || rightType.getKind() == SyscType.Kind.U32) {
+            checkU32Operands(left, right, leftType, rightType, "arithmetic operator");
+            return SyscType.of(SyscType.Kind.U32);
+        }
         return SyscType.of(SyscType.Kind.INT);
+    }
+
+    private SyscType numericBinaryType(SyscExpression left, SyscExpression right,
+            SyscType leftType, SyscType rightType, String context) throws SyscException {
+        checkNumeric(left, leftType, context);
+        checkNumeric(right, rightType, context);
+        if (leftType.getKind() == SyscType.Kind.U32
+                || rightType.getKind() == SyscType.Kind.U32) {
+            checkU32Operands(left, right, leftType, rightType, context);
+            return SyscType.of(SyscType.Kind.U32);
+        }
+        return SyscType.of(SyscType.Kind.INT);
+    }
+
+    private void checkU32Operands(SyscExpression left, SyscExpression right,
+            SyscType leftType, SyscType rightType, String context) throws SyscException {
+        if (leftType.getKind() != SyscType.Kind.U32
+                && rightType.getKind() != SyscType.Kind.U32) {
+            return;
+        }
+        boolean leftValid = leftType.getKind() == SyscType.Kind.U32
+                || left instanceof NumberLiteral;
+        boolean rightValid = rightType.getKind() == SyscType.Kind.U32
+                || right instanceof NumberLiteral;
+        if (!leftValid || !rightValid) {
+            throw error(context + " requires u32 operands; "
+                    + "an integer literal next to a u32 operand is treated as u32",
+                    left.getLine(), left.getColumn());
+        }
+    }
+
+    private static boolean isIntegerLiteral(SyscExpression expression) {
+        return expression instanceof NumberLiteral;
     }
 
     private void checkComparison(BinaryOp op, SyscExpression left, SyscType leftType,
@@ -553,7 +660,11 @@ public final class SyscAnalyzer {
         }
         SyscType targetType = lvalueType(target);
         target.setAnalysisType(targetType);
-        if (!assignable(valueType, targetType)) {
+        if (targetType.getKind() == SyscType.Kind.STRUCT) {
+            throw error("whole-struct assignment is not supported",
+                    target.getLine(), target.getColumn());
+        }
+        if (!assignable(value, valueType, targetType)) {
             throw error("cannot assign " + valueType.describe() + " to "
                     + targetType.describe(), value.getLine(), value.getColumn());
         }
@@ -567,6 +678,10 @@ public final class SyscAnalyzer {
         SyscType baseType = expressionType(base);
         SyscType indexValueType = expressionType(indexExpression);
         checkNumeric(indexExpression, indexValueType, "array index");
+        if (indexValueType.getKind() == SyscType.Kind.U32) {
+            throw error("u32 array indices are not supported",
+                    indexExpression.getLine(), indexExpression.getColumn());
+        }
         SyscType elementType;
         if (baseType.isArray()) {
             elementType = baseType.arrayElement();
@@ -606,6 +721,9 @@ public final class SyscAnalyzer {
             // base, and returns the element type.
             return indexType((Index) target);
         }
+        if (target instanceof FieldAccess) {
+            return fieldType((FieldAccess) target);
+        }
         if (target instanceof Unary
                 && ((Unary) target).getOp() == UnaryOp.DEREF) {
             Unary deref = (Unary) target;
@@ -626,7 +744,8 @@ public final class SyscAnalyzer {
 
     private static boolean isNumeric(SyscType type) {
         return type.getKind() == SyscType.Kind.CHAR
-                || type.getKind() == SyscType.Kind.INT;
+                || type.getKind() == SyscType.Kind.INT
+                || type.getKind() == SyscType.Kind.U32;
     }
 
     private static boolean isScalar(SyscType type) {
@@ -638,14 +757,38 @@ public final class SyscAnalyzer {
      * of type {@code target}; arrays decay, char and int
      * interconvert.
      */
+    private static boolean assignable(SyscExpression expression, SyscType value,
+            SyscType target) {
+        SyscType valueType = value.decayed();
+        if (target.getKind() == SyscType.Kind.U32 && !target.isArray()) {
+            if (valueType.getKind() == SyscType.Kind.U32) {
+                return true;
+            }
+            return isIntegerLiteral(expression) && constantValue(expression) >= 0;
+        }
+        if (valueType.getKind() == SyscType.Kind.U32
+                || target.getKind() == SyscType.Kind.U32) {
+            return false;
+        }
+        return assignable(value, target);
+    }
+
     private static boolean assignable(SyscType value, SyscType target) {
         SyscType valueType = value.decayed();
         if (valueType.getKind() == SyscType.Kind.POINTER
                 && target.getKind() == SyscType.Kind.POINTER) {
             return valueType.getElementType().equals(target.getElementType());
         }
+        if (valueType.getKind() == SyscType.Kind.STRUCT
+                || target.getKind() == SyscType.Kind.STRUCT) {
+            return false;
+        }
         if (valueType.getKind() == target.getKind()) {
             return !valueType.isArray();
+        }
+        if (valueType.getKind() == SyscType.Kind.U32
+                || target.getKind() == SyscType.Kind.U32) {
+            return false;
         }
         return isNumeric(valueType) && isNumeric(target);
     }
@@ -671,12 +814,36 @@ public final class SyscAnalyzer {
         }
     }
 
+    /** Rejects struct array sizes that overflow the generator's byte/slot math. */
+    private void checkStructArrayStorage(SyscType type, int line, int column)
+            throws SyscException {
+        if (!type.isArray() || type.arrayElement().getKind() != SyscType.Kind.STRUCT) {
+            return;
+        }
+        long bytes = (long) type.getArraySize() * type.arrayElement().byteSize();
+        if (bytes > Integer.MAX_VALUE - 3L) {
+            throw error("struct array byte size exceeds the supported storage range",
+                    line, column);
+        }
+    }
+
     /**
      * Rejects constants that do not fit into a {@code char} target.
      */
     private void checkConstantRange(SyscExpression value, SyscType target,
             int line, int column) throws SyscException {
-        if (target.getKind() != SyscType.Kind.CHAR || target.isArray()) {
+        if (target.isArray()) {
+            return;
+        }
+        if (target.getKind() == SyscType.Kind.U32) {
+            long constant = constantValue(value);
+            if (constant < 0 || constant > 0xFFFFFFFFL) {
+                throw error("constant " + constant + " is out of range for u32",
+                        line, column);
+            }
+            return;
+        }
+        if (target.getKind() != SyscType.Kind.CHAR) {
             return;
         }
         long constant = constantValue(value);

@@ -102,6 +102,14 @@ class SyscExamplesTest {
         assertEquals(2, readModuleWord(loader, module, "nLoaded"));
     }
 
+    @Test
+    void structsAndUnsignedExampleRuns() throws Exception {
+        Loader loader = new Loader(RAM);
+        loader.load(userProgram("13-structs-u32.sysc"));
+        Process first = loader.getKernel().getRunning();
+        assertEquals(0, runToEnd(loader, first, 20000));
+    }
+
     private static Program userProgram(String fileName) throws Exception {
         SyscUnit unit = parse(fileName);
         return new Assembler().assemble(SyscCodeGenerator.generate(unit));

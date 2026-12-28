@@ -16,6 +16,7 @@ import pub.source.sysomat.lang.sysc.SyscExpression.Binary;
 import pub.source.sysomat.lang.sysc.SyscExpression.BinaryOp;
 import pub.source.sysomat.lang.sysc.SyscExpression.Call;
 import pub.source.sysomat.lang.sysc.SyscExpression.CharLiteral;
+import pub.source.sysomat.lang.sysc.SyscExpression.FieldAccess;
 import pub.source.sysomat.lang.sysc.SyscExpression.Index;
 import pub.source.sysomat.lang.sysc.SyscExpression.NumberLiteral;
 import pub.source.sysomat.lang.sysc.SyscExpression.StringLiteral;
@@ -48,7 +49,8 @@ import java.util.Map;
  * {@code eax}, {@code ecx} and {@code edx} as scratch registers.
  * Locals live in an {@code ebp}-relative frame, parameters at
  * {@code [ebp+8]} and above. Character values occupy full 4-byte
- * slots; loads use {@code movzx} and stores the low byte.</p>
+ * slots; loads use {@code movzx} and stores the low byte. Structs reserve
+ * enough slots for their complete byte layout and use field byte offsets.</p>
  *
  * <p>The unit must have been checked by {@link SyscAnalyzer} first:
  * the generator reads the analysis types from the expression nodes.</p>
@@ -325,12 +327,20 @@ public final class SyscCodeGenerator {
 
     /**
      * The number of 4-byte slots a local declaration occupies: one for
-     * scalars, the element count for arrays (every element, including
-     * {@code char}, occupies a full slot).
+     * scalars, the element count for scalar arrays, and the complete struct
+     * byte size rounded up to slots for structs and struct arrays.
      */
     private static int slotCount(SyscType type) {
         if (type != null && type.isArray()) {
+            SyscType element = type.arrayElement();
+            if (element.getKind() == SyscType.Kind.STRUCT) {
+                int bytes = type.getArraySize() * element.byteSize();
+                return Math.max(1, (bytes + 3) / 4);
+            }
             return Math.max(1, type.getArraySize());
+        }
+        if (type != null && type.getKind() == SyscType.Kind.STRUCT) {
+            return Math.max(1, (type.byteSize() + 3) / 4);
         }
         return 1;
     }
@@ -338,6 +348,11 @@ public final class SyscCodeGenerator {
     private static boolean isChar(SyscType type) {
         return type != null && !type.isArray()
                 && type.getKind() == SyscType.Kind.CHAR;
+    }
+
+    private static boolean isU32(SyscType type) {
+        return type != null && !type.isArray()
+                && type.getKind() == SyscType.Kind.U32;
     }
 
     /** Emits the load of a variable value into {@code eax}. */
@@ -606,6 +621,8 @@ public final class SyscCodeGenerator {
             emitBinary((Binary) expression);
         } else if (expression instanceof Assign) {
             emitAssignment((Assign) expression, true);
+        } else if (expression instanceof FieldAccess) {
+            emitFieldLoad((FieldAccess) expression);
         } else if (expression instanceof Index) {
             emitIndexLoad((Index) expression);
         } else {
@@ -702,12 +719,22 @@ public final class SyscCodeGenerator {
                 emitExprInstruction("imul eax, ecx", binary);
                 break;
             case DIV:
-                emitExprInstruction("cdq", binary);
-                emitExprInstruction("idiv ecx", binary);
+                if (isU32(binary.getAnalysisType())) {
+                    emitExprInstruction("xor edx, edx", binary);
+                    emitExprInstruction("div ecx", binary);
+                } else {
+                    emitExprInstruction("cdq", binary);
+                    emitExprInstruction("idiv ecx", binary);
+                }
                 break;
             case MOD:
-                emitExprInstruction("cdq", binary);
-                emitExprInstruction("idiv ecx", binary);
+                if (isU32(binary.getAnalysisType())) {
+                    emitExprInstruction("xor edx, edx", binary);
+                    emitExprInstruction("div ecx", binary);
+                } else {
+                    emitExprInstruction("cdq", binary);
+                    emitExprInstruction("idiv ecx", binary);
+                }
                 emitExprInstruction("mov eax, edx", binary);
                 break;
             case BIT_AND:
@@ -725,7 +752,8 @@ public final class SyscCodeGenerator {
             case LE:
             case GT:
             case GE:
-                emitComparison(binary, op, leftPointer);
+                emitComparison(binary, op, leftPointer,
+                        isU32(leftType) || isU32(rightType));
                 break;
             case LOGIC_AND:
                 emitLogic(binary, true);
@@ -776,6 +804,15 @@ public final class SyscCodeGenerator {
             emitExprInstruction(divide ? "sar eax, 2" : "shl ecx, 2", node);
         } else if (elementSize == 2) {
             emitExprInstruction(divide ? "sar eax, 1" : "shl ecx, 1", node);
+        } else if (elementSize != 1) {
+            if (divide) {
+                emitExprInstruction("mov ecx, " + elementSize, node);
+                emitExprInstruction("cdq", node);
+                emitExprInstruction("idiv ecx", node);
+            } else {
+                emitExprInstruction("mov edx, " + elementSize, node);
+                emitExprInstruction("imul ecx, edx", node);
+            }
         }
     }
 
@@ -784,10 +821,14 @@ public final class SyscCodeGenerator {
             emitExprInstruction("shl eax, 2", node);
         } else if (elementSize == 2) {
             emitExprInstruction("shl eax, 1", node);
+        } else if (elementSize != 1) {
+            emitExprInstruction("mov edx, " + elementSize, node);
+            emitExprInstruction("imul eax, edx", node);
         }
     }
 
-    private void emitComparison(Binary binary, BinaryOp op, boolean pointers) {
+    private void emitComparison(Binary binary, BinaryOp op, boolean pointers,
+            boolean unsigned) {
         emitExprInstruction("cmp eax, ecx", binary);
         String done = newLabel();
         emitExprInstruction("mov eax, 0", binary);
@@ -796,8 +837,8 @@ public final class SyscCodeGenerator {
             jump = "jne";
         } else if (op == BinaryOp.NE) {
             jump = "je";
-        } else if (pointers) {
-            // Pointer comparisons are unsigned (AGENTS.md section 5).
+        } else if (pointers || unsigned) {
+            // Pointer and u32 comparisons are unsigned.
             if (op == BinaryOp.LT) {
                 jump = "jae";
             } else if (op == BinaryOp.LE) {
@@ -850,6 +891,17 @@ public final class SyscCodeGenerator {
         }
     }
 
+    /** Emits a scalar or pointer struct field load into {@code eax}. */
+    private void emitFieldLoad(FieldAccess access) {
+        emitLvalueAddress(access);
+        SyscType fieldType = access.getAnalysisType();
+        if (isChar(fieldType)) {
+            emitExprInstruction("movzx eax, byte [eax]", access);
+        } else {
+            emitExprInstruction("mov eax, [eax]", access);
+        }
+    }
+
     /**
      * Emits the address of an index expression into {@code eax}:
      * base pointer plus scaled index.
@@ -857,6 +909,26 @@ public final class SyscCodeGenerator {
     private void emitLvalueAddress(SyscExpression target) {
         if (target instanceof Variable) {
             emitAddressVariable((Variable) target);
+            return;
+        }
+        if (target instanceof FieldAccess) {
+            FieldAccess access = (FieldAccess) target;
+            SyscExpression base = access.getBase();
+            if (base instanceof Variable) {
+                emitAddressVariable((Variable) base);
+            } else if (base instanceof Index) {
+                emitLvalueAddress(base);
+            } else if (base instanceof Unary
+                    && ((Unary) base).getOp() == UnaryOp.DEREF) {
+                emitExpression(((Unary) base).getOperand());
+            } else {
+                throw new IllegalStateException("unsupported struct base " + base);
+            }
+            SyscType structType = base.getAnalysisType();
+            int offset = structType.getStruct().getOffset(access.getFieldName());
+            if (offset != 0) {
+                emitExprInstruction("add eax, " + offset, target);
+            }
             return;
         }
         if (target instanceof Unary
@@ -910,17 +982,60 @@ public final class SyscCodeGenerator {
             return;
         }
         out.append("section .data\n");
+        int dataOffset = 0;
         for (SyscGlobal global : globals.values()) {
+            int alignment = globalAlignment(global.getType());
+            int padding = (alignment - dataOffset % alignment) % alignment;
+            if (padding > 0) {
+                emitZeroData(padding);
+                dataOffset += padding;
+            }
             emitGlobal(global);
+            dataOffset += globalSize(global.getType());
         }
+        // String literals are emitted after all globals. Their byte data
+        // therefore cannot change the offsets of subsequent globals.
         for (String line : dataLines) {
             out.append(line).append('\n');
         }
     }
 
+    private static int globalAlignment(SyscType type) {
+        if (type.isArray()) {
+            return globalAlignment(type.arrayElement());
+        }
+        if (type.getKind() == SyscType.Kind.STRUCT) {
+            return type.getStruct().alignment();
+        }
+        return type.byteSize();
+    }
+
+    private static int globalSize(SyscType type) {
+        if (type.isArray()) {
+            return type.getArraySize() * type.arrayElement().byteSize();
+        }
+        return type.byteSize();
+    }
+
     private void emitGlobal(SyscGlobal global) {
         SyscType type = global.getType();
+        if (type.getKind() == SyscType.Kind.STRUCT
+                || (type.isArray()
+                        && type.arrayElement().getKind() == SyscType.Kind.STRUCT)) {
+            if (global.getInitializer() != null) {
+                throw new IllegalStateException("whole-struct global initializer");
+            }
+            int bytes = type.isArray()
+                    ? type.getArraySize() * type.arrayElement().byteSize()
+                    : type.byteSize();
+            out.append(global.getName()).append(":\n");
+            emitZeroData(bytes);
+            return;
+        }
         if (type.isArray()) {
+            if (global.getInitializer() != null) {
+                throw new IllegalStateException("array global initializer");
+            }
             SyscType element = type.arrayElement();
             String directive = isChar(element) ? "db" : "dd";
             StringBuilder zeros = new StringBuilder();
@@ -958,6 +1073,32 @@ public final class SyscCodeGenerator {
             out.append("    dd ").append(label).append('\n');
         } else {
             throw new IllegalStateException("non-constant global initializer");
+        }
+    }
+
+    /** Emits exactly {@code bytes} zero bytes, including struct tail padding. */
+    private void emitZeroData(int bytes) {
+        int fullWords = bytes / 4;
+        int remainingBytes = bytes % 4;
+        if (fullWords > 0) {
+            StringBuilder zeros = new StringBuilder();
+            for (int i = 0; i < fullWords; i++) {
+                if (i > 0) {
+                    zeros.append(", ");
+                }
+                zeros.append('0');
+            }
+            out.append("    dd ").append(zeros).append('\n');
+        }
+        if (remainingBytes > 0) {
+            StringBuilder zeros = new StringBuilder();
+            for (int i = 0; i < remainingBytes; i++) {
+                if (i > 0) {
+                    zeros.append(", ");
+                }
+                zeros.append('0');
+            }
+            out.append("    db ").append(zeros).append('\n');
         }
     }
 

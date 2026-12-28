@@ -608,14 +608,19 @@ kommentierten Assembler; erzeugte Assembler-Instruktionen sind über einen
 |---|---|
 | `int` | 32 Bit mit Vorzeichen. |
 | `char` | 8 Bit; intern belegt es einen 4-Byte-Slot. |
+| `u32` | Streng vorzeichenlos, 32 Bit. |
 | `void` | Nur als Rückgabetyp. |
-| `char*`, `int*` | 32-Bit-Zeiger. |
-| `int a[n]`, `char a[n]` | Eindimensionale Arrays. |
+| `char*`, `int*`, `u32*`, `struct Name*` | 32-Bit-Zeiger. |
+| `int a[n]`, `char a[n]`, `u32 a[n]` | Eindimensionale Arrays. |
+| `struct Name` | Benanntes Struct mit skalaren oder Zeiger-Feldern. |
 
 Globale und lokale Variablen, Funktionen, Parameter und Rückgaben sind
-unterstützt. Nicht unterstützt sind `struct`, `unsigned` und `float`.
-Lokale Variablen werden nicht mit null initialisiert. Globale Initialisierer
-müssen Konstanten sein; `&global` und `&array` sind nicht erlaubt.
+unterstützt. Nicht unterstützt sind `float`, verschachtelte Struct-Felder,
+Array-Felder und Struct-Methoden. Struct-Werte selbst können nicht
+zugewiesen, initialisiert, zurückgegeben oder als Parameter übergeben werden;
+Zeiger und Arrays auf Structs sind möglich. Lokale Variablen werden nicht
+mit null initialisiert. Globale Initialisierer müssen Konstanten sein;
+`&global` und `&array` sowie Array-Initialisierer sind nicht erlaubt.
 
 ### Kontrollfluss und Operatoren
 
@@ -632,11 +637,16 @@ Zuweisung. Die Operatorpriorität von niedrig nach hoch ist:
 | Addition | `+`, `-` |
 | Multiplikation | `*`, `/`, `%` |
 | Unär | `!`, `-`, `~`, `*`, `&` |
-| Index/Zugriff | `[expr]`, Funktionsaufruf |
+| Index/Zugriff | `[expr]`, `.field`, Funktionsaufruf |
 
-Zeigervergleiche `<`, `<=`, `>`, `>=` sind vorzeichenlos. Die Division und der
-Rest sind vorzeichenbehaftet; Division durch null löst #DE aus. Literale sind
-dezimal; Hex-Zahlen sind nur innerhalb von `asm`-Blöcken vorgesehen.
+Zeigervergleiche `<`, `<=`, `>`, `>=` sind vorzeichenlos. Bei `int` und `char`
+sind Division und Rest vorzeichenbehaftet; bei `u32` sind sie vorzeichenlos.
+Division durch null löst #DE aus. `u32` mischt nicht mit `int` oder `char` in
+Arithmetik oder Vergleichen. Ein ganzzahliges Literal neben einem `u32`-Operanden
+wird dort als `u32` behandelt; direkte Literale bleiben für Zuweisungen,
+Argumente und Rückgaben zulässig. `u32`-Indizes und Zeiger-Offsets sind
+nicht erlaubt. Literale sind dezimal; Hex-Zahlen sind nur innerhalb von
+`asm`-Blöcken vorgesehen.
 
 ### Zeiger, Arrays und Strings
 
@@ -646,6 +656,14 @@ verweist auf sein erstes Element. Konstante Indexgrenzen werden geprüft;
 nicht konstante Indizes werden zur Laufzeit nicht geprüft. String-Literale
 sind NUL-terminierte `char*`-Werte im Datensegment. Es gibt keine Escape-
 Sequenzen und keine Quellkommentare in SysC.
+
+Struct-Felder werden mit `.` angesprochen, bei einem Zeiger mit
+`(*p).field`. Felder haben eine natürliche Ausrichtung; der Struct hat
+einschließlich tail padding eine einheitliche Größe. Globale Structs und
+Struct-Arrays werden mit null gefüllt, lokale Structs nicht. Verschachtelte
+Structs, Array-Felder, Struct-Methoden und `->` sind nicht Teil dieser Stufe. Die Byte-Größe von
+Struct-Arrays muss in die vorzeichenbehaftete 32-Bit-Speicherberechnung des
+Generators passen.
 
 ### Funktionen und Kernel-Attribute
 
@@ -727,7 +745,7 @@ Syscalls, Gerätezugriffe und MMIO.
 
 Die Beispiele decken Hello World, Schleifen, Funktionsaufruf, Seitenfehler,
 Working Set, TLB, Timer, Kontextwechsel, Round Robin, Seitenersatz,
-Page-Fault-Handler und einen Ring-3-Zugriffskonflikt ab. Die vollständige
+Page-Fault-Handler, Structs/`u32` und einen Ring-3-Zugriffskonflikt ab. Die vollständige
 zweisprachige Tabelle mit Dateien, Konfiguration und erwarteten Endzuständen
 steht in [`examples/README.md`](../../examples/README.md).
 

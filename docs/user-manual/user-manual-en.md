@@ -585,14 +585,18 @@ copied unchanged and do not have this mapping.
 |---|---|
 | `int` | 32 bits with sign. |
 | `char` | 8 bits; internally it occupies a 4-byte slot. |
+| `u32` | Strictly unsigned, 32 bits. |
 | `void` | Return type only. |
-| `char*`, `int*` | 32-bit pointers. |
-| `int a[n]`, `char a[n]` | One-dimensional arrays. |
+| `char*`, `int*`, `u32*`, `struct Name*` | 32-bit pointers. |
+| `int a[n]`, `char a[n]`, `u32 a[n]` | One-dimensional arrays. |
+| `struct Name` | Named struct with scalar or pointer fields. |
 
 Global and local variables, functions, parameters, and returns are supported.
-`struct`, `unsigned`, and `float` are not supported. Local variables are not
-zero-initialized. Global initializers must be constants; `&global` and
-`&array` are not allowed.
+`float`, nested struct fields, array fields, and struct methods are not
+supported. Whole struct values cannot be assigned, initialized, returned, or
+passed as parameters; pointers and arrays of structs are supported. Local
+variables are not zero-initialized. Global initializers must be constants;
+`&global`, `&array`, and array initializers are not allowed.
 
 ### Control flow and operators
 
@@ -609,11 +613,15 @@ Operator precedence from low to high is:
 | Additive | `+`, `-` |
 | Multiplicative | `*`, `/`, `%` |
 | Unary | `!`, `-`, `~`, `*`, `&` |
-| Index/access | `[expr]`, function call |
+| Index/access | `[expr]`, `.field`, function call |
 
-Pointer comparisons `<`, `<=`, `>`, `>=` are unsigned. Division and remainder
-are signed; division by zero raises #DE. Literals are decimal; hexadecimal
-numbers are intended only inside `asm` blocks.
+Pointer comparisons `<`, `<=`, `>`, `>=` are unsigned. For `int` and `char`,
+division and remainder are signed; for `u32`, they are unsigned. Division by
+zero raises #DE. `u32` does not mix with `int` or `char` in arithmetic or
+comparisons. An integer literal next to a `u32` operand is treated as `u32`
+there; direct literals remain valid for assignment, arguments, and returns.
+`u32` indices and pointer offsets are not supported. Literals are decimal;
+hexadecimal numbers are intended only inside `asm` blocks.
 
 ### Pointers, arrays, and strings
 
@@ -622,6 +630,13 @@ Pointers are 32-bit addresses. `p + n` and `p - n` scale by the element size;
 element. Constant index bounds are checked; non-constant indices are not
 checked at runtime. String literals are NUL-terminated `char*` values in the
 data segment. There are no escape sequences and no source comments in SysC.
+
+Struct fields are accessed with `.`, or with `(*p).field` for a pointer. Fields
+have natural alignment, and the complete struct includes tail padding. Global
+structs and struct arrays are zero-filled; local structs are not. Nested
+structs, array fields, struct methods, and `->` are not part of this stage.
+Struct array byte sizes must fit the generator's signed 32-bit storage
+calculation.
 
 ### Functions and kernel attributes
 
@@ -697,7 +712,7 @@ accesses, and MMIO.
 
 The examples cover Hello World, loops, function calls, page faults, working
 set, TLB, timer, context switch, round robin, replacement, page-fault handler,
-and a ring-3 access conflict. The complete bilingual table with files,
+structs/`u32`, and a ring-3 access conflict. The complete bilingual table with files,
 configuration, and expected end states is in
 [`examples/README.md`](../../examples/README.md).
 
