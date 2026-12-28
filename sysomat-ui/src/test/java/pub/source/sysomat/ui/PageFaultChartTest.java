@@ -129,6 +129,54 @@ class PageFaultChartTest {
     }
 
     @Test
+    void maximumValuedIsolatedPointIsNotClippedAtTop() {
+        Loader loader = TestMachines.sampleLoader();
+        int pid = loader.getKernel().getRunning().getPid();
+        int cr3 = loader.getKernel().getRunning().getContext().getCr3();
+        PageFaultStatsModel model = new PageFaultStatsModel(loader);
+        model.onPageAccess(cr3, 7, 50);
+        model.onPageFault(cr3, 7, 50);
+        loader.getCpu().setLogicalTime(100);
+        model.refresh();
+
+        PageFaultChart chart = new PageFaultChart();
+        chart.setData(model.getSamples(), pid,
+                Messages.forLocale(Locale.ENGLISH));
+        BufferedImage image = chart.render(640, 480);
+        int[] axis = verticalAxis(image, RetroPalette.WORKBENCH.ink(), 0);
+
+        assertTrue(countColorAbove(image, PageFaultChart.GLOBAL_COLOR,
+                axis[1]) > 0,
+                "the upper half of a maximum-valued marker must remain visible");
+    }
+
+    @Test
+    void isolatedProcessPointIsNotClippedAtLeft() {
+        Loader loader = TestMachines.sampleLoader();
+        int pid = loader.getKernel().getRunning().getPid();
+        int cr3 = loader.getKernel().getRunning().getContext().getCr3();
+        PageFaultStatsModel model = new PageFaultStatsModel(loader);
+        model.onPageAccess(cr3, 7, 50);
+        model.onPageFault(cr3, 7, 50);
+        model.onPageFault(0x0BAD0000, 9, 50);
+        loader.getCpu().setLogicalTime(100);
+        model.refresh();
+        loader.getKernel().getTable().reset();
+        loader.getCpu().setLogicalTime(200);
+        model.refresh();
+
+        PageFaultChart chart = new PageFaultChart();
+        chart.setData(model.getSamples(), pid,
+                Messages.forLocale(Locale.ENGLISH));
+        BufferedImage image = chart.render(640, 480);
+        int[] axis = verticalAxis(image, RetroPalette.WORKBENCH.ink(), 0);
+
+        assertTrue(countColorLeftOf(image, PageFaultChart.PROCESS_COLOR,
+                axis[0]) > 0,
+                "the left half of an isolated process marker must remain visible");
+    }
+
+    @Test
     void isolatedProcessPointIsNotClippedAtRight() throws Exception {
         Loader loader = TestMachines.sampleLoader();
         PageFaultStatsModel model = new PageFaultStatsModel(loader);
@@ -486,6 +534,66 @@ class PageFaultChartTest {
             }
         }
         throw new AssertionError("horizontal axis not found");
+    }
+
+    private static int[] verticalAxis(BufferedImage image, Color color,
+            int occurrence) {
+        int rgb = color.getRGB();
+        int found = 0;
+        for (int x = 0; x < image.getWidth(); x++) {
+            int longest = 0;
+            int longestStart = -1;
+            int start = -1;
+            for (int y = 0; y < image.getHeight(); y++) {
+                if (image.getRGB(x, y) == rgb) {
+                    if (start < 0) {
+                        start = y;
+                    }
+                    if (y - start + 1 > longest) {
+                        longest = y - start + 1;
+                        longestStart = start;
+                    }
+                } else {
+                    start = -1;
+                }
+            }
+            if (longest > image.getHeight() / 8) {
+                if (found == occurrence) {
+                    return new int[] {x, longestStart,
+                        longestStart + longest - 1};
+                }
+                found++;
+            }
+        }
+        throw new AssertionError("vertical axis not found");
+    }
+
+    private static int countColorAbove(BufferedImage image, Color color,
+            int endY) {
+        int rgb = color.getRGB();
+        int count = 0;
+        for (int y = 0; y < endY; y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (image.getRGB(x, y) == rgb) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static int countColorLeftOf(BufferedImage image, Color color,
+            int endX) {
+        int rgb = color.getRGB();
+        int count = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < endX; x++) {
+                if (image.getRGB(x, y) == rgb) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     private static int countColorRightOf(BufferedImage image, Color color,
