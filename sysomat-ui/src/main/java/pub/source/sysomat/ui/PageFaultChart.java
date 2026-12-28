@@ -64,6 +64,7 @@ final class PageFaultChart extends JComponent {
     private static final int PLOT_GAP = 12;
     private static final int MIN_PLOT_WIDTH = 80;
     private static final int MIN_PLOT_HEIGHT = 36;
+    private static final int MARKER_PADDING = 6;
     private static final int MIN_WIDTH = 240;
     private static final int MIN_HEIGHT = 160;
 
@@ -597,20 +598,42 @@ final class PageFaultChart extends JComponent {
                 palette.chartWorkingSet(), points, false, false);
     }
 
+    /** Draws contiguous segments and keeps isolated points visible. */
     private static void drawSeriesClipped(Graphics2D g2, int left, int top,
             int right, int bottom, Color color, List<Point> points,
             boolean dashed, boolean hollowPoints) {
         Graphics2D copy = (Graphics2D) g2.create();
         try {
             copy.clipRect(left, top, right - left, bottom - top);
-            drawSeries(copy, color, points, dashed, hollowPoints);
+            drawSeriesLines(copy, color, points, dashed);
+        } finally {
+            copy.dispose();
+        }
+        copy = (Graphics2D) g2.create();
+        try {
+            copy.clipRect(left - MARKER_PADDING, top - MARKER_PADDING,
+                    right - left + 2 * MARKER_PADDING,
+                    bottom - top + 2 * MARKER_PADDING);
+            drawSeriesMarkers(copy, color, points, dashed, hollowPoints);
         } finally {
             copy.dispose();
         }
     }
 
-    /** Draws contiguous segments and keeps isolated points visible. */
-    private static void drawSeries(Graphics2D g2, Color color,
+    private static void drawSeriesLines(Graphics2D g2, Color color,
+            List<Point> points, boolean dashed) {
+        g2.setColor(color);
+        g2.setStroke(seriesStroke(dashed));
+        for (int index = 1; index < points.size(); index++) {
+            Point previous = points.get(index - 1);
+            Point current = points.get(index);
+            if (previous != null && current != null) {
+                g2.drawLine(previous.x, previous.y, current.x, current.y);
+            }
+        }
+    }
+
+    private static void drawSeriesMarkers(Graphics2D g2, Color color,
             List<Point> points, boolean dashed, boolean hollowPoints) {
         g2.setColor(color);
         g2.setStroke(seriesStroke(dashed));
@@ -623,9 +646,6 @@ final class PageFaultChart extends JComponent {
             Point previous = index == 0 ? null : points.get(index - 1);
             Point next = index + 1 == points.size()
                     ? null : points.get(index + 1);
-            if (previous != null) {
-                g2.drawLine(previous.x, previous.y, current.x, current.y);
-            }
             if (previous == null && next == null) {
                 // Points are ordered by logical time, hence by x. Keeping
                 // each new marker at least this far to the right of the last

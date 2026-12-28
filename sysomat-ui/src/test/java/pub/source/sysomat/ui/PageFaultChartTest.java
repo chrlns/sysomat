@@ -111,6 +111,50 @@ class PageFaultChartTest {
     }
 
     @Test
+    void zeroValuedIsolatedPointIsNotClippedAtBottom() {
+        Loader loader = TestMachines.sampleLoader();
+        PageFaultStatsModel model = new PageFaultStatsModel(loader);
+        loader.getCpu().setLogicalTime(100);
+        model.refresh();
+
+        PageFaultChart chart = new PageFaultChart();
+        chart.setData(model.getSamples(), 0,
+                Messages.forLocale(Locale.ENGLISH));
+        BufferedImage image = chart.render(640, 480);
+        int[] axis = horizontalAxis(image, RetroPalette.WORKBENCH.ink(), 0);
+
+        assertTrue(countColorBelow(image, PageFaultChart.GLOBAL_COLOR,
+                axis[0] + 1) > 0,
+                "the lower half of a zero-valued marker must remain visible");
+    }
+
+    @Test
+    void isolatedProcessPointIsNotClippedAtRight() throws Exception {
+        Loader loader = TestMachines.sampleLoader();
+        PageFaultStatsModel model = new PageFaultStatsModel(loader);
+        loader.getCpu().setLogicalTime(100);
+        model.refresh();
+        loader.createProcess(new Assembler().assemble(TestMachines.SAMPLE));
+        int pid = loader.getKernel().getTable().getAll().get(1).getPid();
+        int cr3 = loader.getKernel().getTable().getAll().get(1)
+                .getContext().getCr3();
+        model.onPageAccess(cr3, 7, 150);
+        model.onPageFault(cr3, 7, 150);
+        loader.getCpu().setLogicalTime(200);
+        model.refresh();
+
+        PageFaultChart chart = new PageFaultChart();
+        chart.setData(model.getSamples(), pid,
+                Messages.forLocale(Locale.ENGLISH));
+        BufferedImage image = chart.render(640, 480);
+        int[] axis = horizontalAxis(image, RetroPalette.WORKBENCH.ink(), 0);
+
+        assertTrue(countColorRightOf(image, PageFaultChart.PROCESS_COLOR,
+                axis[1]) > 0,
+                "the right half of an isolated process marker must remain visible");
+    }
+
+    @Test
     void coincidentIsolatedPointsKeepBothSeriesVisible() {
         Loader loader = TestMachines.sampleLoader();
         int pid = loader.getKernel().getRunning().getPid();
@@ -419,6 +463,43 @@ class PageFaultChartTest {
             }
         }
         return longest;
+    }
+
+    private static int[] horizontalAxis(BufferedImage image, Color color,
+            int occurrence) {
+        int rgb = color.getRGB();
+        int found = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            int count = 0;
+            int end = -1;
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (image.getRGB(x, y) == rgb) {
+                    count++;
+                    end = x;
+                }
+            }
+            if (count > image.getWidth() / 2) {
+                if (found == occurrence) {
+                    return new int[] {y, end};
+                }
+                found++;
+            }
+        }
+        throw new AssertionError("horizontal axis not found");
+    }
+
+    private static int countColorRightOf(BufferedImage image, Color color,
+            int startX) {
+        int rgb = color.getRGB();
+        int count = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = startX + 1; x < image.getWidth(); x++) {
+                if (image.getRGB(x, y) == rgb) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     private static int countColorBelow(BufferedImage image, Color color,
