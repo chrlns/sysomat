@@ -448,6 +448,8 @@ class PageFaultChartTest {
             model.refresh();
         }
         PageFaultChart chart = new PageFaultChart();
+        // Keep the marker-thinning assertion independent of desktop font metrics.
+        chart.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         chart.setData(model.getSamples(), pid,
                 Messages.forLocale(Locale.ENGLISH));
 
