@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benutzeroberfläche</title>
+<style>
+:root { color-scheme: light; }
+body { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem;
+  font: 16px/1.5 system-ui, sans-serif; color: #17202a; }
+h1, h2, h3 { color: #123c69; line-height: 1.2; }
+h1 { border-bottom: 3px solid #123c69; padding-bottom: .4rem; }
+h2 { margin-top: 2.2rem; border-bottom: 1px solid #b8c4ce; padding-bottom: .25rem; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: #f1f4f6; padding: .1em .25em; }
+pre { overflow-x: auto; padding: 1rem; background: #f1f4f6;
+  border: 1px solid #d5dde3; border-radius: .3rem; }
+pre code { padding: 0; background: transparent; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid #b8c4ce; padding: .45rem .6rem;
+  text-align: left; vertical-align: top; }
+th { background: #e8eef3; }
+figure { margin: 1.5rem 0; }
+img { display: block; max-width: 100%; height: auto;
+  border: 1px solid #b8c4ce; }
+figcaption { margin-top: .4rem; color: #52606d; font-size: .9rem; }
+a { color: #075aa8; }
+@media print { body { max-width: none; margin: 0; } a { color: inherit; }
+  figure, table, pre { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Benutzeroberfläche</h1>
+<a id="sec-window"></a>
+<h2>Fenster und Menüs</h2>
+<p>Das Hauptfenster enthält eine Menüleiste, die Ausführungssteuerung, die Registerkarten und eine Statuszeile. Das Handbuch öffnet sich in einem eigenen, nicht modalen Fenster.</p>
+<a id="sec-file-menu"></a>
+<h3>Datei</h3>
+<ul><li><strong>Neu</strong>: startet ein frisches Projekt und eine neue Maschine.</li><li><strong>Session laden…</strong>: öffnet eine gespeicherte <code>.sysomat</code>-Datei.</li><li><strong>Session speichern…</strong>: speichert Maschine, Projekt, Module und Einstellungen.</li><li><strong>Beenden</strong>: schließt das Fenster und beendet den Ausführungs-Executor.</li></ul>
+<a id="sec-view-menu"></a>
+<h3>Ansicht</h3>
+<p><strong>Sprache</strong> wechselt Deutsch/Englisch zur Laufzeit. <strong>Theme</strong> wechselt zwischen Workbench und Phosphor. Technische Register-, Assembler- und Fehlernamen bleiben unverändert.</p>
+<a id="sec-help-menu"></a>
+<h3>Hilfe</h3>
+<p><strong>Nutzerhandbuch (F1)</strong> öffnet diese modulare Dokumentation mit Seitenauswahl. <strong>Über</strong> zeigt die Projektbeschreibung.</p>
+<a id="sec-execution"></a>
+<h2>Ausführung steuern</h2>
+<table><thead><tr><th>Steuerung</th><th>Wirkung</th></tr></thead><tbody><tr><td>Schritt</td><td>Führt eine Instruktion aus oder einen Leerlauftakt.</td></tr><tr><td>Mikroschritt</td><td>Bewegt nur die Ereignisauswahl durch den letzten manuellen Schritt.</td></tr><tr><td>Start</td><td>Startet die Ausführung mit dem eingestellten Tempo.</td></tr><tr><td>Pause</td><td>Hält die Ausführung an.</td></tr><tr><td>Reset</td><td>Stellt den letzten Sitzungs-Basisstand wieder her.</td></tr><tr><td>Tempo</td><td>Setzt die Wanduhr-Taktung, nicht die logische Zeit.</td></tr></tbody></table>
+<p>Klicke eine Disassembly-Zeile oder wähle sie mit der Tastatur aus, um einen Haltepunkt mit <strong>Enter</strong> oder <strong>Leertaste</strong> umzuschalten.</p>
+<a id="sec-views"></a>
+<h2>Ansichten</h2>
+<p>Die Registerkarten zeigen unter anderem Systemübersicht, Editor, Register, Speicher und Ereignisse. Detailansichten öffnen die zugehörigen Maschinen- und Prozessinformationen; die zentrale Ausführungssteuerung bleibt oben sichtbar.</p>
+<a id="sec-status"></a>
+<h2>Status und Fehler</h2>
+<p>Die Statuszeile zeigt Ausführung und letzte Aktion. Fehler werden im Editor und in lokalisierten Dialogen ausgegeben; technische Details bleiben dabei erhalten.</p>
+<a id="sec-sessions"></a>
+<h2>Sitzung speichern und laden</h2>
+<p>Speichere mit <strong>Strg+S</strong> und lade mit <strong>Strg+O</strong>. Die Endung <code>.sysomat</code> wird bei Bedarf ergänzt. Beim Laden werden Maschinenstand, Projektdokumente, installierte Module, Ereignis-History, Sprache und Theme wiederhergestellt.</p>
+<p>Zurück zur <a href="index.html">Übersicht</a> oder zu den <a href="getting-started.html">ersten Schritten</a>. Die englische Fassung beginnt auf <a href="user-interface-en.html">user-interface-en.md</a>.</p>
+</body>
+</html>

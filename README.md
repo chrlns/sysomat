@@ -50,13 +50,17 @@ also contains the Maven command that verifies every example end to end.
 
 ### User manual
 
-The bilingual manual describes installation, operation, views, the machine
-model, assembler, and SysC:
+The bilingual modular manual starts with the overview, getting started, and
+user-interface pages:
 
-- [German as Markdown](docs/user-manual/user-manual.md) /
-  [HTML](docs/user-manual/user-manual.html)
-- [English as Markdown](docs/user-manual/user-manual-en.md) /
-  [HTML](docs/user-manual/user-manual-en.html)
+- [German as Markdown](docs/user-manual/index.md) /
+  [HTML](docs/user-manual/index.html)
+- [English as Markdown](docs/user-manual/index-en.md) /
+  [HTML](docs/user-manual/index-en.html)
+
+The complete previous manuals remain available as legacy references:
+[German](docs/user-manual/user-manual.md) /
+[English](docs/user-manual/user-manual-en.md).
 
 ### Developer documentation
 

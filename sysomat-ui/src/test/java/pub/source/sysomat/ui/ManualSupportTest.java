@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
@@ -34,16 +35,32 @@ class ManualSupportTest {
             Path english = bundle.page(Locale.ENGLISH);
             assertEquals(german, bundle.currentPage());
             assertEquals(english, bundle.page(ManualSupport.ENGLISH_PAGE));
-            assertManual(german, "de");
-            assertManual(english, "en");
+            assertManual(bundle.page(ManualSupport.LEGACY_GERMAN_PAGE), "de");
+            assertManual(bundle.page(ManualSupport.LEGACY_ENGLISH_PAGE), "en");
+            assertTrue(Files.readString(german).contains("Inhaltsverzeichnis"));
+            assertTrue(Files.readString(english).contains("Table of contents"));
             try (Stream<Path> files = Files.list(directory)) {
-                assertEquals(10, files.count(),
-                        "two HTML pages and eight PNG images expected");
+                assertEquals(16, files.count(),
+                        "eight HTML pages and eight legacy PNG images expected");
             }
             assertThrows(IllegalArgumentException.class,
                     () -> bundle.page("../outside.html"));
         }
         assertFalse(Files.exists(directory), "temporary files were not removed");
+    }
+
+    @Test
+    void logicalPagesRetainTheirIdsAcrossLanguages() throws Exception {
+        try (ManualSupport.Bundle bundle = ManualSupport.open(Locale.GERMAN)) {
+            assertEquals(List.of("index", "getting-started", "user-interface"),
+                    bundle.pageIds());
+            Path english = bundle.page("getting-started", Locale.ENGLISH);
+            assertEquals("getting-started-en.html",
+                    english.getFileName().toString());
+            assertEquals("getting-started", bundle.pageId(english));
+            assertEquals(Locale.ENGLISH, bundle.localeOf(english));
+            assertEquals(bundle.page("getting-started-en.html"), english);
+        }
     }
 
     @Test

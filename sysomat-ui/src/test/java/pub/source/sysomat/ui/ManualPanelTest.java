@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
@@ -72,11 +73,11 @@ class ManualPanelTest {
     void hyperlinkNavigatesToIdAnchor() throws Exception {
         try (ManualPanel panel = new ManualPanel(
                 Messages.forLocale(Locale.GERMAN))) {
-            int expected = anchorOffset(panel, "sec-instructions");
+            int expected = anchorOffset(panel, "sec-overview");
             assertTrue(expected > 0, "test anchor is missing");
             HyperlinkEvent event = new HyperlinkEvent(panel.editorPane(),
                     HyperlinkEvent.EventType.ACTIVATED, null,
-                    "#sec-instructions");
+                    "#sec-overview");
             SwingUtilities.invokeAndWait(() -> {
                 for (HyperlinkListener listener
                         : panel.editorPane().getHyperlinkListeners()) {
@@ -87,6 +88,21 @@ class ManualPanelTest {
             SwingUtilities.invokeAndWait(() -> panel.editorPane()
                     .getDocument().getLength());
             assertEquals(expected, panel.editorPane().getCaretPosition());
+        }
+    }
+
+    @Test
+    void pageSelectorNavigatesAndLanguageSwitchKeepsPage() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            JComboBox<?> selector = (JComboBox<?>) panel.getComponent(0);
+            selector.setSelectedItem("user-interface");
+            assertEquals("user-interface.html",
+                    panel.currentPage().getFileName().toString());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            assertEquals("user-interface-en.html",
+                    panel.currentPage().getFileName().toString());
         }
     }
 

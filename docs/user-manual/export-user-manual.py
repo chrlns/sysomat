@@ -15,10 +15,19 @@ from pathlib import Path
 
 MANUAL_DIR = Path(__file__).resolve().parent
 ROOT = MANUAL_DIR.parent.parent
-MANUALS = (
+PAGE_PAIRS = (
+    (MANUAL_DIR / "index.md", MANUAL_DIR / "index.html", "de"),
+    (MANUAL_DIR / "index-en.md", MANUAL_DIR / "index-en.html", "en"),
+    (MANUAL_DIR / "getting-started.md", MANUAL_DIR / "getting-started.html", "de"),
+    (MANUAL_DIR / "getting-started-en.md", MANUAL_DIR / "getting-started-en.html", "en"),
+    (MANUAL_DIR / "user-interface.md", MANUAL_DIR / "user-interface.html", "de"),
+    (MANUAL_DIR / "user-interface-en.md", MANUAL_DIR / "user-interface-en.html", "en"),
+    # Keep the complete legacy manuals available during the phased migration.
     (MANUAL_DIR / "user-manual.md", MANUAL_DIR / "user-manual.html", "de"),
     (MANUAL_DIR / "user-manual-en.md", MANUAL_DIR / "user-manual-en.html", "en"),
 )
+MANUALS = PAGE_PAIRS
+LINK_TARGETS = {source.name: destination.name for source, destination, _ in PAGE_PAIRS}
 
 
 def split_table_row(line: str) -> list[str]:
@@ -70,6 +79,18 @@ def image_html(target: str, alt: str, source: Path) -> str:
         + html.escape(alt, quote=True) + '"><figcaption>'
         + html.escape(alt) + "</figcaption></figure>"
     )
+
+
+def rewrite_cross_links(content: str) -> str:
+    """Map local Markdown page links to their exported HTML counterparts."""
+    def replace(match: re.Match[str]) -> str:
+        target = match.group(1)
+        path, separator, anchor = target.partition("#")
+        if path in LINK_TARGETS:
+            return 'href="' + LINK_TARGETS[path] + separator + anchor + '"'
+        return match.group(0)
+
+    return re.sub(r'href="([^"]+)"', replace, content)
 
 
 def render(source: Path, language: str) -> str:
@@ -166,12 +187,8 @@ def render(source: Path, language: str) -> str:
             paragraph.append(next_line)
             index += 1
         body.append("<p>" + inline(" ".join(paragraph)) + "</p>")
-    # Keep cross-links between the two exported manuals usable in HTML.
-    content = "\n".join(body)
-    content = content.replace('href="user-manual.md"', 'href="user-manual.html"')
-    content = content.replace(
-        'href="user-manual-en.md"', 'href="user-manual-en.html"'
-    )
+    # Keep links between exported pages usable in HTML and Swing help.
+    content = rewrite_cross_links("\n".join(body))
     return f"""<!doctype html>
 <html lang="{language}">
 <head>
