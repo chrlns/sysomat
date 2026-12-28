@@ -1,0 +1,138 @@
+__shared int syncRoleGuard;
+__shared int syncNextRole;
+__shared int syncProcessCount = 2;
+__shared int syncWaitFor[2];
+__shared int emptyGuard;
+__shared int emptyCount = 1;
+__shared int fullGuard;
+__shared int fullCount;
+__shared int bufferGuard;
+__shared int sharedBuffer;
+__shared int produced;
+__shared int consumed;
+__shared int sum;
+__shared int failure;
+
+char output;
+
+int atomicTestAndSet(int* target, int value) {
+  int old;
+  asm {
+    mov ecx, [ebp+8]
+    mov eax, [ebp+12]
+    xchg eax, [ecx]
+    mov [ebp-4], eax
+  }
+  return old;
+}
+
+void sysYield() {
+  asm {
+    mov eax, 3
+    int 0x80
+  }
+}
+
+void acquire(int* guard) {
+  while (atomicTestAndSet(guard, 1) != 0) {
+    sysYield();
+  }
+}
+
+void release(int* guard) {
+  *guard = 0;
+}
+
+void semWait(int* guard, int* count) {
+  int acquired;
+  while (1) {
+    acquired = 0;
+    acquire(guard);
+    if (*count > 0) {
+      *count = *count - 1;
+      acquired = 1;
+    }
+    release(guard);
+    if (acquired == 1) {
+      return;
+    }
+    sysYield();
+  }
+}
+
+void semSignal(int* guard, int* count) {
+  acquire(guard);
+  *count = *count + 1;
+  release(guard);
+}
+
+void writeChar(char value) {
+  output = value;
+  asm {
+    mov eax, 2
+    mov ebx, output
+    mov ecx, 1
+    int 0x80
+  }
+}
+
+int claimRole() {
+  int role;
+  acquire(&syncRoleGuard);
+  role = syncNextRole;
+  syncNextRole = syncNextRole + 1;
+  release(&syncRoleGuard);
+  sysYield();
+  return role;
+}
+
+void produce() {
+  int item;
+  for (item = 1; item <= 3; item = item + 1) {
+    semWait(&emptyGuard, &emptyCount);
+    acquire(&bufferGuard);
+    sharedBuffer = item;
+    produced = produced + 1;
+    release(&bufferGuard);
+    semSignal(&fullGuard, &fullCount);
+    sysYield();
+  }
+}
+
+void consume() {
+  int item;
+  int value;
+  for (item = 1; item <= 3; item = item + 1) {
+    semWait(&fullGuard, &fullCount);
+    acquire(&bufferGuard);
+    value = sharedBuffer;
+    consumed = consumed + 1;
+    if (value != consumed) {
+      failure = 1;
+    }
+    sum = sum + value;
+    release(&bufferGuard);
+    semSignal(&emptyGuard, &emptyCount);
+    if (item == 1) {
+      writeChar('A');
+    }
+    if (item == 2) {
+      writeChar('B');
+    }
+    if (item == 3) {
+      writeChar('C');
+    }
+    sysYield();
+  }
+}
+
+int main() {
+  int role;
+  role = claimRole();
+  if (role == 0) {
+    produce();
+  } else {
+    consume();
+  }
+  return 0;
+}

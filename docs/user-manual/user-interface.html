@@ -49,7 +49,11 @@ a { color: #075aa8; }
 <p>Klicke eine Disassembly-Zeile oder wähle sie mit der Tastatur aus, um einen Haltepunkt mit <strong>Enter</strong> oder <strong>Leertaste</strong> umzuschalten.</p>
 <a id="sec-views"></a>
 <h2>Ansichten</h2>
-<p>Die Registerkarten zeigen unter anderem Systemübersicht, Editor, Register, Speicher und Ereignisse. Detailansichten öffnen die zugehörigen Maschinen- und Prozessinformationen; die zentrale Ausführungssteuerung bleibt oben sichtbar.</p>
+<p>Die Registerkarten zeigen unter anderem Systemübersicht, Editor, Register, Speicher, Synchronisation und Ereignisse. Detailansichten öffnen die zugehörigen Maschinen- und Prozessinformationen; die zentrale Ausführungssteuerung bleibt oben sichtbar.</p>
+<a id="sec-synchronization"></a>
+<h2>Synchronisation beobachten</h2>
+<p>Der Tab <strong>Synchronisation</strong> ist schreibgeschützt. Er zeigt Prozesszustände und EIP-Werte, die 32-Bit-Wörter der User-Shared-Page mit ihren retenierten Symbolnamen sowie die aktuelle logische Zeit. Die Beobachtung führt keine Instruktionen aus, erhöht nicht die logische Zeit und füllt nicht den TLB.</p>
+<p>Für Programme mit <code>syncProcessCount</code> und <code>syncWaitFor</code> zeigt der Tab zusätzlich Wait-for-Kanten und meldet einen Deadlock-Zyklus. Für das Banker-Beispiel zeigt er Available/Work, Maximum/Allocation/Need, Finish und die sichere Sequenz. Die kanonischen Ladeprotokolle für mehrere Prozesse, Beobachtungsmetadaten und erwarteten Endzustände stehen in der <a href="../../examples/README.md">Beispielübersicht</a> und in der <a href="sysc-reference.html#sec-sysc-synchronization">SysC-Referenz zur Synchronisation</a>.</p>
 <a id="sec-status"></a>
 <h2>Status und Fehler</h2>
 <p>Die Statuszeile zeigt Ausführung und letzte Aktion. Fehler werden im Editor und in lokalisierten Dialogen ausgegeben; technische Details bleiben dabei erhalten.</p>

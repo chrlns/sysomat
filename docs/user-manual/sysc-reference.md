@@ -716,6 +716,33 @@ lädt denselben Quelltext zweimal. Compare-and-Swap verteilt die Rollen und zwei
 mit null initialisierte Semaphore erzeugen deterministisch die Konsolenausgabe
 `ABC`. Private globale Daten bleiben dabei prozesslokal.
 
+Weitere kanonische Beispiele verwenden dieselben deterministischen Primitive:
+
+- [`15-producer-consumer.sysc`](../../examples/15-producer-consumer.sysc):
+  Zwei Prozesse übertragen drei Elemente über einen Pufferplatz und erzeugen
+  `ABC`; Puffer-, Semaphor- und Summenendwerte werden geprüft.
+- [`16-readers-writers.sysc`](../../examples/16-readers-writers.sysc): Zwei
+  Leser beobachten gleichzeitig Wert 5, bevor ein Schreiber ihn auf 6 ändert
+  und `W` ausgibt; die Tests prüfen Lesermaximum und Ausschlussflag.
+- [`17-dining-philosophers.sysc`](../../examples/17-dining-philosophers.sysc):
+  Drei Philosophen fordern Gabeln in globaler Reihenfolge an, speisen einmal
+  und erzeugen `ABC` ohne Wait-Zyklus.
+- [`18-deadlock.sysc`](../../examples/18-deadlock.sysc): Zwei Prozesse
+  verwenden absichtlich entgegengesetzte Sperrreihenfolgen. Nach 20.000
+  Schritten ist Nichtterminierung mit `syncWaitFor=[2,1]` und Zyklus
+  `1 -> 2 -> 1` der erwartete Zustand.
+- [`19-bankers-algorithm.sysc`](../../examples/19-bankers-algorithm.sysc):
+  Der Sicherheitsalgorithmus berechnet den Bedarf und die eindeutige sichere
+  Sequenz `P1 -> P0 -> P2` für drei Prozesse und zwei Ressourcen und gibt `S`
+  aus.
+
+Der schreibgeschützte Tab **Synchronisation** zeigt Shared-Wörter und
+Prozesszustände. `syncProcessCount` und `syncWaitFor` stellen Wait-for-Kanten
+und Zyklen bereit; die `bank…`-Symbole stellen Ressourcenmatrizen und die
+sichere Sequenz bereit. Die genauen Ladeprotokolle und alle erwarteten Endzustände
+stehen in der [Beispielübersicht](../../examples/README.md). Siehe auch die
+[Oberflächenansicht](user-interface.md#sec-synchronization).
+
 <a id="sec-sysc-examples"></a>
 
 ## 14. Kanonische Beispiele und weiterführende Literatur

@@ -142,6 +142,142 @@ class SyscExamplesTest {
         }
     }
 
+    @Test
+    void producerConsumerExamplePreservesEveryItem() throws Exception {
+        Program program = userProgram("15-producer-consumer.sysc");
+        Loader loader = loadCopies(program, 2);
+        Process first = loader.getKernel().getRunning();
+
+        assertEquals(0, runToEnd(loader, first, 200000));
+
+        assertEquals("ABC", loader.getConsole().getOutputText());
+        assertEquals(3, readSharedWord(loader, program, "produced", 0));
+        assertEquals(3, readSharedWord(loader, program, "consumed", 0));
+        assertEquals(3, readSharedWord(loader, program, "sharedBuffer", 0));
+        assertEquals(6, readSharedWord(loader, program, "sum", 0));
+        assertEquals(1, readSharedWord(loader, program, "emptyCount", 0));
+        assertEquals(0, readSharedWord(loader, program, "fullCount", 0));
+        assertEquals(0, readSharedWord(loader, program, "failure", 0));
+        assertAllProcessesStopped(loader);
+    }
+
+    @Test
+    void readersWritersExampleCombinesReadersAndExcludesWriter()
+            throws Exception {
+        Program program = userProgram("16-readers-writers.sysc");
+        Loader loader = loadCopies(program, 3);
+        Process first = loader.getKernel().getRunning();
+
+        assertEquals(0, runToEnd(loader, first, 200000));
+
+        assertEquals("W", loader.getConsole().getOutputText());
+        assertEquals(2, readSharedWord(loader, program, "maxActiveReaders", 0));
+        assertEquals(10, readSharedWord(loader, program, "readTotal", 0));
+        assertEquals(6, readSharedWord(loader, program, "resourceValue", 0));
+        assertEquals(1, readSharedWord(loader, program, "writeCount", 0));
+        assertEquals(0, readSharedWord(loader, program, "activeReaders", 0));
+        assertEquals(0, readSharedWord(loader, program, "writerActive", 0));
+        assertEquals(1, readSharedWord(loader, program, "resourceCount", 0));
+        assertEquals(0, readSharedWord(loader, program, "violation", 0));
+        assertAllProcessesStopped(loader);
+    }
+
+    @Test
+    void diningPhilosophersExampleCompletesWithoutDeadlock() throws Exception {
+        Program program = userProgram("17-dining-philosophers.sysc");
+        Loader loader = loadCopies(program, 3);
+        Process first = loader.getKernel().getRunning();
+
+        assertEquals(0, runToEnd(loader, first, 200000));
+
+        assertEquals("ABC", loader.getConsole().getOutputText());
+        for (int role = 0; role < 3; role++) {
+            assertEquals(1, readSharedWord(loader, program, "meals", role * 4));
+            assertEquals(0, readSharedWord(loader, program, "eating", role * 4));
+            assertEquals(0, readSharedWord(loader, program, "syncWaitFor",
+                    role * 4));
+        }
+        assertEquals(0, readSharedWord(loader, program, "activeEaters", 0));
+        assertEquals(1, readSharedWord(loader, program, "maxActiveEaters", 0));
+        assertEquals(0, readSharedWord(loader, program, "violation", 0));
+        assertEquals(0, readSharedWord(loader, program, "fork0", 4));
+        assertEquals(0, readSharedWord(loader, program, "fork1", 4));
+        assertEquals(0, readSharedWord(loader, program, "fork2", 4));
+        assertAllProcessesStopped(loader);
+    }
+
+    @Test
+    void deadlockExampleReachesAStableWaitCycle() throws Exception {
+        Program program = userProgram("18-deadlock.sysc");
+        Loader loader = loadCopies(program, 2);
+
+        runSteps(loader, 20000);
+
+        assertEquals("AB", loader.getConsole().getOutputText());
+        assertTrue(loader.getCpu().getState() != CpuState.STOPPED);
+        assertTrue(loader.getCpu().getState() != CpuState.CRASHED);
+        assertEquals(1, readSharedWord(loader, program, "lock0", 4));
+        assertEquals(2, readSharedWord(loader, program, "lock1", 4));
+        assertEquals(2, readSharedWord(loader, program, "syncWaitFor", 0));
+        assertEquals(1, readSharedWord(loader, program, "syncWaitFor", 4));
+        for (Process process : loader.getKernel().getTable().getAll()) {
+            assertTrue(process.getState() != ProcessState.TERMINATED);
+        }
+    }
+
+    @Test
+    void bankersAlgorithmExampleFindsTheUniqueSafeSequence() throws Exception {
+        Program program = userProgram("19-bankers-algorithm.sysc");
+        Loader loader = new Loader(RAM);
+        Process first = loader.load(program);
+
+        assertEquals(0, runToEnd(loader, first, 200000));
+
+        assertEquals("S", loader.getConsole().getOutputText());
+        assertEquals(1, readSharedWord(loader, program, "bankSafeResult", 0));
+        assertEquals(3, readSharedWord(loader, program, "bankSafeLength", 0));
+        assertEquals(1, readSharedWord(loader, program, "bankSafe", 0));
+        assertEquals(0, readSharedWord(loader, program, "bankSafe", 4));
+        assertEquals(2, readSharedWord(loader, program, "bankSafe", 8));
+        assertEquals(2, readSharedWord(loader, program, "bankWork", 0));
+        assertEquals(2, readSharedWord(loader, program, "bankWork", 4));
+        for (int process = 0; process < 3; process++) {
+            assertEquals(1, readSharedWord(loader, program, "bankFinish",
+                    process * 4));
+        }
+        assertAllProcessesStopped(loader);
+    }
+
+    private static Loader loadCopies(Program program, int count) {
+        Loader loader = new Loader(RAM);
+        loader.load(program);
+        for (int index = 1; index < count; index++) {
+            loader.createProcess(program);
+        }
+        return loader;
+    }
+
+    private static void assertAllProcessesStopped(Loader loader) {
+        for (Process process : loader.getKernel().getTable().getAll()) {
+            assertEquals(ProcessState.TERMINATED, process.getState());
+            assertEquals(0, process.getExitCode());
+            assertEquals(0, process.getFaultVector());
+        }
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState());
+    }
+
+    private static void runSteps(Loader loader, int steps) {
+        for (int index = 0; index < steps; index++) {
+            CpuState state = loader.getCpu().getState();
+            if (state == CpuState.STOPPED || state == CpuState.CRASHED) {
+                return;
+            }
+            if (loader.getCpu().run(1) == 0) {
+                loader.getCpu().idle();
+            }
+        }
+    }
+
     private static Loader runSynchronizationExample(Program program, EventLog log)
             throws Exception {
         Loader loader = new Loader(RAM);

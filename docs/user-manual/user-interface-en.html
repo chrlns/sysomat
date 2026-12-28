@@ -49,7 +49,11 @@ a { color: #075aa8; }
 <p>Click a disassembly row, or select it with the keyboard, to toggle a breakpoint with <strong>Enter</strong> or <strong>Space</strong>.</p>
 <a id="sec-views"></a>
 <h2>Views</h2>
-<p>The tabs show, among other things, system overview, editor, registers, memory, and events. Detail views open the corresponding machine and process information; the central execution controls remain visible at the top.</p>
+<p>The tabs show, among other things, system overview, editor, registers, memory, synchronization, and events. Detail views open the corresponding machine and process information; the central execution controls remain visible at the top.</p>
+<a id="sec-synchronization"></a>
+<h2>Synchronization observation</h2>
+<p>The <strong>Synchronization</strong> tab is read-only. It shows the process states and EIP values, the 32-bit words of the user-shared page with their retained symbol names, and the current logical time. Observation does not execute instructions, advance logical time, or fill the TLB.</p>
+<p>For programs that declare <code>syncProcessCount</code> and <code>syncWaitFor</code>, the tab also shows wait-for edges and reports a deadlock cycle. For the Banker example it shows Available/Work, Maximum/Allocation/Need, Finish, and the safe sequence. The canonical multi-process loading protocols, observation metadata, and expected end states are documented in the <a href="../../examples/README.md">example overview</a> and the <a href="sysc-reference-en.html#sec-sysc-synchronization">SysC synchronization reference</a>.</p>
 <a id="sec-status"></a>
 <h2>Status and errors</h2>
 <p>The status bar shows execution and the last action. Errors appear in the editor and in localized dialogs; technical details are retained.</p>

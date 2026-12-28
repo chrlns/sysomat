@@ -57,8 +57,8 @@ import pub.source.sysomat.machine.cpu.RegisterId;
  * phases 1, 2, 3, 3a and 4: a tabbed panel with a read-only system overview,
  * the register and flags table, a virtualised hexdump, the disassembly with
  * the running instruction and breakpoints marked, the stack, the page-table/TLB
- * memory laboratory, live page-fault statistics, the project source editor,
- * and the read-only console output.
+ * memory laboratory, live page-fault statistics, synchronization observation,
+ * the project source editor, and the read-only console output.
  *
  * <p>Machine reads are confined to {@link #refresh()}, which the main
  * window calls under the controller's read lock after construction and
@@ -90,7 +90,8 @@ public final class MachineViews extends JPanel {
     private static final int TAB_STACK = 5;
     private static final int TAB_MEMORY = 6;
     private static final int TAB_PAGE_FAULT = 7;
-    private static final int TAB_CONSOLE = 8;
+    private static final int TAB_SYNCHRONIZATION = 8;
+    private static final int TAB_CONSOLE = 9;
 
     private static final RegisterId[] REGISTERS = {
             RegisterId.EAX, RegisterId.EBX, RegisterId.ECX, RegisterId.EDX,
@@ -135,6 +136,10 @@ public final class MachineViews extends JPanel {
     private PageFaultStatsModel pageFaultModel;
     /** Panel of the page-fault statistics tab. */
     private PageFaultPanel pageFaultPanel;
+    /** Headless model of the synchronization observation tab. */
+    private SynchronizationModel synchronizationModel;
+    /** Panel of the synchronization observation tab. */
+    private SynchronizationPanel synchronizationPanel;
     /** Headless model of the console output tab. */
     private ConsoleModel consoleModel;
     /** Panel of the console output tab. */
@@ -299,6 +304,11 @@ public final class MachineViews extends JPanel {
         } else {
             pageFaultModel.setLoader(loader);
         }
+        if (synchronizationModel == null) {
+            synchronizationModel = new SynchronizationModel(loader);
+        } else {
+            synchronizationModel.setLoader(loader);
+        }
         if (consoleModel == null) {
             consoleModel = new ConsoleModel(loader);
         } else {
@@ -443,6 +453,9 @@ public final class MachineViews extends JPanel {
         tabs.addTab(null, memoryPanel);
         pageFaultPanel = new PageFaultPanel(model, pageFaultModel);
         tabs.addTab(null, pageFaultPanel);
+        synchronizationPanel = new SynchronizationPanel(model,
+                synchronizationModel);
+        tabs.addTab(null, synchronizationPanel);
         consolePanel = new ConsolePanel(model, consoleModel);
         tabs.addTab(null, consolePanel);
         add(tabs, BorderLayout.CENTER);
@@ -720,6 +733,9 @@ public final class MachineViews extends JPanel {
         if (pageFaultPanel != null) {
             pageFaultPanel.applyTheme();
         }
+        if (synchronizationPanel != null) {
+            synchronizationPanel.applyTheme();
+        }
         applyCrtTheme();
     }
 
@@ -754,6 +770,8 @@ public final class MachineViews extends JPanel {
         tabs.setTitleAt(TAB_STACK, messages.get("view.tab.stack"));
         tabs.setTitleAt(TAB_MEMORY, messages.get("view.tab.memory"));
         tabs.setTitleAt(TAB_PAGE_FAULT, messages.get("view.tab.pagefault"));
+        tabs.setTitleAt(TAB_SYNCHRONIZATION,
+                messages.get("view.tab.synchronization"));
         tabs.setTitleAt(TAB_CONSOLE, messages.get("view.tab.console"));
         overviewPanel.applyTexts();
         projectTreePanel.applyTexts();
@@ -764,6 +782,7 @@ public final class MachineViews extends JPanel {
                 "view.disassembly.breakpoint.tip"));
         memoryPanel.applyTexts();
         pageFaultPanel.applyTexts();
+        synchronizationPanel.applyTexts();
         consolePanel.applyTexts();
         flagsLabel.setText(messages.get("view.flags"));
         for (JCheckBox box : new JCheckBox[] {cfBox, zfBox, sfBox, ifBox,
@@ -804,6 +823,7 @@ public final class MachineViews extends JPanel {
         stack.refresh();
         memoryPanel.refresh();
         pageFaultPanel.refresh();
+        synchronizationPanel.refresh();
         consolePanel.refresh();
         hexModel.setRows(formatRows(hexdump.getRowCount(), hexdump::getRow));
         disasmModel.setRows(formatRows(disasm.getCount(), disasm::getRow));

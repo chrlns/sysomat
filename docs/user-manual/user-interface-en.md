@@ -52,8 +52,25 @@ with **Enter** or **Space**.
 ## Views
 
 The tabs show, among other things, system overview, editor, registers, memory,
-and events. Detail views open the corresponding machine and process
-information; the central execution controls remain visible at the top.
+synchronization, and events. Detail views open the corresponding machine and
+process information; the central execution controls remain visible at the top.
+
+<a id="sec-synchronization"></a>
+
+## Synchronization observation
+
+The **Synchronization** tab is read-only. It shows the process states and EIP
+values, the 32-bit words of the user-shared page with their retained symbol
+names, and the current logical time. Observation does not execute instructions,
+advance logical time, or fill the TLB.
+
+For programs that declare `syncProcessCount` and `syncWaitFor`, the tab also
+shows wait-for edges and reports a deadlock cycle. For the Banker example it
+shows Available/Work, Maximum/Allocation/Need, Finish, and the safe sequence.
+The canonical multi-process loading protocols, observation metadata, and
+expected end states are documented in the
+[example overview](../../examples/README.md) and the
+[SysC synchronization reference](sysc-reference-en.md#sec-sysc-synchronization).
 
 <a id="sec-status"></a>
 

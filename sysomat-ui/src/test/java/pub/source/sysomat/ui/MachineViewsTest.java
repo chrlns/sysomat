@@ -60,8 +60,9 @@ import pub.source.sysomat.machine.cpu.Decoder;
 /**
  * Tests for {@link MachineViews}. The panel is a {@code JPanel}, so it
  * builds and refreshes without a display; these tests guard the Swing
- * wiring — the overview, six detail tabs, the source editor and the console,
- * the bundle-driven titles and the refresh/rebind lifecycle — on any machine,
+ * wiring — the overview, machine detail tabs, source editor, synchronization
+ * observation and console, bundle-driven titles and the refresh/rebind
+ * lifecycle — on any machine,
  * with or without a screen.
  * The full window needs a display and is covered by the manual smoke
  * test instead.
@@ -81,9 +82,9 @@ class MachineViewsTest {
     }
 
     @Test
-    @DisplayName("the views build an overview, six detail tabs, an editor and a console")
-    void buildsNineTabs() {
-        assertEquals(9, tabsOf(germanViews()).getTabCount());
+    @DisplayName("the views build ten tabs including synchronization observation")
+    void buildsTenTabs() {
+        assertEquals(10, tabsOf(germanViews()).getTabCount());
     }
 
     @Test
@@ -107,7 +108,8 @@ class MachineViewsTest {
                 () -> assertEquals("Stack", tabs.getTitleAt(5)),
                 () -> assertEquals("Speicher-Labor", tabs.getTitleAt(6)),
                 () -> assertEquals("Seitenfehler", tabs.getTitleAt(7)),
-                () -> assertEquals("Konsole", tabs.getTitleAt(8)));
+                () -> assertEquals("Synchronisation", tabs.getTitleAt(8)),
+                () -> assertEquals("Konsole", tabs.getTitleAt(9)));
     }
 
     @Test

@@ -33,6 +33,7 @@ import javax.swing.JDialog;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JSlider;
+import javax.swing.JTabbedPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
@@ -133,6 +134,13 @@ class MainWindowSmokeTest {
                         main.getJMenuBar().getMenu(1).getMnemonic());
                 assertEquals(KeyEvent.VK_H,
                         main.getJMenuBar().getMenu(2).getMnemonic());
+                MachineViews views = SwingTestSupport.find(main,
+                        MachineViews.class).get(0);
+                JTabbedPane tabs = (JTabbedPane) views.getComponent(0);
+                assertEquals(10, tabs.getTabCount());
+                assertEquals("Synchronisation", tabs.getTitleAt(8));
+                tabs.setSelectedIndex(8);
+                assertEquals(8, tabs.getSelectedIndex());
             });
         } finally {
             if (window[0] != null) {

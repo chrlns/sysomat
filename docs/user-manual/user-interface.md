@@ -53,8 +53,26 @@ Haltepunkt mit **Enter** oder **Leertaste** umzuschalten.
 ## Ansichten
 
 Die Registerkarten zeigen unter anderem Systemübersicht, Editor, Register,
-Speicher und Ereignisse. Detailansichten öffnen die zugehörigen Maschinen- und
-Prozessinformationen; die zentrale Ausführungssteuerung bleibt oben sichtbar.
+Speicher, Synchronisation und Ereignisse. Detailansichten öffnen die
+zugehörigen Maschinen- und Prozessinformationen; die zentrale
+Ausführungssteuerung bleibt oben sichtbar.
+
+<a id="sec-synchronization"></a>
+
+## Synchronisation beobachten
+
+Der Tab **Synchronisation** ist schreibgeschützt. Er zeigt Prozesszustände und
+EIP-Werte, die 32-Bit-Wörter der User-Shared-Page mit ihren retenierten
+Symbolnamen sowie die aktuelle logische Zeit. Die Beobachtung führt keine
+Instruktionen aus, erhöht nicht die logische Zeit und füllt nicht den TLB.
+
+Für Programme mit `syncProcessCount` und `syncWaitFor` zeigt der Tab zusätzlich
+Wait-for-Kanten und meldet einen Deadlock-Zyklus. Für das Banker-Beispiel zeigt
+er Available/Work, Maximum/Allocation/Need, Finish und die sichere Sequenz.
+Die kanonischen Ladeprotokolle für mehrere Prozesse, Beobachtungsmetadaten und
+erwarteten Endzustände stehen in der
+[Beispielübersicht](../../examples/README.md) und in der
+[SysC-Referenz zur Synchronisation](sysc-reference.md#sec-sysc-synchronization).
 
 <a id="sec-status"></a>
 

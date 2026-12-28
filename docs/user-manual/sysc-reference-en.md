@@ -687,6 +687,31 @@ loads the same source twice. Compare-and-swap assigns the roles, and two
 zero-initialized semaphores deterministically produce the console output `ABC`.
 Private global data remains process-local.
 
+Further canonical examples use the same deterministic primitives:
+
+- [`15-producer-consumer.sysc`](../../examples/15-producer-consumer.sysc):
+  two processes transfer three items through a one-slot buffer and produce
+  `ABC`; the final buffer, semaphore, and sum values are checked.
+- [`16-readers-writers.sysc`](../../examples/16-readers-writers.sysc): two
+  readers observe value 5 concurrently before one writer changes it to 6 and
+  outputs `W`; the tests check the maximum reader count and exclusion flag.
+- [`17-dining-philosophers.sysc`](../../examples/17-dining-philosophers.sysc):
+  three philosophers acquire forks in a global order, eat once, and produce
+  `ABC` without a wait cycle.
+- [`18-deadlock.sysc`](../../examples/18-deadlock.sysc): two processes use
+  opposite lock order intentionally. After 20,000 steps the expected state is
+  non-termination with `syncWaitFor=[2,1]` and cycle `1 -> 2 -> 1`.
+- [`19-bankers-algorithm.sysc`](../../examples/19-bankers-algorithm.sysc):
+  the safety algorithm computes Need and the unique safe sequence
+  `P1 -> P0 -> P2` for three processes and two resources, then outputs `S`.
+
+The read-only **Synchronization** tab displays the shared words and process
+states. `syncProcessCount` and `syncWaitFor` expose wait-for edges and cycles;
+the `bank…` symbols expose the resource matrices and safe sequence. The exact
+loading protocols and all expected end states are listed in the
+[example overview](../../examples/README.md). See also the
+[user-interface view](user-interface-en.md#sec-synchronization).
+
 <a id="sec-sysc-examples"></a>
 
 ## 14. Canonical examples and further reading

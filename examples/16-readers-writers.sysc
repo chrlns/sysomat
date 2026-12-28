@@ -1,0 +1,151 @@
+__shared int syncRoleGuard;
+__shared int syncNextRole;
+__shared int syncProcessCount = 3;
+__shared int syncWaitFor[3];
+__shared int readerGuard;
+__shared int readerCount;
+__shared int resourceGuard;
+__shared int resourceCount = 1;
+__shared int stateGuard;
+__shared int activeReaders;
+__shared int maxActiveReaders;
+__shared int writerActive;
+__shared int resourceValue = 5;
+__shared int readTotal;
+__shared int writeCount;
+__shared int violation;
+
+char output;
+
+int atomicTestAndSet(int* target, int value) {
+  int old;
+  asm {
+    mov ecx, [ebp+8]
+    mov eax, [ebp+12]
+    xchg eax, [ecx]
+    mov [ebp-4], eax
+  }
+  return old;
+}
+
+void sysYield() {
+  asm {
+    mov eax, 3
+    int 0x80
+  }
+}
+
+void acquire(int* guard) {
+  while (atomicTestAndSet(guard, 1) != 0) {
+    sysYield();
+  }
+}
+
+void release(int* guard) {
+  *guard = 0;
+}
+
+void semWait(int* guard, int* count) {
+  int acquired;
+  while (1) {
+    acquired = 0;
+    acquire(guard);
+    if (*count > 0) {
+      *count = *count - 1;
+      acquired = 1;
+    }
+    release(guard);
+    if (acquired == 1) {
+      return;
+    }
+    sysYield();
+  }
+}
+
+void semSignal(int* guard, int* count) {
+  acquire(guard);
+  *count = *count + 1;
+  release(guard);
+}
+
+void writeChar(char value) {
+  output = value;
+  asm {
+    mov eax, 2
+    mov ebx, output
+    mov ecx, 1
+    int 0x80
+  }
+}
+
+int claimRole() {
+  int role;
+  acquire(&syncRoleGuard);
+  role = syncNextRole;
+  syncNextRole = syncNextRole + 1;
+  release(&syncRoleGuard);
+  sysYield();
+  return role;
+}
+
+void readResource() {
+  int value;
+  acquire(&readerGuard);
+  readerCount = readerCount + 1;
+  if (readerCount == 1) {
+    semWait(&resourceGuard, &resourceCount);
+  }
+  release(&readerGuard);
+  acquire(&stateGuard);
+  activeReaders = activeReaders + 1;
+  if (activeReaders > maxActiveReaders) {
+    maxActiveReaders = activeReaders;
+  }
+  if (writerActive != 0) {
+    violation = 1;
+  }
+  release(&stateGuard);
+  value = resourceValue;
+  acquire(&stateGuard);
+  readTotal = readTotal + value;
+  release(&stateGuard);
+  sysYield();
+  acquire(&stateGuard);
+  activeReaders = activeReaders - 1;
+  release(&stateGuard);
+  acquire(&readerGuard);
+  readerCount = readerCount - 1;
+  if (readerCount == 0) {
+    semSignal(&resourceGuard, &resourceCount);
+  }
+  release(&readerGuard);
+}
+
+void writeResource() {
+  semWait(&resourceGuard, &resourceCount);
+  acquire(&stateGuard);
+  writerActive = 1;
+  if (activeReaders != 0) {
+    violation = 1;
+  }
+  release(&stateGuard);
+  resourceValue = resourceValue + 1;
+  writeCount = writeCount + 1;
+  writeChar('W');
+  sysYield();
+  acquire(&stateGuard);
+  writerActive = 0;
+  release(&stateGuard);
+  semSignal(&resourceGuard, &resourceCount);
+}
+
+int main() {
+  int role;
+  role = claimRole();
+  if (role == 2) {
+    writeResource();
+  } else {
+    readResource();
+  }
+  return 0;
+}

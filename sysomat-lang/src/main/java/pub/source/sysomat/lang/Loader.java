@@ -1130,8 +1130,13 @@ public class Loader {
         programs.addAll(retained);
     }
 
-    /** @return an immutable copy of the programs retained for rebuilding */
-    List<Program> getRetainedPrograms() {
+    /**
+     * Returns the programs in process order, including their symbols and
+     * segment metadata for read-only views and explicit pool rebuilds.
+     *
+     * @return an immutable copy of the programs retained for rebuilding
+     */
+    public List<Program> getRetainedPrograms() {
         return List.copyOf(programs);
     }
 

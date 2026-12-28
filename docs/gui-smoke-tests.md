@@ -1,8 +1,9 @@
 # GUI smoke tests
 
 The display-backed smoke test covers the main window, localized menu
-mnemonics, keyboard breakpoint toggling, Step, Run/Pause, and event-list
-refreshes. It is skipped in a headless unit-test run.
+mnemonics, keyboard breakpoint toggling, Step, Run/Pause, event-list
+refreshes, and selection of the localized **Synchronization /
+Synchronisation** tab. It is skipped in a headless unit-test run.
 
 From the repository root, run:
 

@@ -1,0 +1,150 @@
+struct Lock { int guard; int owner; };
+
+__shared int syncRoleGuard;
+__shared int syncNextRole;
+__shared int syncProcessCount = 3;
+__shared int syncWaitFor[3];
+__shared int stateGuard;
+__shared int activeEaters;
+__shared int maxActiveEaters;
+__shared int violation;
+__shared int meals[3];
+__shared int eating[3];
+__shared struct Lock fork0;
+__shared struct Lock fork1;
+__shared struct Lock fork2;
+
+char output;
+
+int atomicTestAndSet(int* target, int value) {
+  int old;
+  asm {
+    mov ecx, [ebp+8]
+    mov eax, [ebp+12]
+    xchg eax, [ecx]
+    mov [ebp-4], eax
+  }
+  return old;
+}
+
+void sysYield() {
+  asm {
+    mov eax, 3
+    int 0x80
+  }
+}
+
+void acquire(int* guard) {
+  while (atomicTestAndSet(guard, 1) != 0) {
+    sysYield();
+  }
+}
+
+void release(int* guard) {
+  *guard = 0;
+}
+
+void writeChar(char value) {
+  output = value;
+  asm {
+    mov eax, 2
+    mov ebx, output
+    mov ecx, 1
+    int 0x80
+  }
+}
+
+int claimRole() {
+  int role;
+  acquire(&syncRoleGuard);
+  role = syncNextRole;
+  syncNextRole = syncNextRole + 1;
+  release(&syncRoleGuard);
+  sysYield();
+  return role;
+}
+
+void lockAcquire(struct Lock* lock, int role) {
+  while (1) {
+    acquire(&(*lock).guard);
+    if ((*lock).owner == 0) {
+      (*lock).owner = role + 1;
+      syncWaitFor[role] = 0;
+      release(&(*lock).guard);
+      return;
+    }
+    syncWaitFor[role] = (*lock).owner;
+    release(&(*lock).guard);
+    sysYield();
+  }
+}
+
+void lockRelease(struct Lock* lock) {
+  acquire(&(*lock).guard);
+  (*lock).owner = 0;
+  release(&(*lock).guard);
+}
+
+struct Lock* forkLock(int index) {
+  if (index == 0) {
+    return &fork0;
+  }
+  if (index == 1) {
+    return &fork1;
+  }
+  return &fork2;
+}
+
+int main() {
+  int role;
+  int left;
+  int right;
+  int first;
+  int second;
+  struct Lock* firstLock;
+  struct Lock* secondLock;
+  role = claimRole();
+  left = role;
+  right = role + 1;
+  if (right == 3) {
+    right = 0;
+  }
+  first = left;
+  second = right;
+  if (left > right) {
+    first = right;
+    second = left;
+  }
+  firstLock = forkLock(first);
+  secondLock = forkLock(second);
+  lockAcquire(firstLock, role);
+  lockAcquire(secondLock, role);
+  acquire(&stateGuard);
+  eating[role] = 1;
+  activeEaters = activeEaters + 1;
+  if (activeEaters > maxActiveEaters) {
+    maxActiveEaters = activeEaters;
+  }
+  if (activeEaters > 1) {
+    violation = 1;
+  }
+  release(&stateGuard);
+  if (role == 0) {
+    writeChar('A');
+  }
+  if (role == 1) {
+    writeChar('B');
+  }
+  if (role == 2) {
+    writeChar('C');
+  }
+  sysYield();
+  acquire(&stateGuard);
+  eating[role] = 0;
+  meals[role] = meals[role] + 1;
+  activeEaters = activeEaters - 1;
+  release(&stateGuard);
+  lockRelease(secondLock);
+  lockRelease(firstLock);
+  return 0;
+}

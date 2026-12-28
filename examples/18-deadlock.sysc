@@ -1,0 +1,90 @@
+struct Lock { int guard; int owner; };
+
+__shared int syncRoleGuard;
+__shared int syncNextRole;
+__shared int syncProcessCount = 2;
+__shared int syncWaitFor[2];
+__shared struct Lock lock0;
+__shared struct Lock lock1;
+
+char output;
+
+int atomicTestAndSet(int* target, int value) {
+  int old;
+  asm {
+    mov ecx, [ebp+8]
+    mov eax, [ebp+12]
+    xchg eax, [ecx]
+    mov [ebp-4], eax
+  }
+  return old;
+}
+
+void sysYield() {
+  asm {
+    mov eax, 3
+    int 0x80
+  }
+}
+
+void acquire(int* guard) {
+  while (atomicTestAndSet(guard, 1) != 0) {
+    sysYield();
+  }
+}
+
+void release(int* guard) {
+  *guard = 0;
+}
+
+void writeChar(char value) {
+  output = value;
+  asm {
+    mov eax, 2
+    mov ebx, output
+    mov ecx, 1
+    int 0x80
+  }
+}
+
+int claimRole() {
+  int role;
+  acquire(&syncRoleGuard);
+  role = syncNextRole;
+  syncNextRole = syncNextRole + 1;
+  release(&syncRoleGuard);
+  sysYield();
+  return role;
+}
+
+void lockAcquire(struct Lock* lock, int role) {
+  while (1) {
+    acquire(&(*lock).guard);
+    if ((*lock).owner == 0) {
+      (*lock).owner = role + 1;
+      syncWaitFor[role] = 0;
+      release(&(*lock).guard);
+      return;
+    }
+    syncWaitFor[role] = (*lock).owner;
+    release(&(*lock).guard);
+    sysYield();
+  }
+}
+
+int main() {
+  int role;
+  role = claimRole();
+  if (role == 0) {
+    lockAcquire(&lock0, role);
+    writeChar('A');
+    sysYield();
+    lockAcquire(&lock1, role);
+  } else {
+    lockAcquire(&lock1, role);
+    writeChar('B');
+    sysYield();
+    lockAcquire(&lock0, role);
+  }
+  return 0;
+}

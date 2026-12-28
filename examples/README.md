@@ -1,12 +1,12 @@
 # Sys-O-Mat examples / Sys-O-Mat-Beispiele
 
-This directory contains thirteen logical examples in Assembler and SysC.
+This directory contains nineteen logical examples in Assembler and SysC.
 Some SysC examples need separate user and kernel-module files because the
 two translation modes are intentionally distinct. The canonical sources are
 this top-level directory; the end-to-end tests read them directly and do not
 keep duplicate copies.
 
-Dieses Verzeichnis enthält dreizehn logische Beispiele in Assembler und SysC.
+Dieses Verzeichnis enthält neunzehn logische Beispiele in Assembler und SysC.
 Manche SysC-Beispiele benötigen getrennte Dateien für Nutzerprogramm und
 Kernelmodul, weil die beiden Übersetzungsmodi bewusst getrennt sind. Die
 kanonischen Quellen liegen in diesem Verzeichnis auf oberster Ebene; die
@@ -64,6 +64,11 @@ und die CPU ist STOPPED.
 | 12 | `12-ring3-conflict.asm` | `out` is privileged in ring 3. The process aborts with #GP, vector 13 and error code 0, before any console output; stopped after the last process ends. / `out` ist in Ring 3 privilegiert. Der Prozess bricht mit #GP, Vektor 13 und Fehlercode 0 vor jeder Konsolenausgabe ab; stopped nach dem Ende des letzten Prozesses. |
 | 13 | `13-structs-u32.sysc` | Struct fields and strict `u32` division produce `exit(0)`; stopped. / Struct-Felder und strikte `u32`-Division führen zu `exit(0)`; stopped. |
 | 14 | `14-synchronisation.sysc` | The same file is loaded twice. Shared `XCHG` test-and-set and cooperative compare-and-swap assign the roles; two zero-initialized SysC semaphores use `yield` and produce console `ABC`; shared and private mappings are checked, both processes `exit(0)`, stopped. / Dieselbe Datei wird zweimal geladen. Gemeinsames `XCHG`-Test-and-Set und kooperatives Compare-and-Swap verteilen die Rollen; zwei mit null initialisierte SysC-Semaphore verwenden `yield` und erzeugen Konsole `ABC`; Shared- und private Abbildungen werden geprüft, beide Prozesse `exit(0)`, stopped. |
+| 15 | `15-producer-consumer.sysc` | The same file is loaded twice. A one-slot buffer transfers three items; console `ABC`; `produced=consumed=3`, `sharedBuffer=3`, `sum=6`, `emptyCount=1`, `fullCount=0`, `failure=0`; both processes `exit(0)`, stopped. / Dieselbe Datei wird zweimal geladen. Ein Pufferplatz überträgt drei Elemente; Konsole `ABC`; `produced=consumed=3`, `sharedBuffer=3`, `sum=6`, `emptyCount=1`, `fullCount=0`, `failure=0`; beide Prozesse `exit(0)`, stopped. |
+| 16 | `16-readers-writers.sysc` | Three copies run two readers and one writer. Both readers read value 5 concurrently (`maxActiveReaders=2`, `readTotal=10`); the writer then increments the value to 6 and writes `W`. Finally `activeReaders=writerActive=0`, `resourceCount=1`, `writeCount=1`, `violation=0`; all processes `exit(0)`, stopped. / Drei Kopien führen zwei Leser und einen Schreiber aus. Beide Leser lesen gleichzeitig Wert 5 (`maxActiveReaders=2`, `readTotal=10`); der Schreiber erhöht ihn danach auf 6 und gibt `W` aus. Am Ende gilt `activeReaders=writerActive=0`, `resourceCount=1`, `writeCount=1`, `violation=0`; alle Prozesse `exit(0)`, stopped. |
+| 17 | `17-dining-philosophers.sysc` | Three copies dine once. Ordered fork acquisition prevents a circular wait; console `ABC`; every `meals[role]=1`, all `eating`, wait-for and fork-owner values are 0, `activeEaters=0`, `maxActiveEaters=1`, `violation=0`; all processes `exit(0)`, stopped. / Drei Kopien speisen jeweils einmal. Das geordnete Anfordern der Gabeln verhindert zyklisches Warten; Konsole `ABC`; jedes `meals[role]=1`, alle `eating`-, Wait-for- und Gabel-Besitzerwerte sind 0, `activeEaters=0`, `maxActiveEaters=1`, `violation=0`; alle Prozesse `exit(0)`, stopped. |
+| 18 | `18-deadlock.sysc` | Two copies intentionally use opposite lock order. After a fixed 20,000 steps: console `AB`, `lock0.owner=1`, `lock1.owner=2`, `syncWaitFor=[2,1]`, cycle `1 -> 2 -> 1`; the processes do not terminate and the CPU does not stop. This deadlock is the expected end state. / Zwei Kopien verwenden absichtlich entgegengesetzte Sperrreihenfolgen. Nach fest eingestellten 20.000 Schritten: Konsole `AB`, `lock0.owner=1`, `lock1.owner=2`, `syncWaitFor=[2,1]`, Zyklus `1 -> 2 -> 1`; die Prozesse terminieren nicht und die CPU stoppt nicht. Dieser Deadlock ist der erwartete Endzustand. |
+| 19 | `19-bankers-algorithm.sysc` | One process initializes a three-process/two-resource state and computes Need and the safety algorithm. Console `S`, `exit(0)`; `bankSafeLength=3`, zero-based safe sequence `P1 -> P0 -> P2`, `bankFinish=[1,1,1]`, `bankWork=[2,2]`. / Ein Prozess initialisiert einen Zustand mit drei Prozessen und zwei Ressourcen und berechnet Bedarf und Sicherheitsalgorithmus. Konsole `S`, `exit(0)`; `bankSafeLength=3`, nullbasierte sichere Sequenz `P1 -> P0 -> P2`, `bankFinish=[1,1,1]`, `bankWork=[2,2]`. |
 
 In examples 10 and 11, `O` is the success character; `X` would report that
 the reloaded value was wrong. SysC deliberately has no source comments in
@@ -106,3 +111,45 @@ keine Quellkommentare; die Erklärung steht deshalb in diesem Dokument.
   Prozesse übersetzen sie in denselben physischen Rahmen, während private
   Daten getrennt bleiben. Zwei vollständige Läufe müssen identische
   Ereignistexte und logische Zeitstempel erzeugen.
+
+### Observation metadata / Beobachtungsmetadaten
+
+Examples 15–18 declare `syncProcessCount=N` and `syncWaitFor[N]` in the
+shared page. A process claims its role under `syncRoleGuard` and yields once;
+with the canonical process-loading order, `role == PID - 1`. A wait-for entry
+contains 0 for no edge or the target PID and is reset when the wait ends. PID
+edges describe the owner-based locks in examples 17 and 18; semaphore waits in
+examples 15 and 16 remain visible through their guard/count words instead of
+inventing PID edges. This metadata does not change scheduling or add kernel
+blocked states. The **Synchronization / Synchronisation** tab shows the entries
+and reports a cycle such as `1 -> 2 -> 1`.
+
+Die Beispiele 15–18 deklarieren `syncProcessCount=N` und `syncWaitFor[N]` in
+der Shared Page. Ein Prozess erwirbt seine Rolle unter `syncRoleGuard` und
+gibt einmal mit `yield` ab; bei der kanonischen Ladereihenfolge gilt
+`role == PID - 1`. Ein Wait-for-Eintrag enthält 0 für keine Kante oder die
+Ziel-PID und wird nach dem Warten zurückgesetzt. PID-Kanten beschreiben die
+besitzerbezogenen Sperren in den Beispielen 17 und 18; Semaphor-Wartezeiten in
+den Beispielen 15 und 16 bleiben über ihre Guard-/Zählwörter sichtbar, ohne
+PID-Kanten zu erfinden. Diese Metadaten verändern weder das Scheduling noch
+erzeugen sie Kernel-`BLOCKED`-Zustände. Der Tab
+**Synchronisation / Synchronization** zeigt die Einträge und meldet einen
+Zyklus wie `1 -> 2 -> 1`.
+
+Example 19 exposes `bankAvailable`, `bankWork`, `bankMaximum`,
+`bankAllocation`, `bankNeed`, `bankFinish`, `bankSafe`, `bankSafeLength`,
+`bankSafeResult`, `bankProcessCount`, and `bankResourceCount`. Matrices are
+flattened in row-major order. When these symbols are present, the same tab
+shows Available/Work, Maximum/Allocation/Need, Finish, and the safe sequence.
+All observation reads use the retained program symbols and the physical
+shared frame; they do not advance logical time, fill the TLB, or execute guest
+instructions.
+
+Beispiel 19 stellt `bankAvailable`, `bankWork`, `bankMaximum`,
+`bankAllocation`, `bankNeed`, `bankFinish`, `bankSafe`, `bankSafeLength`,
+`bankSafeResult`, `bankProcessCount` und `bankResourceCount` bereit. Matrizen
+sind zeilenweise abgeflacht. Wenn diese Symbole vorhanden sind, zeigt derselbe
+Tab Available/Work, Maximum/Allocation/Need, Finish und die sichere Sequenz.
+Alle Lesezugriffe der Beobachtung verwenden die retenierten Programmsymbole
+und den physischen Shared-Rahmen; sie erhöhen nicht die logische Zeit, füllen
+nicht den TLB und führen keine Gastinstruktionen aus.

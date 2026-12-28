@@ -265,3 +265,16 @@ Shared objects are initialized before participating processes run; the
 canonical example uses zero-initialized guards and semaphore counts and loads
 the same program twice. Its compare-and-swap assigns the first role and the
 two semaphores produce the deterministic console sequence `ABC`.
+
+Examples 15–18 add the read-only observation convention
+`syncProcessCount=N` and `syncWaitFor[N]`. The canonical role-claim protocol
+yields once after assigning each role, so `role == PID - 1`. A zero wait-for
+entry means no edge; any other value is the target PID. Owner-based locks use
+these PID edges, while semaphore waits remain visible through their guard and
+count words. Example 19 exposes its
+Available/Work vectors, Maximum/Allocation/Need matrices, Finish vector, safe
+sequence, and counts through the corresponding `bank…` shared symbols.
+`SynchronizationModel` resolves these symbols through the retained `Program`
+metadata and reads the physical shared frame without guest execution, logical
+time changes, or TLB lookups. The Swing tab only renders the resulting
+immutable snapshot.

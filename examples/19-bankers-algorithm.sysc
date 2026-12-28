@@ -1,0 +1,93 @@
+__shared int syncProcessCount = 1;
+__shared int syncWaitFor[1];
+__shared int bankProcessCount = 3;
+__shared int bankResourceCount = 2;
+__shared int bankAvailable[2];
+__shared int bankWork[2];
+__shared int bankMaximum[6];
+__shared int bankAllocation[6];
+__shared int bankNeed[6];
+__shared int bankFinish[3];
+__shared int bankSafe[3];
+__shared int bankSafeLength;
+__shared int bankSafeResult;
+
+char output;
+
+void writeChar(char value) {
+  output = value;
+  asm {
+    mov eax, 2
+    mov ebx, output
+    mov ecx, 1
+    int 0x80
+  }
+}
+
+void initializeBank() {
+  bankAvailable[0] = 1;
+  bankAvailable[1] = 1;
+  bankMaximum[0] = 2;
+  bankMaximum[1] = 2;
+  bankMaximum[2] = 1;
+  bankMaximum[3] = 2;
+  bankMaximum[4] = 2;
+  bankMaximum[5] = 1;
+  bankAllocation[0] = 1;
+  bankAllocation[1] = 0;
+  bankAllocation[2] = 0;
+  bankAllocation[3] = 1;
+  bankAllocation[4] = 0;
+  bankAllocation[5] = 0;
+}
+
+int bankSafety() {
+  int process;
+  int resource;
+  int found;
+  for (process = 0; process < 3; process = process + 1) {
+    bankFinish[process] = 0;
+    for (resource = 0; resource < 2; resource = resource + 1) {
+      bankNeed[process * 2 + resource] =
+          bankMaximum[process * 2 + resource]
+          - bankAllocation[process * 2 + resource];
+    }
+  }
+  bankWork[0] = bankAvailable[0];
+  bankWork[1] = bankAvailable[1];
+  bankSafeLength = 0;
+  while (bankSafeLength < 3) {
+    found = 0;
+    for (process = 0; process < 3; process = process + 1) {
+      if (bankFinish[process] == 0) {
+        if (bankNeed[process * 2] <= bankWork[0]) {
+          if (bankNeed[process * 2 + 1] <= bankWork[1]) {
+            bankFinish[process] = 1;
+            bankSafe[bankSafeLength] = process;
+            bankSafeLength = bankSafeLength + 1;
+            bankWork[0] = bankWork[0] + bankAllocation[process * 2];
+            bankWork[1] = bankWork[1] + bankAllocation[process * 2 + 1];
+            found = 1;
+          }
+        }
+      }
+    }
+    if (found == 0) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+int main() {
+  int safe;
+  initializeBank();
+  safe = bankSafety();
+  bankSafeResult = safe;
+  if (safe == 1) {
+    writeChar('S');
+    return 0;
+  }
+  writeChar('X');
+  return 1;
+}
