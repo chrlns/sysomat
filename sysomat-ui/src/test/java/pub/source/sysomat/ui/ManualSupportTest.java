@@ -52,14 +52,18 @@ class ManualSupportTest {
     @Test
     void logicalPagesRetainTheirIdsAcrossLanguages() throws Exception {
         try (ManualSupport.Bundle bundle = ManualSupport.open(Locale.GERMAN)) {
-            assertEquals(List.of("index", "getting-started", "user-interface"),
-                    bundle.pageIds());
+            assertEquals(List.of("index", "getting-started", "user-interface",
+                    "legacy"), bundle.pageIds());
             Path english = bundle.page("getting-started", Locale.ENGLISH);
             assertEquals("getting-started-en.html",
                     english.getFileName().toString());
             assertEquals("getting-started", bundle.pageId(english));
             assertEquals(Locale.ENGLISH, bundle.localeOf(english));
             assertEquals(bundle.page("getting-started-en.html"), english);
+            Path legacy = bundle.page("legacy", Locale.ENGLISH);
+            assertEquals(ManualSupport.LEGACY_ENGLISH_PAGE,
+                    legacy.getFileName().toString());
+            assertEquals("legacy", bundle.pageId(legacy));
         }
     }
 

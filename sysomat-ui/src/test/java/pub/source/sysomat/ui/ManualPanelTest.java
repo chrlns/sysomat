@@ -106,6 +106,22 @@ class ManualPanelTest {
         }
     }
 
+    @Test
+    void legacyPageSurvivesLanguageSwitch() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            JComboBox<?> selector = (JComboBox<?>) panel.getComponent(0);
+            selector.setSelectedItem("legacy");
+            assertEquals(ManualSupport.LEGACY_GERMAN_PAGE,
+                    panel.currentPage().getFileName().toString());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            assertEquals(ManualSupport.LEGACY_ENGLISH_PAGE,
+                    panel.currentPage().getFileName().toString());
+            assertEquals("legacy", selector.getSelectedItem());
+        }
+    }
+
     private static int anchorOffset(ManualPanel panel, String anchor) {
         HTMLDocument document = (HTMLDocument) panel.editorPane()
                 .getDocument();

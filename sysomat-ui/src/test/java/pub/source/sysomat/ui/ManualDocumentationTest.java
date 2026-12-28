@@ -72,6 +72,29 @@ class ManualDocumentationTest {
         assertEquals(german, english);
     }
 
+    @Test
+    void exportedListItemsKeepContinuationLines() throws Exception {
+        Path directory = manualDirectory();
+        String german = Files.readString(directory.resolve("index.html"));
+        String english = Files.readString(directory.resolve("index-en.html"));
+        List<String> germanItems = List.of(
+                "<li><a href=\"getting-started.html\">Erste Schritte</a>: "
+                        + "Voraussetzungen, Build, Start und Beispielprüfung.</li>",
+                "<li><a href=\"user-interface.html\">Benutzeroberfläche</a>: "
+                        + "Menüs, Ausführungssteuerung, Ansichten, Status und Sitzungen.</li>");
+        List<String> englishItems = List.of(
+                "<li><a href=\"getting-started-en.html\">Getting started</a>: "
+                        + "requirements, build, start, and example verification.</li>",
+                "<li><a href=\"user-interface-en.html\">User interface</a>: "
+                        + "menus, execution controls, views, status, and sessions.</li>");
+        for (String item : germanItems) {
+            assertTrue(german.contains(item), item);
+        }
+        for (String item : englishItems) {
+            assertTrue(english.contains(item), item);
+        }
+    }
+
     private static List<Integer> headingLevels(String source) {
         List<Integer> levels = new ArrayList<>();
         Matcher matcher = HEADING.matcher(source);

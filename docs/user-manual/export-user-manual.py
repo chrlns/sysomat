@@ -167,8 +167,16 @@ def render(source: Path, language: str) -> str:
         if line.startswith("- "):
             items: list[str] = []
             while index < len(lines) and lines[index].startswith("- "):
-                items.append("<li>" + inline(lines[index][2:]) + "</li>")
+                item_lines = [lines[index][2:]]
                 index += 1
+                while (
+                    index < len(lines)
+                    and lines[index].startswith("  ")
+                    and lines[index].strip()
+                ):
+                    item_lines.append(lines[index].strip())
+                    index += 1
+                items.append("<li>" + inline(" ".join(item_lines)) + "</li>")
             body.append("<ul>" + "".join(items) + "</ul>")
             continue
         paragraph: list[str] = [line]
