@@ -57,4 +57,42 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <id>teavm</id>
+      <dependencies>
+        <dependency>
+          <groupId>org.teavm</groupId>
+          <artifactId>teavm-classlib</artifactId>
+          <scope>provided</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.teavm</groupId>
+            <artifactId>teavm-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>teavm-compile</id>
+                <goals>
+                  <goal>compile</goal>
+                </goals>
+                <phase>process-classes</phase>
+                <configuration>
+                  <mainClass>pub.source.sysomat.teavm.CoreTeaVmEntry</mainClass>
+                  <targetDirectory>${project.build.directory}/teavm</targetDirectory>
+                  <targetFileName>sysomat-core.js</targetFileName>
+                  <minifying>false</minifying>
+                  <debugInformationGenerated>false</debugInformationGenerated>
+                  <sourceMapsGenerated>false</sourceMapsGenerated>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

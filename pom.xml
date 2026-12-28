@@ -33,6 +33,7 @@
     <junit.version>5.10.2</junit.version>
     <archunit.version>1.3.0</archunit.version>
     <flatlaf.version>3.4.1</flatlaf.version>
+    <teavm.version>0.14.1</teavm.version>
   </properties>
 
   <dependencyManagement>
@@ -76,6 +77,11 @@
         <artifactId>flatlaf</artifactId>
         <version>${flatlaf.version}</version>
       </dependency>
+      <dependency>
+        <groupId>org.teavm</groupId>
+        <artifactId>teavm-classlib</artifactId>
+        <version>${teavm.version}</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
@@ -101,6 +107,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-javadoc-plugin</artifactId>
           <version>3.6.3</version>
+        </plugin>
+        <plugin>
+          <groupId>org.teavm</groupId>
+          <artifactId>teavm-maven-plugin</artifactId>
+          <version>${teavm.version}</version>
         </plugin>
       </plugins>
     </pluginManagement>

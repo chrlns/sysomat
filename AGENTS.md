@@ -31,7 +31,7 @@ Core packages: `machine`, `machine.cpu`, `machine.mmu`, `machine.devices`, `mach
 
 ### 3.2 Strict layers
 
-`sysomat-core` and `sysomat-lang` should later be translatable with TeaVM (Apache 2.0) without modifications. The following are forbidden there:
+`sysomat-core` and `sysomat-lang` are translatable with TeaVM (Apache 2.0) without modifications; the translation is verified by the `teavm` Maven profile (`mvn -q verify -Pteavm`, see `docs/teavm.md`). The following are forbidden there:
 
 - `java.awt`, `javax.swing`, `javafx.*`
 - `java.io.File`, `java.nio.file`, `java.net`

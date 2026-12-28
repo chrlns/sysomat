@@ -40,6 +40,7 @@ Requirements: JDK 21 or newer, Maven 3.9 or newer.
 
 ```sh
 mvn -q verify                                # full build
+mvn -q verify -Pteavm                        # full build + TeaVM translation check (core/lang)
 mvn -q -pl sysomat-core -am test             # test the kernel
 java -jar sysomat-dist/target/sysomat.jar    # start the application
 ```

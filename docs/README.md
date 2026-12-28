@@ -15,6 +15,7 @@ literature, and the developer notes:
 | `sysc-codegen.md` | SysC code generation and calling convention. |
 | `sysc-grammar.ebnf` | EBNF grammar of the SysC stage 1 language. |
 | `gui-smoke-tests.md` | Reproducible headless/Xvfb checks of the main window. |
+| `teavm.md` | TeaVM translation check for `sysomat-core` and `sysomat-lang`, including the forbidden-API boundaries (issue #25). |
 
 `AGENTS.md` (repository root) remains the binding architecture and working
 rules; `ISA.md` is the binding ISA profile. The T386-SX Programmer's
