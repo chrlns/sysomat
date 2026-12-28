@@ -274,16 +274,19 @@ final class PageFaultPanel extends JPanel {
 
     private void exportCsv() {
         JFileChooser chooser = exportChooser("pagefault.export.csv", "csv");
-        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+        if (DialogSupport.showSaveDialog(chooser, this, app.getMessages())
+                != JFileChooser.APPROVE_OPTION) {
             return;
         }
         try {
             Path target = PageFaultExport.withExtension(
                     chooser.getSelectedFile().toPath(), "csv");
             PageFaultExport.writeCsv(target, stats.toCsv());
-            JOptionPane.showMessageDialog(this, app.getMessages().get(
+            DialogSupport.showMessageDialog(this, app.getMessages().get(
                     "pagefault.export.success",
-                    target.toAbsolutePath().toString()));
+                    target.toAbsolutePath().toString()),
+                    app.getMessages().get("pagefault.export.success.title"),
+                    JOptionPane.INFORMATION_MESSAGE, app.getMessages());
         } catch (IOException failure) {
             showExportFailure(failure);
         }
@@ -291,7 +294,8 @@ final class PageFaultPanel extends JPanel {
 
     private void exportPng() {
         JFileChooser chooser = exportChooser("pagefault.export.png", "png");
-        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+        if (DialogSupport.showSaveDialog(chooser, this, app.getMessages())
+                != JFileChooser.APPROVE_OPTION) {
             return;
         }
         try {
@@ -300,9 +304,11 @@ final class PageFaultPanel extends JPanel {
             Path target = PageFaultExport.withExtension(
                     chooser.getSelectedFile().toPath(), "png");
             PageFaultExport.writePng(target, chart.render(width, height));
-            JOptionPane.showMessageDialog(this, app.getMessages().get(
+            DialogSupport.showMessageDialog(this, app.getMessages().get(
                     "pagefault.export.success",
-                    target.toAbsolutePath().toString()));
+                    target.toAbsolutePath().toString()),
+                    app.getMessages().get("pagefault.export.success.title"),
+                    JOptionPane.INFORMATION_MESSAGE, app.getMessages());
         } catch (IOException failure) {
             showExportFailure(failure);
         }
@@ -310,6 +316,8 @@ final class PageFaultPanel extends JPanel {
 
     private JFileChooser exportChooser(String titleKey, String extension) {
         JFileChooser chooser = new JFileChooser();
+        DialogSupport.configureFileChooser(chooser, app.getMessages(),
+                JFileChooser.SAVE_DIALOG);
         chooser.setDialogTitle(app.getMessages().get(titleKey));
         chooser.setAcceptAllFileFilterUsed(false);
         chooser.setFileFilter(new FileNameExtensionFilter(
@@ -318,10 +326,10 @@ final class PageFaultPanel extends JPanel {
     }
 
     private void showExportFailure(IOException failure) {
-        JOptionPane.showMessageDialog(this, app.getMessages().get(
+        DialogSupport.showMessageDialog(this, app.getMessages().get(
                 "pagefault.export.failed", failure.getMessage()),
                 app.getMessages().get("pagefault.export.failed.title"),
-                JOptionPane.ERROR_MESSAGE);
+                JOptionPane.ERROR_MESSAGE, app.getMessages());
     }
 
     private static String formatRate(Messages messages, double rate) {

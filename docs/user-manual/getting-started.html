@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erste Schritte</title>
+<style>
+:root { color-scheme: light; }
+body { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem;
+  font: 16px/1.5 system-ui, sans-serif; color: #17202a; }
+h1, h2, h3 { color: #123c69; line-height: 1.2; }
+h1 { border-bottom: 3px solid #123c69; padding-bottom: .4rem; }
+h2 { margin-top: 2.2rem; border-bottom: 1px solid #b8c4ce; padding-bottom: .25rem; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: #f1f4f6; padding: .1em .25em; }
+pre { overflow-x: auto; padding: 1rem; background: #f1f4f6;
+  border: 1px solid #d5dde3; border-radius: .3rem; }
+pre code { padding: 0; background: transparent; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid #b8c4ce; padding: .45rem .6rem;
+  text-align: left; vertical-align: top; }
+th { background: #e8eef3; }
+figure { margin: 1.5rem 0; }
+img { display: block; max-width: 100%; height: auto;
+  border: 1px solid #b8c4ce; }
+figcaption { margin-top: .4rem; color: #52606d; font-size: .9rem; }
+a { color: #075aa8; }
+@media print { body { max-width: none; margin: 0; } a { color: inherit; }
+  figure, table, pre { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Erste Schritte</h1>
+<a id="sec-requirements"></a>
+<h2>Voraussetzungen</h2>
+<ul><li>JDK 21 oder neuer</li><li>Maven 3.9 oder neuer</li><li>eine grafische Desktopumgebung für die Swing-Oberfläche</li></ul>
+<a id="sec-build"></a>
+<h2>Bauen</h2>
+<p>Führe den vollständigen Build im Wurzelverzeichnis des Repositories aus:</p>
+<pre><code class="language-sh">mvn -q verify
+</code></pre>
+<p>Der Build prüft alle Module und führt die Tests aus. Das startfähige FAT-JAR wird im Modul <code>sysomat-dist</code> erzeugt.</p>
+<a id="sec-start"></a>
+<h2>Starten</h2>
+<pre><code class="language-sh">java -jar sysomat-dist/target/sysomat.jar
+</code></pre>
+<p>Ein neues Fenster mit dem Demoprogramm wird geöffnet. Das Demoprogramm berechnet <code>10 + 20 - 5</code>, speichert das Ergebnis in <code>total</code> und springt anschließend wiederholt an den Anfang. Es gibt keine Konsolenausgabe; Register, Speicher und Ereignisansichten zeigen die Ausführung Schritt für Schritt.</p>
+<a id="sec-examples"></a>
+<h2>Beispielprüfung</h2>
+<p>Die kanonischen Beispiele und ihre erwarteten Endzustände stehen in <a href="../../examples/README.md"><code>examples/README.md</code></a>. Prüfe alle Beispiele mit:</p>
+<pre><code class="language-sh">mvn -q -pl sysomat-ui -am \
+  -Dtest=ExamplesTest,SyscExamplesTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+</code></pre>
+<a id="sec-next"></a>
+<h2>Weiter</h2>
+<p>Nach dem Start beschreibt die Seite <a href="user-interface.html">Benutzeroberfläche</a>, wie du Menüs, Ausführung und Sitzungen bedienst. Die englische Fassung beginnt auf <a href="getting-started-en.html">getting-started-en.md</a>.</p>
+</body>
+</html>

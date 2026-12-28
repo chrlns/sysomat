@@ -11,16 +11,21 @@
 package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
+import java.awt.Component;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JComboBox;
 import javax.swing.JEditorPane;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
@@ -31,15 +36,20 @@ import javax.swing.text.html.HTMLDocument;
 import javax.swing.text.html.HTMLEditorKit;
 import javax.swing.text.html.StyleSheet;
 
-/** A read-only HTML view of the packaged user manual. */
+/** A read-only HTML view of the packaged modular user manual. */
 final class ManualPanel extends JPanel implements AutoCloseable {
 
     private static final long serialVersionUID = 1L;
 
     private final JEditorPane editorPane;
+    private final JComboBox<String> pageSelector;
+    private final JScrollPane scrollPane;
     private Messages messages;
+    private Locale displayedLocale;
     private ManualSupport.Bundle bundle;
     private Path currentPage;
+    private Theme theme;
+    private boolean updatingPageSelector;
 
     /**
      * Creates a read-only manual view with the initially selected language.
@@ -48,15 +58,51 @@ final class ManualPanel extends JPanel implements AutoCloseable {
      * @throws IOException if the manual resources cannot be prepared
      */
     ManualPanel(Messages messages) throws IOException {
+        this(messages, Theme.WORKBENCH);
+    }
+
+    /**
+     * Creates a read-only manual view with the initial language and theme.
+     *
+     * @param messages messages for the initially selected language
+     * @param theme initial colour theme
+     * @throws IOException if the manual resources cannot be prepared
+     */
+    ManualPanel(Messages messages, Theme theme) throws IOException {
         super(new BorderLayout());
         this.messages = messages;
+        this.theme = theme == null ? Theme.WORKBENCH : theme;
+        this.displayedLocale = messages.getLocale();
         this.bundle = ManualSupport.open(messages.getLocale());
         this.editorPane = new JEditorPane();
         this.editorPane.setEditable(false);
         this.editorPane.setContentType("text/html");
         configureHtmlStyle(this.editorPane);
         this.editorPane.addHyperlinkListener(this::followLink);
-        add(new JScrollPane(editorPane), BorderLayout.CENTER);
+        this.pageSelector = new JComboBox<>(
+                bundle.pageIds().toArray(String[]::new));
+        this.pageSelector.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list,
+                    Object value, int index, boolean selected, boolean focused) {
+                super.getListCellRendererComponent(list, value, index, selected,
+                        focused);
+                if (value instanceof String id) {
+                    setText(Messages.forLocale(displayedLocale).get(
+                            "manual.page." + id));
+                }
+                RetroPalette palette = RetroPalette.forTheme(ManualPanel.this.theme);
+                setBackground(selected ? palette.panelRecessed()
+                        : palette.surface());
+                setForeground(selected ? palette.inkBright() : palette.ink());
+                return this;
+            }
+        });
+        this.pageSelector.addActionListener(event -> selectPage());
+        this.scrollPane = new JScrollPane(editorPane);
+        add(pageSelector, BorderLayout.NORTH);
+        add(scrollPane, BorderLayout.CENTER);
+        applyThemeColors();
         try {
             loadPage(bundle.currentPage());
         } catch (IOException | RuntimeException e) {
@@ -77,12 +123,39 @@ final class ManualPanel extends JPanel implements AutoCloseable {
         styles.addRule("h2 { font-size: 18pt; }");
         styles.addRule("h3 { font-size: 15pt; }");
         styles.addRule("pre { font-family: Monospaced; font-size: 12pt; }");
-        pane.setBackground(Color.WHITE);
-        pane.setForeground(new Color(0x17202A));
+    }
+
+    /** Applies the current palette without replacing the HTML document. */
+    private void applyThemeColors() {
+        RetroPalette palette = RetroPalette.forTheme(theme);
+        editorPane.setBackground(palette.surface());
+        editorPane.setForeground(palette.ink());
+        setBackground(palette.panel());
+        scrollPane.getViewport().setBackground(palette.surface());
+        pageSelector.setBackground(palette.surface());
+        pageSelector.setForeground(palette.ink());
+        HTMLEditorKit kit = (HTMLEditorKit) editorPane.getEditorKit();
+        StyleSheet styles = kit.getStyleSheet();
+        styles.addRule("body { background-color: " + hex(palette.surface())
+                + "; color: " + hex(palette.ink()) + "; }");
+        styles.addRule("a { color: " + hex(palette.accent()) + "; }");
+        pageSelector.repaint();
+        editorPane.repaint();
+    }
+
+    private static String hex(java.awt.Color color) {
+        return String.format(Locale.ROOT, "#%06X", color.getRGB() & 0xFFFFFF);
+    }
+
+    /** Changes the manual colours while retaining its document and view. */
+    void setTheme(Theme updated) {
+        theme = updated == null ? Theme.WORKBENCH : updated;
+        applyThemeColors();
     }
 
     /**
      * Switches the displayed manual when the application language changes.
+     * The current logical page is retained when it exists in the new language.
      *
      * @param updated current application messages
      * @throws IOException if the other language cannot be prepared
@@ -90,12 +163,19 @@ final class ManualPanel extends JPanel implements AutoCloseable {
     void setMessages(Messages updated) throws IOException {
         if (messages.getLocale().equals(updated.getLocale())) {
             messages = updated;
+            pageSelector.repaint();
             return;
         }
-        ManualSupport.Bundle replacement = ManualSupport.open(
-                updated.getLocale());
+        int caret = editorPane.getCaretPosition();
+        int vertical = scrollPane.getVerticalScrollBar().getValue();
+        int horizontal = scrollPane.getHorizontalScrollBar().getValue();
+        String pageId = bundle.pageId(currentPage);
+        Locale targetLocale = updated.getLocale();
+        ManualSupport.Bundle replacement = ManualSupport.open(targetLocale);
+        Path target = pageId == null ? replacement.currentPage()
+                : replacement.page(pageId, targetLocale);
         try {
-            loadPage(replacement, replacement.currentPage());
+            loadPage(replacement, target);
         } catch (IOException | RuntimeException e) {
             try {
                 replacement.close();
@@ -107,7 +187,32 @@ final class ManualPanel extends JPanel implements AutoCloseable {
         ManualSupport.Bundle previous = bundle;
         bundle = replacement;
         messages = updated;
-        previous.close();
+        displayedLocale = targetLocale;
+        try {
+            previous.close();
+        } finally {
+            updatePageSelector();
+            restoreViewState(caret, vertical, horizontal, replacement, target);
+        }
+    }
+
+    /** Restores the view after the replacement HTML document is laid out. */
+    private void restoreViewState(int caret, int vertical, int horizontal,
+            ManualSupport.Bundle expectedBundle, Path expectedPage) {
+        int maximum = editorPane.getDocument().getLength();
+        editorPane.setCaretPosition(Math.max(0, Math.min(caret, maximum)));
+        SwingUtilities.invokeLater(() -> {
+            if (bundle != expectedBundle || !expectedPage.equals(currentPage)) {
+                return;
+            }
+            setScrollValue(scrollPane.getVerticalScrollBar(), vertical);
+            setScrollValue(scrollPane.getHorizontalScrollBar(), horizontal);
+        });
+    }
+
+    private static void setScrollValue(JScrollBar bar, int value) {
+        int maximum = Math.max(0, bar.getMaximum() - bar.getVisibleAmount());
+        bar.setValue(Math.max(0, Math.min(value, maximum)));
     }
 
     /** Releases the temporary files held by this panel. */
@@ -136,8 +241,42 @@ final class ManualPanel extends JPanel implements AutoCloseable {
                     page.toUri().toURL());
         }
         currentPage = page;
+        Locale pageLocale = targetBundle.localeOf(page);
+        if (pageLocale != null) {
+            displayedLocale = pageLocale;
+        }
         if (targetBundle == bundle) {
+            updatePageSelector();
             editorPane.setCaretPosition(0);
+        }
+    }
+
+    private void selectPage() {
+        if (updatingPageSelector) {
+            return;
+        }
+        Object selected = pageSelector.getSelectedItem();
+        if (!(selected instanceof String id)) {
+            return;
+        }
+        try {
+            loadPage(bundle.page(id, displayedLocale));
+        } catch (IOException | RuntimeException e) {
+            showError(e);
+        }
+    }
+
+    private void updatePageSelector() {
+        String id = bundle.pageId(currentPage);
+        updatingPageSelector = true;
+        try {
+            if (id != null && bundle.pageIds().contains(id)) {
+                pageSelector.setSelectedItem(id);
+            } else {
+                pageSelector.setSelectedIndex(-1);
+            }
+        } finally {
+            updatingPageSelector = false;
         }
     }
 
@@ -160,22 +299,23 @@ final class ManualPanel extends JPanel implements AutoCloseable {
         if (slash >= 0) {
             pageName = pageName.substring(slash + 1);
         }
-        if (ManualSupport.GERMAN_PAGE.equals(pageName)
-                || ManualSupport.ENGLISH_PAGE.equals(pageName)) {
-            try {
-                loadPage(bundle.page(pageName));
-                if (hash >= 0) {
-                    scrollToAnchor(target.substring(hash + 1));
-                }
-            } catch (IOException e) {
-                showError(e);
+        try {
+            loadPage(bundle.page(pageName));
+            if (hash >= 0) {
+                scrollToAnchor(target.substring(hash + 1));
             }
-            return;
+        } catch (IllegalArgumentException e) {
+            showExternalNote();
+        } catch (IOException e) {
+            showError(e);
         }
-        JOptionPane.showMessageDialog(this,
+    }
+
+    private void showExternalNote() {
+        DialogSupport.showMessageDialog(this,
                 messages.get("manual.external.note"),
                 messages.get("manual.title"),
-                JOptionPane.INFORMATION_MESSAGE);
+                JOptionPane.INFORMATION_MESSAGE, messages);
     }
 
     private void scrollToAnchor(String anchor) {
@@ -211,8 +351,10 @@ final class ManualPanel extends JPanel implements AutoCloseable {
         }
     }
 
-    private void showError(IOException error) {
-        JOptionPane.showMessageDialog(this, String.valueOf(error.getMessage()),
-                messages.get("manual.failed"), JOptionPane.ERROR_MESSAGE);
+    private void showError(Exception error) {
+        DialogSupport.showMessageDialog(this,
+                ExceptionMessages.describe(error, messages),
+                messages.get("manual.failed"), JOptionPane.ERROR_MESSAGE,
+                messages);
     }
 }

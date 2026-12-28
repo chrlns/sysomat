@@ -203,9 +203,8 @@ final class EditorBuildManager {
             errorHandler.accept(e);
             return false;
         } catch (RuntimeException e) {
-            String detail = e.getMessage() == null ? e.toString()
-                    : e.getMessage();
-            errorHandler.accept(new ProgramBuildException(0, 0, detail, e));
+            errorHandler.accept(new ProgramBuildException(0, 0,
+                    ExceptionMessages.describe(e, model.getMessages()), e));
             return false;
         }
         controller.pauseAndWait();

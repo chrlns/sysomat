@@ -1,12 +1,12 @@
 # Sys-O-Mat examples / Sys-O-Mat-Beispiele
 
-This directory contains twelve logical examples in Assembler and SysC.
+This directory contains thirteen logical examples in Assembler and SysC.
 Some SysC examples need separate user and kernel-module files because the
 two translation modes are intentionally distinct. The canonical sources are
 this top-level directory; the end-to-end tests read them directly and do not
 keep duplicate copies.
 
-Dieses Verzeichnis enthält zwölf logische Beispiele in Assembler und SysC.
+Dieses Verzeichnis enthält dreizehn logische Beispiele in Assembler und SysC.
 Manche SysC-Beispiele benötigen getrennte Dateien für Nutzerprogramm und
 Kernelmodul, weil die beiden Übersetzungsmodi bewusst getrennt sind. Die
 kanonischen Quellen liegen in diesem Verzeichnis auf oberster Ebene; die
@@ -62,6 +62,7 @@ und die CPU ist STOPPED.
 | 10 | `10-replacement-user.sysc`, `10-replacement-victim.sysc` | The guest `page_victim` implements FIFO. Console `O` proves that the value survived eviction and reload; four served faults, two evictions, two guest calls, no fallback; `exit(0)`; stopped. / Das Gast-`page_victim` implementiert FIFO. Konsole `O` belegt, dass der Wert Verdrängung und Neuladen überstanden hat; vier bediente Fehler, zwei Verdrängungen, zwei Gast-Aufrufe, kein Fallback; `exit(0)`; stopped. |
 | 11 | `11-page-fault-handler-user.sysc`, `11-page-fault-handler.sysc` | The guest `__interrupt(14)` handler walks page tables and uses the swap device itself. Console `O`; Java served-fault count 0; module counters: 4 faults, 2 evictions, 2 loaded pages; `exit(0)`; stopped. / Der Gast-Handler `__interrupt(14)` geht Seitentabellen selbst durch und nutzt das Swap-Gerät. Konsole `O`; Java-Zähler für bediente Fehler 0; Modulzähler: 4 Fehler, 2 Verdrängungen, 2 geladene Seiten; `exit(0)`; stopped. |
 | 12 | `12-ring3-conflict.asm` | `out` is privileged in ring 3. The process aborts with #GP, vector 13 and error code 0, before any console output; stopped after the last process ends. / `out` ist in Ring 3 privilegiert. Der Prozess bricht mit #GP, Vektor 13 und Fehlercode 0 vor jeder Konsolenausgabe ab; stopped nach dem Ende des letzten Prozesses. |
+| 13 | `13-structs-u32.sysc` | Struct fields and strict `u32` division produce `exit(0)`; stopped. / Struct-Felder und strikte `u32`-Division führen zu `exit(0)`; stopped. |
 
 In examples 10 and 11, `O` is the success character; `X` would report that
 the reloaded value was wrong. SysC deliberately has no source comments in

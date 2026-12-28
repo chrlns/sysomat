@@ -13,9 +13,10 @@ package pub.source.sysomat.lang.sysc;
 import java.util.Objects;
 
 /**
- * A SysC type reference (AGENTS.md section 5, stage 1): {@code void},
- * {@code char}, {@code int}, pointers to those and one-dimensional
- * arrays. There are no structs, no unsigned types and no floats.
+ * A SysC type reference: {@code void}, {@code char}, {@code int},
+ * the strict 32-bit unsigned {@code u32}, named structs, pointers,
+ * and one-dimensional arrays. Structs have scalar or pointer fields;
+ * there are no struct methods or floats.
  *
  * <p>An array is a type with a non-negative {@link #getArraySize()};
  * a pointer is a {@link Kind#POINTER} type with an element type. Both
@@ -32,6 +33,10 @@ public final class SyscType {
         CHAR,
         /** Four bytes, signed. */
         INT,
+        /** Four bytes, strict unsigned arithmetic and comparisons. */
+        U32,
+        /** A named struct with a {@link SyscStruct} layout. */
+        STRUCT,
         /** A pointer; the pointed-to type is {@link SyscType#getElementType()}. */
         POINTER
     }
@@ -39,27 +44,57 @@ public final class SyscType {
     private final Kind kind;
     private final SyscType elementType;
     private final int arraySize;
+    private final SyscStruct struct;
 
     private SyscType(Kind kind, SyscType elementType, int arraySize) {
+        this(kind, elementType, arraySize, null);
+    }
+
+    private SyscType(Kind kind, SyscType elementType, int arraySize, SyscStruct struct) {
         this.kind = kind;
         this.elementType = elementType;
         this.arraySize = arraySize;
+        this.struct = struct;
     }
 
     /**
-     * A {@code void}, {@code char} or {@code int} type.
+     * A {@code void}, {@code char}, {@code int} or {@code u32} type.
      *
-     * @param kind the base kind, not {@link Kind#POINTER}
+     * @param kind the base kind, not {@link Kind#POINTER} or {@link Kind#STRUCT}
      * @return the type for the given base kind
      * @throws IllegalArgumentException if {@code kind} is
-     *         {@link Kind#POINTER}; pointer types are created with
-     *         {@link #pointerTo(SyscType)}
+     *         {@link Kind#POINTER} or {@link Kind#STRUCT}; pointer types are
+     *         created with {@link #pointerTo(SyscType)} and struct types with
+     *         {@link #ofStruct(SyscStruct)}
      */
     public static SyscType of(Kind kind) {
         if (kind == Kind.POINTER) {
             throw new IllegalArgumentException("pointer type needs an element type");
         }
+        if (kind == Kind.STRUCT) {
+            throw new IllegalArgumentException("struct type needs declaration metadata");
+        }
         return new SyscType(kind, null, -1);
+    }
+
+    /**
+     * A type referring to a named struct declaration.
+     *
+     * @param struct the struct declaration and layout
+     * @return the struct type
+     */
+    public static SyscType ofStruct(SyscStruct struct) {
+        return new SyscType(Kind.STRUCT, null, -1,
+                Objects.requireNonNull(struct, "struct"));
+    }
+
+    /**
+     * Returns the struct declaration for a struct type.
+     *
+     * @return the struct metadata, or {@code null} for other types
+     */
+    public SyscStruct getStruct() {
+        return struct;
     }
 
     /**
@@ -84,7 +119,7 @@ public final class SyscType {
         if (size < 0) {
             throw new IllegalArgumentException("array size must not be negative");
         }
-        return new SyscType(kind, elementType, size);
+        return new SyscType(kind, elementType, size, struct);
     }
 
     /**
@@ -138,6 +173,9 @@ public final class SyscType {
         if (kind == Kind.POINTER) {
             return new SyscType(Kind.POINTER, elementType, -1);
         }
+        if (kind == Kind.STRUCT) {
+            return ofStruct(struct);
+        }
         return of(kind);
     }
 
@@ -156,18 +194,22 @@ public final class SyscType {
     }
 
     /**
-     * The size in bytes of one value of this type.
+     * The size in bytes of one scalar or struct value, or of one element
+     * when this is an array type.
      *
-     * @return 1 for {@code char}, 4 for {@code int} and pointers,
-     *         0 for {@code void}
+     * @return 1 for {@code char}, 4 for {@code int}, {@code u32} and
+     *         pointers, the declared size for structs, and 0 for {@code void}
      */
     public int byteSize() {
         switch (kind) {
             case CHAR:
                 return 1;
             case INT:
+            case U32:
             case POINTER:
                 return 4;
+            case STRUCT:
+                return struct.byteSize();
             case VOID:
             default:
                 return 0;
@@ -195,6 +237,10 @@ public final class SyscType {
                 return "char";
             case INT:
                 return "int";
+            case U32:
+                return "u32";
+            case STRUCT:
+                return "struct " + struct.getName();
             case POINTER:
             default:
                 return elementType.baseDescribe() + "*";
@@ -230,7 +276,8 @@ public final class SyscType {
         SyscType that = (SyscType) other;
         return kind == that.kind
                 && arraySize == that.arraySize
-                && Objects.equals(elementType, that.elementType);
+                && Objects.equals(elementType, that.elementType)
+                && Objects.equals(structName(), that.structName());
     }
 
     /**
@@ -240,6 +287,10 @@ public final class SyscType {
      */
     @Override
     public int hashCode() {
-        return Objects.hash(kind, elementType, arraySize);
+        return Objects.hash(kind, elementType, arraySize, structName());
+    }
+
+    private String structName() {
+        return struct == null ? null : struct.getName();
     }
 }

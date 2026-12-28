@@ -4,7 +4,10 @@ Verbindlich für Lexer, Parser und Semantik (AGENTS.md Abschnitt 5,
 Aufgabe T6.1). Alle Token tragen Zeile und Spalte für Fehlermeldungen.
 
 ```ebnf
-unit          = { global } ;
+unit          = { structDecl | global } ;
+
+structDecl    = "struct" IDENT "{" { fieldDecl } "}" ";" ;
+fieldDecl     = type IDENT ";" ;
 
 global        = function | globalDecl ;
 
@@ -18,11 +21,11 @@ param         = type IDENT ;
 globalDecl    = type IDENT [ arraySuffix | "=" expr ] ";" ;
 arraySuffix   = "[" unsigned "]" ;
 
-(* Typen: int (32 Bit vorzeichenbehaftet), char (8 Bit), void,
-   Zeiger und eindimensionale Arrays. Kein struct, kein unsigned,
-   kein float. *)
-type          = "void" | "char" | "int" | baseType "*" ;
-baseType      = "char" | "int" ;
+(* Types: signed int, char, strict unsigned u32, void and named
+   structs. Pointers and one-dimensional arrays are declaration forms. *)
+type          = baseType [ "*" ] ;
+baseType      = "void" | "char" | "int" | "u32" | structType ;
+structType    = "struct" IDENT ;
 
 block         = "{" { statement } "}" ;
 
@@ -49,7 +52,7 @@ exprStmt      = expr ;
    (AGENTS.md 5) — das entscheidet die Semantik, nicht die Grammatik. *)
 expr          = assignment ;
 assignment    = logicOr | lvalue "=" assignment ;
-lvalue        = IDENT | postfix "[" expr "]" | unary "*" unary ;
+lvalue        = postfix | unary "*" unary ;
 logicOr       = logicAnd { "||" logicAnd } ;
 logicAnd      = bitor { "&&" bitor } ;
 bitor         = bitxor { "|" bitxor } ;
@@ -60,7 +63,7 @@ relational    = additive { ("<" | ">" | "<=" | ">=") additive } ;
 additive      = multiplicative { ("+" | "-") multiplicative } ;
 multiplicative = unary { ("*" | "/" | "%") unary } ;
 unary         = ("!" | "-" | "~" | "*" | "&") unary | postfix ;
-postfix       = primary { "[" expr "]" } ;
+postfix       = primary { "[" expr "]" | "." IDENT } ;
 primary       = unsigned | charLiteral | stringLiteral
               | IDENT [ "(" [ argList ] ")" ]
               | "(" expr ")" ;
@@ -74,11 +77,28 @@ IDENT         = <Buchstabe | "_"> { <Buchstabe | Ziffer | "_"> } ;
 
 ## Hinweise
 
+- A struct tag must be declared before it is used. Fields are scalar or
+  pointer values only: no arrays, nested struct values, or `void` fields.
+  Struct declarations require at least one field and a trailing semicolon.
+  Struct array byte sizes must fit the generator's signed 32-bit storage
+  calculation.
+- The supported struct subset has no methods, whole-struct assignment or
+  initializers, whole-struct expressions, struct return values, or struct
+  parameters. Pointers and one-dimensional arrays of structs are supported;
+  use `(*p).field` for a pointer to a struct.
+- `u32` is a distinct 32-bit unsigned type. Arithmetic and comparisons do
+  not mix `u32` variables with `int` or `char` variables. An integer literal
+  next to a `u32` operand is treated as `u32` in arithmetic and comparisons;
+  direct literals remain valid for assignment, arguments, and returns.
+  `u32` division and remainder use unsigned machine instructions, and
+  relational comparisons are unsigned. `u32` indices and pointer offsets
+  are rejected.
 - `void` nur als Rückgabetyp; keine `void`-Variablen, keine
   `void`-Ausdrücke.
 - Arrays entstehen nur in Deklarationen (`int a[10];`); im Ausdruck
   verweist ein Array-Name auf sein erstes Element (`a[2]`,
-  Zeigerarithmetik in der Semantik).
+  Zeigerarithmetik in der Semantik). Array-Initialisierer wie
+  `int a[2] = 1;` werden semantisch abgelehnt.
 - String-Literale liegen im Datensegment und verweisen auf `char*`.
 - `__interrupt(n)` markiert eine Funktion als IDT-Handler für Vektor
   `n` (T6.5); `__kernel` markiert Ring-0-Code (T6.5).

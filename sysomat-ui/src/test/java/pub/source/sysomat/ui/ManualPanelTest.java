@@ -18,6 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import javax.swing.JComboBox;
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
@@ -72,11 +75,11 @@ class ManualPanelTest {
     void hyperlinkNavigatesToIdAnchor() throws Exception {
         try (ManualPanel panel = new ManualPanel(
                 Messages.forLocale(Locale.GERMAN))) {
-            int expected = anchorOffset(panel, "sec-instructions");
+            int expected = anchorOffset(panel, "sec-overview");
             assertTrue(expected > 0, "test anchor is missing");
             HyperlinkEvent event = new HyperlinkEvent(panel.editorPane(),
                     HyperlinkEvent.EventType.ACTIVATED, null,
-                    "#sec-instructions");
+                    "#sec-overview");
             SwingUtilities.invokeAndWait(() -> {
                 for (HyperlinkListener listener
                         : panel.editorPane().getHyperlinkListeners()) {
@@ -87,6 +90,87 @@ class ManualPanelTest {
             SwingUtilities.invokeAndWait(() -> panel.editorPane()
                     .getDocument().getLength());
             assertEquals(expected, panel.editorPane().getCaretPosition());
+        }
+    }
+
+    @Test
+    void languageAndThemeChangesRetainViewState() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN), Theme.PHOSPHOR)) {
+            int caret = Math.min(120, panel.editorPane().getDocument().getLength());
+            assertTrue(caret > 0);
+            panel.editorPane().setCaretPosition(caret);
+            JScrollPane scroll = (JScrollPane) panel.getComponent(1);
+            JScrollBar vertical = scroll.getVerticalScrollBar();
+            vertical.setMaximum(1000);
+            vertical.setVisibleAmount(100);
+            vertical.setValue(250);
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    panel.editorPane().getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.ink(),
+                    panel.editorPane().getForeground());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            SwingUtilities.invokeAndWait(() -> panel.editorPane()
+                    .getDocument().getLength());
+            assertEquals(caret, panel.editorPane().getCaretPosition());
+            assertEquals(250, vertical.getValue());
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    panel.editorPane().getBackground());
+
+            panel.setTheme(Theme.WORKBENCH);
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    panel.editorPane().getBackground());
+            assertEquals(RetroPalette.WORKBENCH.ink(),
+                    panel.editorPane().getForeground());
+            assertEquals(caret, panel.editorPane().getCaretPosition());
+        }
+    }
+
+    @Test
+    void pageSelectorNavigatesAndLanguageSwitchKeepsPage() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            JComboBox<?> selector = (JComboBox<?>) panel.getComponent(0);
+            selector.setSelectedItem("user-interface");
+            assertEquals("user-interface.html",
+                    panel.currentPage().getFileName().toString());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            assertEquals("user-interface-en.html",
+                    panel.currentPage().getFileName().toString());
+        }
+    }
+
+    @Test
+    void syscReferencePageSurvivesLanguageSwitch() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            JComboBox<?> selector = (JComboBox<?>) panel.getComponent(0);
+            selector.setSelectedItem("sysc-reference");
+            assertEquals("sysc-reference.html",
+                    panel.currentPage().getFileName().toString());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            assertEquals("sysc-reference-en.html",
+                    panel.currentPage().getFileName().toString());
+            assertEquals("sysc-reference", selector.getSelectedItem());
+        }
+    }
+
+    @Test
+    void legacyPageSurvivesLanguageSwitch() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            JComboBox<?> selector = (JComboBox<?>) panel.getComponent(0);
+            selector.setSelectedItem("legacy");
+            assertEquals(ManualSupport.LEGACY_GERMAN_PAGE,
+                    panel.currentPage().getFileName().toString());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            assertEquals(ManualSupport.LEGACY_ENGLISH_PAGE,
+                    panel.currentPage().getFileName().toString());
+            assertEquals("legacy", selector.getSelectedItem());
         }
     }
 

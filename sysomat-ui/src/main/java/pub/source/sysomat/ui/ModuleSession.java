@@ -227,11 +227,11 @@ final class ModuleSession {
                         "unknown module kind: " + entry.getKind());
             };
         } catch (ProgramBuildException e) {
-            throw rebuildFailure(entry, e.getDetail(), e, messages);
+            throw rebuildFailure(entry,
+                    ExceptionMessages.buildDetail(e, messages), e, messages);
         } catch (RuntimeException e) {
-            String detail = e.getMessage() == null ? e.toString()
-                    : e.getMessage();
-            throw rebuildFailure(entry, detail, e, messages);
+            throw rebuildFailure(entry,
+                    ExceptionMessages.describe(e, messages), e, messages);
         }
     }
 

@@ -63,6 +63,20 @@ class SyntaxHighlighterTest {
     }
 
     @Test
+    @DisplayName("SysC struct and unsigned keywords and field access are tokens")
+    void highlightsStructsAndUnsigned() {
+        String source = "struct Pair { int left; };\n"
+                + "u32 value = pair.left;\n";
+
+        List<SyntaxHighlighter.Token> tokens = SyntaxHighlighter.highlight(
+                source, ProgramEditorModel.Language.SYSC);
+
+        assertToken(source, tokens, "struct", SyntaxHighlighter.Kind.KEYWORD);
+        assertToken(source, tokens, "u32", SyntaxHighlighter.Kind.KEYWORD);
+        assertToken(source, tokens, ".", SyntaxHighlighter.Kind.OPERATOR);
+    }
+
+    @Test
     @DisplayName("incomplete input remains highlightable without exceptions")
     void incompleteInputIsTolerated() {
         assertDoesNotThrow(() -> SyntaxHighlighter.highlight(

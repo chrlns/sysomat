@@ -280,9 +280,9 @@ public abstract class SyscExpression {
         SUB,
         /** Multiplication. */
         MUL,
-        /** Signed division. */
+        /** Signed or unsigned division, according to the operand type. */
         DIV,
-        /** Signed remainder of division. */
+        /** Signed or unsigned remainder, according to the operand type. */
         MOD,
         /** Equality test. */
         EQ,
@@ -387,6 +387,41 @@ public abstract class SyscExpression {
          */
         public SyscExpression getValue() {
             return value;
+        }
+    }
+
+    /** A struct field access {@code base.field}. */
+    public static final class FieldAccess extends SyscExpression {
+        private final SyscExpression base;
+        private final String fieldName;
+
+        /**
+         * Creates a field access.
+         *
+         * @param base      the struct value expression
+         * @param fieldName the accessed field name
+         */
+        public FieldAccess(SyscExpression base, String fieldName) {
+            this.base = base;
+            this.fieldName = fieldName;
+        }
+
+        /**
+         * The base expression of the field access.
+         *
+         * @return the struct value expression
+         */
+        public SyscExpression getBase() {
+            return base;
+        }
+
+        /**
+         * The name of the accessed field.
+         *
+         * @return the accessed field name
+         */
+        public String getFieldName() {
+            return fieldName;
         }
     }
 

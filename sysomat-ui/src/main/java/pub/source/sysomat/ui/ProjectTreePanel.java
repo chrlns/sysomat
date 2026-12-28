@@ -292,10 +292,11 @@ final class ProjectTreePanel extends JPanel {
         if (selected == null || !selected.isEditable()) {
             return;
         }
-        Object choice = JOptionPane.showInputDialog(this,
+        Object choice = DialogSupport.showInputDialog(this,
                 messages().get("project.rename.message"),
                 messages().get("project.rename.title"),
-                JOptionPane.QUESTION_MESSAGE, null, null, selected.getName());
+                JOptionPane.QUESTION_MESSAGE, null, null, selected.getName(),
+                messages());
         String name = choice == null ? null : choice.toString();
         if (name == null || name.isBlank() || name.equals(selected.getName())) {
             return;
@@ -319,15 +320,16 @@ final class ProjectTreePanel extends JPanel {
         if (!appModel.canDeleteDocument(selected)) {
             String key = projectModel.getDocuments().size() <= 1
                     ? "project.delete.last" : "project.delete.installed";
-            JOptionPane.showMessageDialog(this, messages().get(key),
+            DialogSupport.showMessageDialog(this, messages().get(key),
                     messages().get("project.delete.title"),
-                    JOptionPane.WARNING_MESSAGE);
+                    JOptionPane.WARNING_MESSAGE, messages());
             return;
         }
-        int choice = JOptionPane.showConfirmDialog(this,
+        int choice = DialogSupport.showConfirmDialog(this,
                 messages().get("project.delete.message", selected.getName()),
                 messages().get("project.delete.title"),
-                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE,
+                messages());
         if (choice != JOptionPane.YES_OPTION) {
             return;
         }
@@ -342,8 +344,8 @@ final class ProjectTreePanel extends JPanel {
     }
 
     private void showDocumentError(String title, String detail) {
-        JOptionPane.showMessageDialog(this, String.valueOf(detail), title,
-                JOptionPane.ERROR_MESSAGE);
+        DialogSupport.showMessageDialog(this, String.valueOf(detail), title,
+                JOptionPane.ERROR_MESSAGE, messages());
     }
 
     /** Opens the language choice for a new document. */
@@ -351,12 +353,13 @@ final class ProjectTreePanel extends JPanel {
         String assembler = messages().get("editor.language.assembler");
         String sysc = messages().get("editor.language.sysc");
         ProgramEditorModel.Language initial = defaultLanguage();
-        Object choice = JOptionPane.showInputDialog(this,
+        Object choice = DialogSupport.showInputDialog(this,
                 messages().get("project.new.language.message"),
                 messages().get("project.new.language.title"),
                 JOptionPane.QUESTION_MESSAGE, null,
                 new String[] {assembler, sysc},
-                initial == ProgramEditorModel.Language.SYSC ? sysc : assembler);
+                initial == ProgramEditorModel.Language.SYSC ? sysc : assembler,
+                messages());
         if (assembler.equals(choice)) {
             newDocument(ProgramEditorModel.Language.ASSEMBLER);
         } else if (sysc.equals(choice)) {
@@ -456,12 +459,15 @@ final class ProjectTreePanel extends JPanel {
 
     private void chooseDocument() {
         JFileChooser chooser = new JFileChooser();
+        DialogSupport.configureFileChooser(chooser, messages(),
+                JFileChooser.OPEN_DIALOG);
         chooser.setDialogTitle(messages().get("project.open.title"));
         chooser.setFileFilter(new FileNameExtensionFilter(
                 messages().get("editor.filter.source"), "asm", "sysc"));
         chooser.setCurrentDirectory(
                 appModel.getFileDialogModel().getOpenDirectory());
-        if (chooser.showOpenDialog(SwingUtilities.getWindowAncestor(this))
+        if (DialogSupport.showOpenDialog(chooser,
+                SwingUtilities.getWindowAncestor(this), messages())
                 != JFileChooser.APPROVE_OPTION) {
             return;
         }
@@ -470,11 +476,11 @@ final class ProjectTreePanel extends JPanel {
             open(file);
             appModel.getFileDialogModel().rememberOpenedFile(file);
         } catch (IOException | RuntimeException e) {
-            String detail = e.getMessage() == null ? e.toString() : e.getMessage();
-            JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this),
-                    messages().get("project.open.failed", detail),
+            String detail = ExceptionMessages.describe(e, messages());
+            DialogSupport.showMessageDialog(
+                    SwingUtilities.getWindowAncestor(this), detail,
                     messages().get("project.open.failed.title"),
-                    JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.ERROR_MESSAGE, messages());
         }
     }
 

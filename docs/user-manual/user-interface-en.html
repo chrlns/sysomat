@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User Interface</title>
+<style>
+:root { color-scheme: light; }
+body { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem;
+  font: 16px/1.5 system-ui, sans-serif; color: #17202a; }
+h1, h2, h3 { color: #123c69; line-height: 1.2; }
+h1 { border-bottom: 3px solid #123c69; padding-bottom: .4rem; }
+h2 { margin-top: 2.2rem; border-bottom: 1px solid #b8c4ce; padding-bottom: .25rem; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: #f1f4f6; padding: .1em .25em; }
+pre { overflow-x: auto; padding: 1rem; background: #f1f4f6;
+  border: 1px solid #d5dde3; border-radius: .3rem; }
+pre code { padding: 0; background: transparent; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid #b8c4ce; padding: .45rem .6rem;
+  text-align: left; vertical-align: top; }
+th { background: #e8eef3; }
+figure { margin: 1.5rem 0; }
+img { display: block; max-width: 100%; height: auto;
+  border: 1px solid #b8c4ce; }
+figcaption { margin-top: .4rem; color: #52606d; font-size: .9rem; }
+a { color: #075aa8; }
+@media print { body { max-width: none; margin: 0; } a { color: inherit; }
+  figure, table, pre { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>User Interface</h1>
+<a id="sec-window"></a>
+<h2>Window and menus</h2>
+<p>The main window contains a menu bar, execution controls, tabs, and a status bar. The manual opens in a separate, non-modal window.</p>
+<a id="sec-file-menu"></a>
+<h3>File</h3>
+<ul><li><strong>New</strong>: starts a fresh project and a new machine.</li><li><strong>Load session…</strong>: opens a saved <code>.sysomat</code> file.</li><li><strong>Save session…</strong>: saves the machine, project, modules, and settings.</li><li><strong>Exit</strong>: closes the window and stops the execution executor.</li></ul>
+<a id="sec-view-menu"></a>
+<h3>View</h3>
+<p><strong>Language</strong> switches German/English at runtime. <strong>Theme</strong> switches between Workbench and Phosphor. Technical register, assembler, and fault names remain unchanged.</p>
+<a id="sec-help-menu"></a>
+<h3>Help</h3>
+<p><strong>User manual (F1)</strong> opens this modular documentation with page selection. <strong>About</strong> shows the project description.</p>
+<a id="sec-execution"></a>
+<h2>Controlling execution</h2>
+<table><thead><tr><th>Control</th><th>Effect</th></tr></thead><tbody><tr><td>Step</td><td>Executes one instruction or one idle cycle.</td></tr><tr><td>Microstep</td><td>Only moves the event selection through the last manual step.</td></tr><tr><td>Run</td><td>Starts execution at the selected tempo.</td></tr><tr><td>Pause</td><td>Pauses execution.</td></tr><tr><td>Reset</td><td>Restores the last session baseline.</td></tr><tr><td>Tempo</td><td>Sets wall-clock pacing, not logical time.</td></tr></tbody></table>
+<p>Click a disassembly row, or select it with the keyboard, to toggle a breakpoint with <strong>Enter</strong> or <strong>Space</strong>.</p>
+<a id="sec-views"></a>
+<h2>Views</h2>
+<p>The tabs show, among other things, system overview, editor, registers, memory, and events. Detail views open the corresponding machine and process information; the central execution controls remain visible at the top.</p>
+<a id="sec-status"></a>
+<h2>Status and errors</h2>
+<p>The status bar shows execution and the last action. Errors appear in the editor and in localized dialogs; technical details are retained.</p>
+<a id="sec-sessions"></a>
+<h2>Saving and loading a session</h2>
+<p>Save with <strong>Ctrl+S</strong> and load with <strong>Ctrl+O</strong>. The <code>.sysomat</code> extension is added when needed. Loading restores the machine state, project documents, installed modules, event history, language, and theme.</p>
+<p>Return to the <a href="index-en.html">overview</a> or <a href="getting-started-en.html">getting started</a>. The German version starts at <a href="user-interface.html">user-interface.md</a>.</p>
+</body>
+</html>
