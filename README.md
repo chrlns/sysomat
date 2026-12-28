@@ -50,13 +50,19 @@ also contains the Maven command that verifies every example end to end.
 
 ### User manual
 
-The bilingual modular manual starts with the overview, getting started, and
-user-interface pages:
+The bilingual modular manual contains the overview, getting started,
+user-interface, and dedicated SysC reference pages:
 
 - [German as Markdown](docs/user-manual/index.md) /
   [HTML](docs/user-manual/index.html)
 - [English as Markdown](docs/user-manual/index-en.md) /
   [HTML](docs/user-manual/index-en.html)
+
+The dedicated SysC reference is available as
+[German Markdown](docs/user-manual/sysc-reference.md) /
+[HTML](docs/user-manual/sysc-reference.html) and
+[English Markdown](docs/user-manual/sysc-reference-en.md) /
+[HTML](docs/user-manual/sysc-reference-en.html).
 
 The complete previous manuals remain available as legacy references:
 [German](docs/user-manual/user-manual.md) /

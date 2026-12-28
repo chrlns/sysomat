@@ -31,7 +31,8 @@ class ManualDocumentationTest {
     private static final String[][] PAGE_PAIRS = {
             {"index.md", "index-en.md"},
             {"getting-started.md", "getting-started-en.md"},
-            {"user-interface.md", "user-interface-en.md"}
+            {"user-interface.md", "user-interface-en.md"},
+            {"sysc-reference.md", "sysc-reference-en.md"}
     };
     private static final Pattern HEADING = Pattern.compile(
             "(?m)^(#{1,6})\\s+");
@@ -73,6 +74,17 @@ class ManualDocumentationTest {
     }
 
     @Test
+    void syscReferenceExamplesAreCanonicalInBothLanguages() throws Exception {
+        Path directory = manualDirectory();
+        List<String> german = codeBlocks(Files.readString(
+                directory.resolve("sysc-reference.md")));
+        List<String> english = codeBlocks(Files.readString(
+                directory.resolve("sysc-reference-en.md")));
+        assertEquals(22, german.size(), "expected all SysC example blocks");
+        assertEquals(german, english);
+    }
+
+    @Test
     void exportedListItemsKeepContinuationLines() throws Exception {
         Path directory = manualDirectory();
         String german = Files.readString(directory.resolve("index.html"));
@@ -81,12 +93,18 @@ class ManualDocumentationTest {
                 "<li><a href=\"getting-started.html\">Erste Schritte</a>: "
                         + "Voraussetzungen, Build, Start und Beispielprüfung.</li>",
                 "<li><a href=\"user-interface.html\">Benutzeroberfläche</a>: "
-                        + "Menüs, Ausführungssteuerung, Ansichten, Status und Sitzungen.</li>");
+                        + "Menüs, Ausführungssteuerung, Ansichten, Status und Sitzungen.</li>",
+                "<li><a href=\"sysc-reference.html\">SysC-Referenz</a>: Sprache, "
+                        + "Datentypen, Structs, Zeiger, Funktionen, Kernel-Attribute, "
+                        + "Codegenerierung und Unterschiede zu C.</li>");
         List<String> englishItems = List.of(
                 "<li><a href=\"getting-started-en.html\">Getting started</a>: "
                         + "requirements, build, start, and example verification.</li>",
                 "<li><a href=\"user-interface-en.html\">User interface</a>: "
-                        + "menus, execution controls, views, status, and sessions.</li>");
+                        + "menus, execution controls, views, status, and sessions.</li>",
+                "<li><a href=\"sysc-reference-en.html\">SysC reference</a>: language, "
+                        + "types, structs, pointers, functions, kernel attributes, "
+                        + "code generation, and differences from C.</li>");
         for (String item : germanItems) {
             assertTrue(german.contains(item), item);
         }

@@ -40,8 +40,8 @@ class ManualSupportTest {
             assertTrue(Files.readString(german).contains("Inhaltsverzeichnis"));
             assertTrue(Files.readString(english).contains("Table of contents"));
             try (Stream<Path> files = Files.list(directory)) {
-                assertEquals(16, files.count(),
-                        "eight HTML pages and eight legacy PNG images expected");
+                assertEquals(18, files.count(),
+                        "ten HTML pages and eight legacy PNG images expected");
             }
             assertThrows(IllegalArgumentException.class,
                     () -> bundle.page("../outside.html"));
@@ -53,13 +53,17 @@ class ManualSupportTest {
     void logicalPagesRetainTheirIdsAcrossLanguages() throws Exception {
         try (ManualSupport.Bundle bundle = ManualSupport.open(Locale.GERMAN)) {
             assertEquals(List.of("index", "getting-started", "user-interface",
-                    "legacy"), bundle.pageIds());
+                    "sysc-reference", "legacy"), bundle.pageIds());
             Path english = bundle.page("getting-started", Locale.ENGLISH);
             assertEquals("getting-started-en.html",
                     english.getFileName().toString());
             assertEquals("getting-started", bundle.pageId(english));
             assertEquals(Locale.ENGLISH, bundle.localeOf(english));
             assertEquals(bundle.page("getting-started-en.html"), english);
+            Path sysc = bundle.page("sysc-reference", Locale.ENGLISH);
+            assertEquals("sysc-reference-en.html",
+                    sysc.getFileName().toString());
+            assertEquals("sysc-reference", bundle.pageId(sysc));
             Path legacy = bundle.page("legacy", Locale.ENGLISH);
             assertEquals(ManualSupport.LEGACY_ENGLISH_PAGE,
                     legacy.getFileName().toString());

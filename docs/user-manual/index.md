@@ -17,6 +17,8 @@ Serverkomponente.
   Beispielprüfung.
 - [Benutzeroberfläche](user-interface.md): Menüs, Ausführungssteuerung,
   Ansichten, Status und Sitzungen.
+- [SysC-Referenz](sysc-reference.md): Sprache, Datentypen, Structs, Zeiger,
+  Funktionen, Kernel-Attribute, Codegenerierung und Unterschiede zu C.
 
 <a id="sec-language"></a>
 

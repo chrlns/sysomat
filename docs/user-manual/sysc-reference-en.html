@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SysC reference</title>
+<style>
+:root { color-scheme: light; }
+body { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem;
+  font: 16px/1.5 system-ui, sans-serif; color: #17202a; }
+h1, h2, h3 { color: #123c69; line-height: 1.2; }
+h1 { border-bottom: 3px solid #123c69; padding-bottom: .4rem; }
+h2 { margin-top: 2.2rem; border-bottom: 1px solid #b8c4ce; padding-bottom: .25rem; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: #f1f4f6; padding: .1em .25em; }
+pre { overflow-x: auto; padding: 1rem; background: #f1f4f6;
+  border: 1px solid #d5dde3; border-radius: .3rem; }
+pre code { padding: 0; background: transparent; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid #b8c4ce; padding: .45rem .6rem;
+  text-align: left; vertical-align: top; }
+th { background: #e8eef3; }
+figure { margin: 1.5rem 0; }
+img { display: block; max-width: 100%; height: auto;
+  border: 1px solid #b8c4ce; }
+figcaption { margin-top: .4rem; color: #52606d; font-size: .9rem; }
+a { color: #075aa8; }
+@media print { body { max-width: none; margin: 0; } a { color: inherit; }
+  figure, table, pre { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>SysC reference</h1>
+<a id="sec-sysc-overview"></a>
+<h2>1. Purpose and translation model</h2>
+<p>SysC is the small, freestanding learning language of Sys-O-Mat stage 1. It is deliberately not a complete C implementation. A source file is parsed and checked semantically, translated to Teneon T386-SX assembler, assembled, and loaded into the simulated machine. User programs and kernel modules use the same language but different translation modes.</p>
+<p>Generated instructions have a fixed length of 16 bytes and are 16-byte aligned. Generated instruction lines carry a <code>; sysc &lt;line&gt;</code> comment with the one-based source line. Lines inside an <code>asm</code> block are copied verbatim and do not receive this generated source mapping.</p>
+<p>A minimal user program is:</p>
+<pre><code class="language-c">int main() {
+  return 42;
+}
+</code></pre>
+<p>Its generated entry and function body have this form:</p>
+<pre><code class="language-asm">section .text
+_start:
+    call main
+    mov ebx, eax    ; exit code from main
+    mov eax, 1      ; syscall exit
+    int 0x80
+    hlt
+main:
+    push ebp    ; sysc 1
+    mov ebp, esp    ; sysc 1
+    mov eax, 42    ; sysc 2
+    mov esp, ebp    ; sysc 2
+    pop ebp    ; sysc 2
+    ret    ; sysc 2
+    mov esp, ebp    ; sysc 1
+    pop ebp    ; sysc 1
+    ret    ; sysc 1
+</code></pre>
+<p>The generator emits an epilogue at every <code>return</code> and once more for fall-through. <code>_start</code> calls <code>main</code>, moves its result to the exit-code argument, invokes syscall 1 (<code>exit</code>), and stops with <code>hlt</code>. Kernel modules do not get a <code>_start</code> entry and do not require <code>main</code>.</p>
+<a id="sec-sysc-source"></a>
+<h2>2. Source text and literals</h2>
+<p>Identifiers begin with a letter or <code>_</code> and continue with letters, digits, or <code>_</code>. The reserved words are <code>int</code>, <code>char</code>, <code>u32</code>, <code>void</code>, <code>struct</code>, <code>if</code>, <code>else</code>, <code>while</code>, <code>for</code>, <code>return</code>, <code>asm</code>, <code>__kernel</code>, and <code>__interrupt</code>. Whitespace separates tokens; declarations, expression statements, and <code>return</code> statements end with <code>;</code>. Character and string literals cannot span a source line.</p>
+<ul><li>Integer literals are decimal and range from 0 to 4294967295. A negative value is written with unary <code>-</code>, not as part of the literal. Hexadecimal literals are available only as raw assembler text inside <code>asm</code> blocks. Leading zeroes do not select octal, and C suffixes such as <code>U</code> or <code>L</code> are not supported. <code>true</code>, <code>false</code>, and <code>nullptr</code> are not built-in literals.</li><li>A character literal contains exactly one character, for example <code>'A'</code>. Its value is in the range 0 to 255.</li><li>A string literal is a sequence of characters in double quotes. It produces a NUL-terminated byte sequence and has type <code>char*</code>.</li><li>SysC has no C-style source comments and no C-style escape-sequence processing. In particular, <code>\n</code> is not interpreted as a newline escape. Use a suitable character value or raw assembler when a special byte is required.</li></ul>
+<p>This example uses all three literal forms:</p>
+<pre><code class="language-c">int main() {
+  int decimal = 42;
+  char letter = &#x27;A&#x27;;
+  char* text = &quot;Hi&quot;;
+  return decimal + letter + text[1];
+}
+</code></pre>
+<p>Representative generated operations and data are:</p>
+<pre><code class="language-asm">mov eax, 42
+mov eax, 65
+mov eax, .Str1
+.Str1:
+    db 72, 105, 0
+</code></pre>
+<p>Frame setup, loads, and the exact label numbers depend on the complete program. The important mappings are decimal/character values to <code>mov eax, value</code>, string addresses to a data label, and string contents to <code>db</code> bytes followed by zero.</p>
+<a id="sec-sysc-types"></a>
+<h2>3. Types and declarations</h2>
+<table><thead><tr><th>Type or declaration form</th><th>Meaning and representation</th></tr></thead><tbody><tr><td><code>int</code></td><td>Signed 32-bit value; arithmetic and comparisons are signed unless a pointer rule applies.</td></tr><tr><td><code>char</code></td><td>Unsigned 8-bit value from 0 to 255; a scalar occupies a 4-byte slot, but loads and stores use the low byte.</td></tr><tr><td><code>u32</code></td><td>Distinct strict unsigned 32-bit type; arithmetic, division, remainder, and relational comparisons are unsigned.</td></tr><tr><td><code>void</code></td><td>Function return type only; it is not a variable value and cannot be used as an expression value.</td></tr><tr><td><code>T*</code></td><td>A 32-bit pointer to <code>T</code>; pointer assignment and comparison require compatible element types.</td></tr><tr><td><code>T[n]</code></td><td>A one-dimensional array with a positive decimal element count; the name decays to a pointer to its first element in expressions.</td></tr><tr><td><code>struct Name</code></td><td>A named struct declaration with scalar or pointer fields and a deterministic layout.</td></tr></tbody></table>
+<p><code>char</code> and <code>int</code> interconvert in arithmetic, assignment, arguments, and returns. <code>u32</code> does not implicitly mix with <code>int</code> or <code>char</code>. Pointers do not implicitly convert to or from integers. Conditions accept scalar numeric or pointer values; a zero value is false and a non-zero value is true.</p>
+<p>Arithmetic between <code>char</code> and <code>int</code> produces <code>int</code>. Assigning an <code>int</code> variable to <code>char</code> stores its low byte; only constant assignments are range-checked. At the ISA level, byte loads use <code>movzx</code> or <code>movsx</code>, byte stores use <code>mov [mem], al|bl|cl|dl</code>, and there is no general 8-bit register-to-register move. Device registers use aligned 32-bit accesses.</p>
+<p>Global and local declarations are supported, including nested lexical scopes. A local initializer is evaluated before the new name enters scope. Thus, in <code>int x = x;</code>, the initializer refers to an outer <code>x</code> if one exists.</p>
+<pre><code class="language-c">int global = 3;
+char* message = &quot;Hi&quot;;
+int main() {
+  int local = global;
+  char c = &#x27;A&#x27;;
+  u32 mask = 4294967295;
+  int values[3];
+  return local + c;
+}
+</code></pre>
+<p>Global scalar data is emitted in <code>.data</code>; an uninitialized global is zero-filled. A string initializer stores the address of its literal, as in <code>dd .Str1</code>. Local scalars receive frame slots, and an initializer emits a store such as <code>mov [ebp-4], eax</code>. Local variables are not zero-initialized. Array declarations reserve their element slots but do not emit initialization stores.</p>
+<p>Global initializers are intentionally limited to a number literal, a character literal, a string literal for <code>char*</code>, or a negated number literal. Expressions such as <code>1 + 2</code> or a variable reference are rejected even though they would be constant in some C implementations. Array initializers and whole-struct initializers are rejected. Address-of expressions are not accepted as global initializers. Constant assignments to <code>char</code> must fit 0 to 255; constant assignments to <code>u32</code> must fit 0 to 4294967295.</p>
+<a id="sec-sysc-structs"></a>
+<h2>4. Structs and field access</h2>
+<p>A struct tag must be declared before it is used. The declaration needs at least one field and a trailing semicolon. Fields may be scalar or pointer values; <code>void</code> fields, array fields, and nested struct values are rejected.</p>
+<pre><code class="language-c">struct Pair {
+  char tag;
+  int value;
+};
+
+struct Pair pair;
+struct Pair pairs[2];
+
+int main() {
+  struct Pair local;
+  struct Pair* p = &amp;pair;
+  pair.tag = 7;
+  pair.value = 40;
+  (*p).value = (*p).value + 2;
+  pairs[1].value = 9;
+  local.value = 1;
+  return (*p).value + pairs[1].value + local.value;
+}
+</code></pre>
+<p>For this declaration, <code>tag</code> has offset 0, <code>value</code> has offset 4, the complete size is 8 bytes, and the alignment is 4 bytes. Fields are aligned to their own size and the complete struct is aligned to its largest field alignment, including tail padding. This is a SysC layout rule, not a promise of binary compatibility with a platform C ABI.</p>
+<p>Field access uses <code>.</code> for a struct value and <code>(*p).field</code> for a struct pointer. The generator computes the field address as the struct base plus its byte offset. Representative instructions are:</p>
+<pre><code class="language-asm">add eax, 4
+mov eax, [eax]
+movzx eax, byte [eax]
+mov [eax], ecx
+mov [eax], cl
+</code></pre>
+<p>The 32-bit load/store forms apply to <code>int</code>, <code>u32</code>, and pointer fields. <code>char</code> fields use <code>movzx</code> for loads and a low-byte store. Global structs and struct arrays are zero-filled, including padding; local structs are not initialized.</p>
+<p>Arrays of structs scale by the complete struct size, including tail padding. For a five-byte struct, the generator uses a multiply rather than a shift:</p>
+<pre><code class="language-c">struct Bytes {
+  char a;
+  char b;
+  char c;
+  char d;
+  char e;
+};
+struct Bytes values[2];
+int main() {
+  values[1].e = 9;
+  return values[1].e;
+}
+</code></pre>
+<pre><code class="language-asm">mov edx, 5
+imul ecx, edx
+</code></pre>
+<p>The following struct operations are outside stage 1: whole-struct assignment, initialization, expressions, function parameters, and return values; struct methods; nested struct values; array fields; and the C <code>-&gt;</code> operator. Pointers and one-dimensional arrays of structs are supported. Struct array byte sizes must fit the generator's signed 32-bit storage calculation.</p>
+<a id="sec-sysc-expressions"></a>
+<h2>5. Expressions and operators</h2>
+<p>The precedence levels from lowest to highest are:</p>
+<table><thead><tr><th>Level</th><th>Operators and associativity</th></tr></thead><tbody><tr><td>Assignment</td><td><code>=</code>; right associative</td></tr><tr><td>Logical OR</td><td><code>||</code></td></tr><tr><td>Logical AND</td><td><code>&amp;&amp;</code></td></tr><tr><td>Bitwise OR</td><td><code>|</code></td></tr><tr><td>Bitwise XOR</td><td><code>^</code></td></tr><tr><td>Bitwise AND</td><td><code>&amp;</code></td></tr><tr><td>Equality</td><td><code>==</code>, <code>!=</code></td></tr><tr><td>Relational</td><td><code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code></td></tr><tr><td>Additive</td><td><code>+</code>, <code>-</code></td></tr><tr><td>Multiplicative</td><td><code>*</code>, <code>/</code>, <code>%</code></td></tr><tr><td>Unary</td><td><code>!</code>, <code>-</code>, <code>~</code>, <code>*</code>, <code>&amp;</code></td></tr><tr><td>Postfix and primary</td><td><code>[expr]</code>, <code>.field</code>, function calls, literals, names, and parentheses</td></tr></tbody></table>
+<p>Assignment targets are variables, indexed elements, dereferenced pointers, and struct fields. Arrays and whole structs are not assignment targets. An assignment used as an expression produces the assigned value.</p>
+<pre><code class="language-c">int main() {
+  int a = 7;
+  int b = 3;
+  int x = a + b * 2;
+  x = x - 1;
+  x = (x &amp; 6) | 1;
+  x = x ^ 3;
+  x = ~x;
+  int quotient = a / b;
+  int remainder = a % b;
+  if (a &gt; b &amp;&amp; b != 0 || !a) {
+    x = -x;
+  }
+  if (a &lt;= b || a &gt;= b || a == b) {
+    x = x + quotient + remainder;
+  }
+  return x;
+}
+</code></pre>
+<p>The generated mappings are systematic:</p>
+<table><thead><tr><th>Construct</th><th>Generated assembler behaviour</th></tr></thead><tbody><tr><td><code>+</code>, <code>-</code>, <code>*</code></td><td><code>add eax, ecx</code>, <code>sub eax, ecx</code>, or <code>imul eax, ecx</code>.</td></tr><tr><td>Signed <code>/</code>, <code>%</code></td><td><code>cdq</code> followed by <code>idiv ecx</code>; remainder moves <code>edx</code> to <code>eax</code>.</td></tr><tr><td>Unsigned <code>/</code>, <code>%</code></td><td><code>xor edx, edx</code> followed by <code>div ecx</code>; remainder moves <code>edx</code> to <code>eax</code>.</td></tr><tr><td><code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code></td><td><code>and</code>, <code>or</code>, <code>xor</code>, or <code>not</code> on the evaluated operands.</td></tr><tr><td><code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td><td><code>cmp</code> plus conditional jumps and <code>mov eax, 0</code> / <code>mov eax, 1</code>; there is no <code>setcc</code> instruction.</td></tr><tr><td><code>&amp;&amp;</code>, <code>||</code></td><td>Label branches implement short-circuit evaluation; the right operand is not evaluated when the result is already known.</td></tr><tr><td><code>!</code></td><td><code>test eax, eax</code> and a conditional branch produce 0 or 1.</td></tr><tr><td>Unary <code>-</code></td><td><code>neg eax</code>; it is rejected for <code>u32</code>.</td></tr><tr><td>Unary <code>*</code></td><td>A 32-bit load, or <code>movzx eax, byte [eax]</code> for a <code>char</code> element.</td></tr><tr><td>Unary <code>&amp;</code></td><td><code>lea</code> for a frame address or a data label for a global; <code>&amp;*p</code> is just <code>p</code>.</td></tr></tbody></table>
+<p>For binary operations, the left operand is evaluated into <code>eax</code> and pushed, the right operand is evaluated and copied to <code>ecx</code>, and the left operand is popped back before the operation. Division by zero or quotient overflow raises #DE on the simulated machine.</p>
+<p>The strict unsigned type has deliberately different mixing rules from C:</p>
+<pre><code class="language-c">int main() {
+  u32 a = 4294967295;
+  u32 b = 2;
+  u32 q = a / b;
+  u32 r = a % b;
+  u32 wrapped = a + 1;
+  if (q != 2147483647 || r != 1 || wrapped != 0) {
+    return 1;
+  }
+  return 0;
+}
+</code></pre>
+<p>Here <code>div</code> and unsigned conditional jumps are generated, and <code>a + 1</code> wraps to zero in 32 bits. A direct integer literal next to a <code>u32</code> operand is treated as <code>u32</code> in arithmetic and comparisons. Direct literals remain valid for assignment, arguments, and returns when their value fits. A <code>u32</code> variable cannot be mixed with an <code>int</code> or <code>char</code> variable, unary <code>-</code> is rejected for <code>u32</code>, and <code>u32</code> indices and pointer offsets are rejected. <code>u32</code> arrays, pointers, parameters, and return values use the ordinary 4-byte representation.</p>
+<a id="sec-sysc-control"></a>
+<h2>6. Statements and control flow</h2>
+<p>Blocks, empty statements, expression statements, local declarations, <code>if</code> with optional <code>else</code>, <code>while</code>, <code>for</code>, and <code>return</code> are supported. A <code>for</code> initializer may be an expression statement or a local declaration; its condition and step are optional.</p>
+<pre><code class="language-c">int main() {
+  int sum = 0;
+  for (int i = 0; i &lt; 3; i = i + 1) {
+    sum = sum + i;
+  }
+  while (sum &gt; 0) {
+    sum = sum - 1;
+    if (sum == 1) {
+      return sum;
+    } else {
+      sum = sum - 1;
+    }
+  }
+  ;
+  return 0;
+}
+</code></pre>
+<p>Conditions are evaluated into <code>eax</code>, followed by <code>test eax, eax</code> and conditional labels. A <code>while</code> jumps back to its condition after the body. A <code>for</code> emits its initializer once, tests the condition before each iteration, and emits the step after the body. Representative control instructions are:</p>
+<pre><code class="language-asm">test eax, eax
+jz .Lend
+jmp .Ltop
+</code></pre>
+<p>A value-returning function needs at least one <code>return</code> with a value; a <code>void</code> function uses bare <code>return;</code> and cannot return a value. The analyzer checks the presence of a value return, not every possible control-flow path. Return emits the function epilogue. <code>break</code>, <code>continue</code>, <code>do</code>/<code>while</code>, <code>switch</code>, and <code>goto</code> are not part of stage 1.</p>
+<a id="sec-sysc-pointers"></a>
+<h2>7. Pointers, arrays, and strings</h2>
+<p>Pointers are 32-bit addresses. Array names decay to the address of their first element. Indexing computes <code>base + index * element_size</code>; pointer addition and subtraction scale the numeric operand by that size, and pointer subtraction between compatible pointers divides the address difference by the element size.</p>
+<pre><code class="language-c">int main() {
+  int data[3];
+  int* p = &amp;data[1];
+  int* q = data;
+  *p = 7;
+  int difference = p - q;
+  q = q + 1;
+  return data[1] + difference;
+}
+</code></pre>
+<p>For <code>int</code> elements, representative generated instructions are:</p>
+<pre><code class="language-asm">lea eax, [ebp-12]
+shl ecx, 2
+add eax, ecx
+mov eax, [eax]
+sub eax, ecx
+sar eax, 2
+</code></pre>
+<p>The exact frame offset and label names depend on the surrounding function. Struct elements use their complete size; non-power-of-two sizes use <code>imul</code> for scaling and <code>idiv</code> for pointer difference.</p>
+<ul><li>Array bounds must be positive decimal values no greater than 2147483647, subject to the available storage. A direct non-negative integer literal index outside an array is rejected by the analyzer. Computed or non-constant indices are not checked at runtime in this stage.</li><li>The declaration grammar permits at most one <code>*</code>; pointer-to-pointer types are not part of stage 1. <code>n + p</code> is supported like <code>p + n</code>, but <code>n - p</code> is rejected. <code>u32</code> indices and pointer offsets are rejected. Pointer subtraction requires a pointer on the left and compatible pointer types on both sides.</li><li><code>&amp;array</code> is rejected; use the array name or <code>&amp;array[0]</code>. <code>&amp;*p</code> is accepted. Arrays cannot be assigned or initialized, and multi-dimensional arrays are not supported.</li><li>Relational pointer comparisons are unsigned and use the unsigned jump patterns. Equality and inequality compare the address values directly.</li></ul>
+<p>String literals provide a simple <code>char*</code> data sequence, not a C standard library string type:</p>
+<pre><code class="language-c">char* msg = &quot;Hi&quot;;
+int main() {
+  asm {
+    mov eax, 2
+    mov ebx, [msg]
+    mov ecx, 3
+    int 0x80
+  }
+  return 0;
+}
+</code></pre>
+<p>The generated data contains <code>msg: dd .Str1</code> and <code>.Str1: db 72, 105, 0</code>. The <code>asm</code> lines are passed through verbatim. <code>[msg]</code> loads the pointer stored in the global variable; <code>msg</code> without brackets denotes the storage location of that variable. Local variable names are not available inside <code>asm</code> blocks.</p>
+<a id="sec-sysc-functions"></a>
+<h2>8. Functions and calling convention</h2>
+<p>Functions are defined with a return type, name, parameter list, and body. There are no separate prototype declarations. Use <code>f()</code> for no parameters; <code>f(void)</code> is rejected because <code>void</code> is not a parameter type. Functions are collected before their bodies are checked, so recursion and calls to later definitions work.</p>
+<pre><code class="language-c">int add(int a, int b) {
+  return a + b;
+}
+
+int main() {
+  return add(1, 2);
+}
+</code></pre>
+<p>The call evaluates and pushes arguments from right to left. The first parameter is at <code>[ebp+8]</code>, the second at <code>[ebp+12]</code>, and so on. The caller removes the arguments with <code>add esp, 4*n</code>; the result is in <code>eax</code>. The callee preserves <code>ebx</code> and <code>ebp</code>; generated code uses <code>eax</code>, <code>ecx</code>, and <code>edx</code> as scratch registers.</p>
+<pre><code class="language-asm">mov eax, 2
+push eax
+mov eax, 1
+push eax
+call add
+add esp, 8
+</code></pre>
+<p>Every function starts with <code>push ebp; mov ebp, esp</code> and reserves local slots with <code>sub esp, 4*n</code>. Scalar locals use one slot, scalar arrays use one slot per element, and structs use enough slots for their complete rounded-up size. The epilogue is <code>mov esp, ebp; pop ebp; ret</code>, emitted at each return and at fall-through. Parameters and returns may use scalar or pointer types, but not whole structs. Non-void functions require a value return; void functions use bare returns and cannot return values.</p>
+<p>A user program uses <code>int main()</code> without parameters. The generator checks that <code>main</code> exists and has no parameters, then emits the <code>_start</code> sequence shown in section 1. Kernel modules omit this entry and its <code>main</code> requirement.</p>
+<a id="sec-sysc-kernel"></a>
+<h2>9. Kernel attributes and raw assembler</h2>
+<p><code>__kernel</code> marks an ordinary ring-0 function. <code>__interrupt(n)</code> marks an IDT handler and requires <code>void</code> return type, no parameters, and a unique decimal vector from 0 to 255. Both attributes are written before function definitions, not on variables. These attributes are accepted only in kernel-module mode; user-program generation rejects them.</p>
+<pre><code class="language-c">__kernel int answer() {
+  return 42;
+}
+
+__interrupt(32) void onTimer() {
+  return;
+}
+</code></pre>
+<p>A kernel module has no <code>_start</code>. Its canonical link-time <code>.text</code> origin is <code>0xE0000000</code>; the loader relocates the image into an assigned range in <code>0xE0000000..0xEFFFFFFF</code>. <code>__kernel</code> functions use the ordinary <code>ret</code> epilogue. An interrupt handler saves <code>eax</code>, <code>ecx</code>, and <code>edx</code> before the normal frame and restores them before <code>iret</code>:</p>
+<pre><code class="language-asm">push eax
+push ecx
+push edx
+push ebp
+mov ebp, esp
+mov esp, ebp
+pop ebp
+pop edx
+pop ecx
+pop eax
+iret
+</code></pre>
+<p>For vectors 8, 13, and 14, the generated epilogue also discards the machine's error-code word before <code>iret</code>. Vector <code>0x80</code> is installed with DPL 3 so ring-3 software interrupts can reach it; other vectors use DPL 0. A present guest IDT entry takes precedence over the Java handler. Module installation and reset are performed from the editor; reset restores the Java fallback and unloads the module.</p>
+<p>Raw assembler is available through <code>asm { ... }</code> in either translation mode:</p>
+<pre><code class="language-c">int counter;
+__kernel void bump() {
+  asm {
+    mov eax, [counter]
+    add eax, 1
+    mov [counter], eax
+  }
+}
+</code></pre>
+<p>The lines are not translated or given generated <code>; sysc</code> comments. Global names refer to storage and therefore normally need a memory operand. Local names are not visible. Syscalls, device ports, and MMIO can be used, but privileged instructions still obey the machine's ring rules; for example, <code>in</code>, <code>out</code>, and <code>lidt</code> raise #GP in ring 3. Raw assembler is a simulator-specific escape hatch, not portable C.</p>
+<a id="sec-sysc-codegen"></a>
+<h2>10. Code generation at a glance</h2>
+<p>The following table summarizes the representation of every stage-1 construct. Assembler excerpts elsewhere in this reference omit irrelevant frame setup and use illustrative label names; the generator's actual output contains the source line comments described in section 1.</p>
+<table><thead><tr><th>Construct</th><th>Representation and generated behaviour</th></tr></thead><tbody><tr><td>Number and character literals</td><td><code>mov eax, value</code>; character values are masked to their low 8 bits.</td></tr><tr><td>String literals</td><td>A <code>.Str</code> label with NUL-terminated <code>db</code> bytes; the expression loads the label address.</td></tr><tr><td>Global scalars</td><td><code>.data</code> labels with <code>db</code> for <code>char</code> and <code>dd</code> for other scalars; missing initializers produce zero.</td></tr><tr><td>Local scalars</td><td><code>ebp</code>-relative slots; initializers store <code>eax</code> or <code>al</code>, and uninitialized slots are left untouched.</td></tr><tr><td>Arrays</td><td>Contiguous element storage; array expressions use their base address and indexing scales by element size.</td></tr><tr><td>Structs</td><td>Naturally aligned fields, tail padding, zero-filled globals, and field-base-plus-offset addressing.</td></tr><tr><td>Assignment</td><td>A store to a variable, frame slot, indexed address, dereferenced address, or field address; nested assignments retain the value in <code>eax</code>.</td></tr><tr><td>Arithmetic and bitwise operators</td><td><code>add</code>, <code>sub</code>, <code>imul</code>, <code>idiv</code>/<code>div</code>, <code>and</code>, <code>or</code>, <code>xor</code>, and <code>not</code>.</td></tr><tr><td>Comparisons</td><td><code>cmp</code>, conditional jumps, and a 0/1 result in <code>eax</code>; pointer and <code>u32</code> relational comparisons are unsigned.</td></tr><tr><td>Logical operators</td><td>Short-circuit label sequences for <code>&amp;&amp;</code> and <code>||</code>; <code>!</code> produces a normalized 0/1 value.</td></tr><tr><td>Address and dereference</td><td><code>lea</code> or a data label for <code>&amp;</code>; a word or low-byte load for <code>*</code>.</td></tr><tr><td>Index and field access</td><td>Base plus scaled index or field offset, followed by the appropriate load or store.</td></tr><tr><td>Calls and returns</td><td>Right-to-left pushes, <code>call</code>, caller cleanup, result in <code>eax</code>, and frame epilogues.</td></tr><tr><td><code>if</code>, <code>while</code>, <code>for</code></td><td>Condition tests and explicit label branches; loop step and return epilogues are emitted as described above.</td></tr><tr><td><code>asm</code> blocks</td><td>Verbatim assembler lines without generated source-line comments.</td></tr><tr><td><code>__kernel</code>, <code>__interrupt</code></td><td>Kernel-module-only functions, with register-saving handler prologues and <code>iret</code> epilogues where applicable.</td></tr></tbody></table>
+<p>Global data is aligned before each declaration, and string bytes are emitted after the globals so their labels cannot change earlier offsets. Struct padding is included in both data size and array scaling. The machine, not the compiler, reports invalid memory accesses and division faults during execution.</p>
+<a id="sec-sysc-editor"></a>
+<h2>11. Editor and build workflow</h2>
+<p>In the Swing editor, <strong>Check</strong> parses and semantically checks the selected source without changing the machine. <strong>Step</strong> and <strong>Start</strong> rebuild a changed user program before executing it. The generated assembler listing retains the <code>; sysc &lt;line&gt;</code> mapping so an instruction can be traced back to its source line. Diagnostics include the one-based source line and column.</p>
+<p>Module documents use <strong>Install module</strong> and <strong>Reset</strong> instead of the user-program build path. User programs are generated with <code>_start</code>; kernel modules are generated without it. A failed build or module installation leaves the current machine state available for inspection rather than silently running a partial new program.</p>
+<a id="sec-sysc-c"></a>
+<h2>12. SysC compared with standard C</h2>
+<p>The following table is the transfer guide for students. “C” here means the usual hosted C language and abstract machine, not a particular compiler ABI.</p>
+<table><thead><tr><th>Area</th><th>SysC stage 1</th><th>Standard C and the required transfer</th></tr></thead><tbody><tr><td>Basic types</td><td><code>int</code> is signed 32-bit, <code>char</code> is unsigned 8-bit, and <code>u32</code> is a separate strict unsigned 32-bit type. The C specifiers <code>signed</code> and <code>unsigned</code> are unavailable; write <code>int</code> or <code>u32</code>.</td><td>C has implementation-defined type widths and character signedness. Use fixed-width types such as <code>int32_t</code>, <code>uint8_t</code>, and <code>uint32_t</code> when exact widths matter.</td></tr><tr><td>Unsigned arithmetic</td><td><code>u32</code> does not implicitly mix with <code>int</code> or <code>char</code>; only a direct integer literal receives special treatment.</td><td>C applies usual arithmetic conversions and can convert signed values to unsigned. Make conversions and casts explicit when translating SysC.</td></tr><tr><td>Overflow and faults</td><td>Arithmetic uses 32-bit machine results, with the documented low-byte store for <code>char</code>. Division by zero, signed quotient overflow, and invalid accesses raise machine faults.</td><td>C defines unsigned wraparound, but signed overflow, division by zero or quotient overflow, and invalid accesses are undefined behavior. Do not treat SysC machine faults as portable C semantics.</td></tr><tr><td>Floating point and other types</td><td>No <code>float</code>, <code>double</code>, <code>long</code>, <code>short</code>, <code>bool</code>, <code>enum</code>, <code>union</code>, or <code>typedef</code> declarations are provided.</td><td>Use an appropriate C type and represent the missing abstraction explicitly; do not assume SysC accepts the C declaration.</td></tr><tr><td>Declaration specifiers</td><td>No <code>const</code>, <code>static</code>, <code>extern</code>, <code>volatile</code>, <code>register</code>, or <code>inline</code> specifiers are available.</td><td>Remove these specifiers or model their effect explicitly; in particular, SysC has no C storage-duration, linkage, optimization, or inline semantics for them.</td></tr><tr><td>Structs</td><td>Named structs have scalar/pointer fields only, natural SysC layout, and no whole-value operations, methods, nested values, or array fields.</td><td>C permits richer structs and assignment. Copy fields individually and do not assume identical padding or ABI layout.</td></tr><tr><td>Pointers</td><td>One declaration-level <code>*</code> form, compatible element types, element-scaled arithmetic, and unsigned relational comparisons.</td><td>C has richer pointer conversions and its relational comparison rules are not a portable unsigned-address model. Use <code>uintptr_t</code> when an unsigned address comparison is intended.</td></tr><tr><td>Arrays</td><td>One dimension, positive bounds, array decay, no array assignment or initializers, and no runtime check for computed or non-constant indices.</td><td>C supports multidimensional arrays and initializers. Its out-of-bounds behavior is also not a safety guarantee; do not infer one from SysC's direct-literal checks.</td></tr><tr><td>Initialization</td><td>Globals are zero-filled and accept only the listed literal forms; locals are uninitialized unless explicitly initialized.</td><td>C has broader constant-expression and aggregate-initialization rules. Write explicit assignments for SysC restrictions and initialize locals deliberately.</td></tr><tr><td>Functions</td><td>Definitions only, no prototypes, custom stack convention, no whole-struct parameters or returns, and a required user <code>main()</code> entry.</td><td>C has prototypes, a platform ABI, and hosted startup rules. Do not mix SysC-generated object code with ordinary C object code.</td></tr><tr><td>Control flow</td><td><code>if</code>, <code>while</code>, <code>for</code>, blocks, and <code>return</code>; no <code>break</code>, <code>continue</code>, <code>do</code>, <code>switch</code>, or <code>goto</code>.</td><td>Rewrite missing control constructs using the supported statements and explicit state variables.</td></tr><tr><td>Operators</td><td>No casts, <code>sizeof</code>, ternary <code>?:</code>, <code>++</code>/<code>--</code>, compound assignments, or <code>-&gt;</code>; use <code>(*p).field</code>.</td><td>Replace these with explicit SysC expressions, assignments, and field accesses.</td></tr><tr><td>Preprocessor and library</td><td>No headers, macros, <code>#include</code>, <code>#define</code>, or standard library.</td><td>Provide the required declarations and operations directly in the source or in raw assembler; hosted C library calls are not available.</td></tr><tr><td>Comments and literals</td><td>No C-style comments or escape-sequence processing; source integers are decimal, with raw hexadecimal assembler available in <code>asm</code>.</td><td>Add documentation outside the source and replace C escapes and literal syntax explicitly.</td></tr><tr><td>Strings</td><td>NUL-terminated <code>char*</code> data with no library routines and no escape processing.</td><td>C strings use the same broad representation but have library functions and richer literal syntax; do not call those routines in SysC.</td></tr><tr><td>Memory model</td><td>Flat 32-bit simulated addresses, no programmer-visible segmentation, deterministic logical time, and machine faults for invalid accesses.</td><td>Hosted C uses its implementation's memory model and undefined-behavior rules. Do not transfer assumptions about segmentation, timing, or fault handling.</td></tr><tr><td>Kernel facilities</td><td><code>__kernel</code>, <code>__interrupt(n)</code>, and raw <code>asm</code> are simulator-specific and subject to ring and module rules.</td><td>These have no standard C equivalent. Isolate them behind a platform-specific layer when porting.</td></tr></tbody></table>
+<p>When translating to C, preserve the SysC type and initialization decisions explicitly, use fixed-width types, make unsigned conversions visible, copy struct fields rather than relying on layout compatibility, and treat the custom calling convention and kernel attributes as non-portable. When translating C to SysC, remove or rewrite every construct listed above instead of assuming that the SysC compiler will accept it.</p>
+<a id="sec-sysc-examples"></a>
+<h2>13. Canonical examples and further reading</h2>
+<p>The executable examples in <a href="../../examples/README.md"><code>examples/README.md</code></a> show complete user programs and kernel modules. In particular, the scheduler, page-replacement, trap-handler, and <code>13-structs-u32.sysc</code> examples demonstrate the language in end-to-end machine runs. Run all canonical examples with:</p>
+<pre><code class="language-sh">mvn -q -pl sysomat-ui -am \
+  -Dtest=ExamplesTest,SyscExamplesTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+</code></pre>
+<p>The normative grammar is in <a href="../sysc-grammar.ebnf"><code>sysc-grammar.ebnf</code></a>, and the detailed generation rules are in <a href="../sysc-codegen.md"><code>sysc-codegen.md</code></a>. The machine instructions and privilege rules are specified in <a href="../ISA.md"><code>ISA.md</code></a>. These developer documents supplement this self-contained user reference; the examples and this page are the starting point for students.</p>
+<p>Return to the <a href="index-en.html">manual overview</a> or read the <a href="sysc-reference.html">German SysC reference</a>.</p>
+</body>
+</html>

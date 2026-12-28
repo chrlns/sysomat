@@ -22,6 +22,8 @@ PAGE_PAIRS = (
     (MANUAL_DIR / "getting-started-en.md", MANUAL_DIR / "getting-started-en.html", "en"),
     (MANUAL_DIR / "user-interface.md", MANUAL_DIR / "user-interface.html", "de"),
     (MANUAL_DIR / "user-interface-en.md", MANUAL_DIR / "user-interface-en.html", "en"),
+    (MANUAL_DIR / "sysc-reference.md", MANUAL_DIR / "sysc-reference.html", "de"),
+    (MANUAL_DIR / "sysc-reference-en.md", MANUAL_DIR / "sysc-reference-en.html", "en"),
     # Keep the complete legacy manuals available during the phased migration.
     (MANUAL_DIR / "user-manual.md", MANUAL_DIR / "user-manual.html", "de"),
     (MANUAL_DIR / "user-manual-en.md", MANUAL_DIR / "user-manual-en.html", "en"),

@@ -17,6 +17,8 @@ component.
   example verification.
 - [User interface](user-interface-en.md): menus, execution controls, views,
   status, and sessions.
+- [SysC reference](sysc-reference-en.md): language, types, structs, pointers,
+  functions, kernel attributes, code generation, and differences from C.
 
 <a id="sec-language"></a>
 

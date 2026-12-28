@@ -107,6 +107,22 @@ class ManualPanelTest {
     }
 
     @Test
+    void syscReferencePageSurvivesLanguageSwitch() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN))) {
+            JComboBox<?> selector = (JComboBox<?>) panel.getComponent(0);
+            selector.setSelectedItem("sysc-reference");
+            assertEquals("sysc-reference.html",
+                    panel.currentPage().getFileName().toString());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            assertEquals("sysc-reference-en.html",
+                    panel.currentPage().getFileName().toString());
+            assertEquals("sysc-reference", selector.getSelectedItem());
+        }
+    }
+
+    @Test
     void legacyPageSurvivesLanguageSwitch() throws Exception {
         try (ManualPanel panel = new ManualPanel(
                 Messages.forLocale(Locale.GERMAN))) {

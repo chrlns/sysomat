@@ -50,6 +50,8 @@ final class ManualSupport {
                     "getting-started-en.html", true),
             new PageDefinition("user-interface", "user-interface.html",
                     "user-interface-en.html", true),
+            new PageDefinition("sysc-reference", "sysc-reference.html",
+                    "sysc-reference-en.html", true),
             new PageDefinition("legacy", LEGACY_GERMAN_PAGE,
                     LEGACY_ENGLISH_PAGE, true));
 
