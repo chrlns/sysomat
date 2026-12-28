@@ -75,10 +75,9 @@ final class ManualSupport {
             Map<String, Path> pages = new LinkedHashMap<>();
             Map<String, Locale> locales = new LinkedHashMap<>();
             for (PageDefinition definition : PAGE_DEFINITIONS) {
-                String germanPrefix = definition.selectable
-                        ? "de-" + definition.id : "de";
-                String englishPrefix = definition.selectable
-                        ? "en-" + definition.id : "en";
+                boolean legacy = definition.german.equals(LEGACY_GERMAN_PAGE);
+                String germanPrefix = legacy ? "de" : "de-" + definition.id;
+                String englishPrefix = legacy ? "en" : "en-" + definition.id;
                 extract("/docs/" + definition.german, directory,
                         definition.german, germanPrefix, pages, locales,
                         Locale.GERMAN);
