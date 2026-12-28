@@ -513,31 +513,33 @@ public class AppModel {
 
     /**
      * Rebuilds the retained programs with a new pool size (task T8.2).
-     * Language, theme and breakpoints survive; machine state
-     * starts over.
+     * Language, theme and breakpoints survive; machine state starts over.
+     * Installed modules are rebuilt from their installation-time sources.
+     * The new machine and module configuration become the Reset baseline only
+     * after every module has been installed successfully.
      * Fires {@link #PROP_SESSION}.
      *
      * @param frameCount the new pool capacity, at least 1
      * @param strategy   {@link ReplacementStrategy#FIFO} compatibility
      *                   argument
+     * @throws IllegalStateException if the machine or a module cannot be
+     *         rebuilt
      */
     public void configureMemory(int frameCount,
             ReplacementStrategy strategy) {
         Loader previous = loader;
         List<Integer> breakpoints = previous.getCpu().getBreakpoints();
-        Loader rebuilt = previous.rebuildWithFramePool(frameCount, strategy);
+        Loader rebuilt;
+        List<ModuleSession.Entry> rebuiltModules;
+        try {
+            rebuilt = previous.rebuildWithFramePool(frameCount, strategy);
+            rebuiltModules = ModuleSession.rebuild(rebuilt,
+                    moduleList(activeModules), trapModuleInstaller, messages);
+        } catch (ProgramBuildException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
         rebuilt.getCpu().restoreBreakpoints(breakpoints);
-        loader = rebuilt;
-        framePoolFrames = frameCount;
-        replacementStrategy = strategy;
-        // A pool rebuild creates a fresh loader and therefore drops guest
-        // modules. Keep the project documents, but start with no active or
-        // baseline modules until the user installs them again.
-        activeModules.clear();
-        projectModel.markDirty();
-        captureInitialState();
-        eventModel.clear();
-        support.firePropertyChange(PROP_SESSION, previous, rebuilt);
+        replaceMachine(rebuilt, rebuiltModules, true);
     }
 
     /**
@@ -550,7 +552,7 @@ public class AppModel {
      * @param newLoader the built machine, not {@code null}
      */
     public void replaceMachine(Loader newLoader) {
-        replaceMachine(newLoader, List.of());
+        replaceMachine(newLoader, List.of(), false);
     }
 
     /**
@@ -560,8 +562,10 @@ public class AppModel {
      *
      * @param newLoader the built machine, not {@code null}
      * @param modules rebuilt module entries, not {@code null}
+     * @param markProjectDirty whether the project configuration changed
      */
-    void replaceMachine(Loader newLoader, List<ModuleSession.Entry> modules) {
+    void replaceMachine(Loader newLoader, List<ModuleSession.Entry> modules,
+            boolean markProjectDirty) {
         if (newLoader == null || modules == null) {
             throw new IllegalArgumentException(
                     "newLoader and modules must not be null");
@@ -581,12 +585,12 @@ public class AppModel {
                 copyModules(replacements);
 
         Loader previous = this.loader;
-        boolean moduleConfigurationChanged = !activeModules.isEmpty()
-                || !replacements.isEmpty();
+        boolean projectConfigurationChanged = markProjectDirty
+                || !activeModules.isEmpty() || !replacements.isEmpty();
         this.loader = newLoader;
         activeModules.clear();
         activeModules.putAll(replacements);
-        if (moduleConfigurationChanged) {
+        if (projectConfigurationChanged) {
             projectModel.markDirty();
         }
         initialMachine = newInitialMachine;

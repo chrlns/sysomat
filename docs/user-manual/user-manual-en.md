@@ -146,10 +146,13 @@ module has been installed successfully. If rebuilding a module fails, the
 previous machine and module state remain unchanged. Later edits to an editable
 module document do not replace the already installed module source.
 
-**Important for memory configuration:** applying a different frame count is an
-explicit fresh rebuild from retained programs. It removes installed guest
-modules and custom timer settings; reinstall the modules afterwards. The frame
-count can only be applied when retained programs exist.
+**Memory configuration:** applying a different frame count is an explicit fresh
+rebuild from retained programs. Installed guest modules are reinstalled from
+their installation-time sources using the same transactional rule as for program
+rebuilds: the new machine and module configuration become the Reset baseline only
+after every module succeeds, and a failure leaves the previous state unchanged.
+Custom timer settings are not retained. The frame count can only be applied when
+retained programs exist.
 
 <a id="sec-views"></a>
 
