@@ -276,10 +276,11 @@ public final class ProgramEditorPanel extends JPanel {
      * denote a document-wide failure and must not invent a source position.
      */
     void showBuildError(ProgramBuildException error) {
+        String detail = ExceptionMessages.buildDetail(error, messages());
         if (error.getLine() <= 0 || error.getColumn() <= 0) {
-            showUnpositionedError(error.getDetail());
+            showUnpositionedError(detail);
         } else {
-            showBuildError(error.getLine(), error.getColumn(), error.getDetail());
+            showBuildError(error.getLine(), error.getColumn(), detail);
         }
     }
 

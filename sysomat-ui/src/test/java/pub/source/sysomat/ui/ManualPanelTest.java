@@ -18,6 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
@@ -87,6 +89,40 @@ class ManualPanelTest {
             SwingUtilities.invokeAndWait(() -> panel.editorPane()
                     .getDocument().getLength());
             assertEquals(expected, panel.editorPane().getCaretPosition());
+        }
+    }
+
+    @Test
+    void languageAndThemeChangesRetainViewState() throws Exception {
+        try (ManualPanel panel = new ManualPanel(
+                Messages.forLocale(Locale.GERMAN), Theme.PHOSPHOR)) {
+            int caret = Math.min(120, panel.editorPane().getDocument().getLength());
+            assertTrue(caret > 0);
+            panel.editorPane().setCaretPosition(caret);
+            JScrollPane scroll = (JScrollPane) panel.getComponent(0);
+            JScrollBar vertical = scroll.getVerticalScrollBar();
+            vertical.setMaximum(1000);
+            vertical.setVisibleAmount(100);
+            vertical.setValue(250);
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    panel.editorPane().getBackground());
+            assertEquals(RetroPalette.PHOSPHOR.ink(),
+                    panel.editorPane().getForeground());
+
+            panel.setMessages(Messages.forLocale(Locale.ENGLISH));
+            SwingUtilities.invokeAndWait(() -> panel.editorPane()
+                    .getDocument().getLength());
+            assertEquals(caret, panel.editorPane().getCaretPosition());
+            assertEquals(250, vertical.getValue());
+            assertEquals(RetroPalette.PHOSPHOR.surface(),
+                    panel.editorPane().getBackground());
+
+            panel.setTheme(Theme.WORKBENCH);
+            assertEquals(RetroPalette.WORKBENCH.surface(),
+                    panel.editorPane().getBackground());
+            assertEquals(RetroPalette.WORKBENCH.ink(),
+                    panel.editorPane().getForeground());
+            assertEquals(caret, panel.editorPane().getCaretPosition());
         }
     }
 
