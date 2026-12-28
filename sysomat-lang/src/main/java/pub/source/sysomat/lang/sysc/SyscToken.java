@@ -44,6 +44,8 @@ public final class SyscToken {
         SEMI,
         /** Comma. */
         COMMA,
+        /** Dot for struct field access. */
+        DOT,
         /** {@code =} */
         ASSIGN,
         /** {@code ==} */

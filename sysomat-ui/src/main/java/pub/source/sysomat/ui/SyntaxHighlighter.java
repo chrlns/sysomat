@@ -79,8 +79,8 @@ final class SyntaxHighlighter {
             "cl", "dl", "cs", "ss");
 
     private static final Set<String> SYSC_KEYWORDS = Set.of(
-            "int", "char", "void", "if", "else", "while", "for",
-            "return", "asm", "__kernel", "__interrupt");
+            "int", "char", "u32", "void", "struct", "if", "else", "while",
+            "for", "return", "asm", "__kernel", "__interrupt");
 
     private SyntaxHighlighter() {
     }
@@ -264,7 +264,7 @@ final class SyntaxHighlighter {
     }
 
     private static boolean isOperator(char value) {
-        return "+-*/%&|^!~<>=".indexOf(value) >= 0;
+        return "+-*/%&|^!~<>=.".indexOf(value) >= 0;
     }
 
     private static boolean isWordStart(char value) {

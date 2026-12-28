@@ -104,8 +104,9 @@ public class MainWindow extends JFrame {
     private JPanel contentPanel;
     /** Label showing the status bar text at the window bottom. */
     private JLabel statusLabel;
-    /** Resource key and arguments for the current status text. */
+    /** Resource key for the current status text. */
     private String statusKey = "status.ready";
+    /** Arguments for the current status text. */
     private Object[] statusArguments = new Object[0];
     /** Views displaying the current machine state. */
     private MachineViews machineViews;

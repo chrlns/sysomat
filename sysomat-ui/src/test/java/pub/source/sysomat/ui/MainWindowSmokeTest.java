@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.swing.Action;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JList;
@@ -141,6 +142,56 @@ class MainWindowSmokeTest {
     }
 
     @Test
+    @Timeout(30)
+    @DisplayName("F1 opens the modular manual with page selection")
+    void manualOpensModularPages() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(),
+                "requires a display; run scripts/smoke-gui.sh under Xvfb");
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MainWindow[] window = new MainWindow[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window[0] = new MainWindow(model);
+                window[0].setVisible(true);
+            });
+            MainWindow main = window[0];
+            SwingUtilities.invokeAndWait(() -> {
+                var helpMenu = main.getJMenuBar().getMenu(2);
+                for (int index = 0; index < helpMenu.getItemCount(); index++) {
+                    JMenuItem item = helpMenu.getItem(index);
+                    if (item != null && model.getMessages().get("help.manual")
+                            .equals(item.getText())) {
+                        item.doClick();
+                        return;
+                    }
+                }
+                throw new AssertionError("missing user manual menu item");
+            });
+            awaitEdt("modular manual window", () -> manualPanel() != null);
+            SwingUtilities.invokeAndWait(() -> {
+                ManualPanel panel = manualPanel();
+                assertEquals("index-en.html",
+                        panel.currentPage().getFileName().toString());
+                JComboBox<?> selector = (JComboBox<?>) panel.getComponent(0);
+                selector.setSelectedItem("getting-started");
+                assertEquals("getting-started-en.html",
+                        panel.currentPage().getFileName().toString());
+            });
+            SwingUtilities.invokeAndWait(() -> model.setLocale(Locale.GERMAN));
+            awaitEdt("manual page retained across language switch", () -> {
+                ManualPanel panel = manualPanel();
+                return panel != null && "getting-started.html".equals(
+                        panel.currentPage().getFileName().toString());
+            });
+        } finally {
+            if (window[0] != null) {
+                SwingUtilities.invokeAndWait(() -> window[0].dispose());
+            }
+        }
+    }
+
+    @Test
     @Timeout(60)
     @DisplayName("unsaved work guard protects New, Open, Exit and window close")
     void unsavedWorkGuardProtectsSessionActions() throws Exception {
@@ -212,6 +263,18 @@ class MainWindowSmokeTest {
         });
         awaitEdt("unsaved confirmation closed", () ->
                 unsavedDialog() == null);
+    }
+
+    private static ManualPanel manualPanel() {
+        for (Window window : Window.getWindows()) {
+            if (window instanceof JDialog dialog && dialog.isShowing()) {
+                var panels = SwingTestSupport.find(dialog, ManualPanel.class);
+                if (!panels.isEmpty()) {
+                    return panels.get(0);
+                }
+            }
+        }
+        return null;
     }
 
     private static JDialog unsavedDialog() {

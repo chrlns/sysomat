@@ -6,7 +6,7 @@ literature, and the developer notes:
 
 | Path | Content |
 |---|---|
-| `user-manual/` | Bilingual user manual (German/English) as Markdown sources, exported standalone HTML, screenshots, and the HTML exporter `export-user-manual.py`. The two HTML files are packaged into the fat JAR under the classpath prefix `docs/`. |
+| `user-manual/` | Bilingual modular user manual (German/English) as Markdown sources, exported standalone HTML, screenshots, and the HTML exporter `export-user-manual.py`. The modular pages currently contain `index`, `getting-started`, `user-interface`, and `sysc-reference`; the complete previous manuals remain as legacy references. All HTML files are packaged into the fat JAR under the classpath prefix `docs/`. |
 | `t386-sx-prm/` | LaTeX sources of the **Teneon T386-SX Programmer's Reference Manual** (build with `lualatex`, see `t386-sx-prm/README.md`), plus `t386-sx-prm/FINDINGS.md` with the open findings from the 80386 cross-check. |
 | `references/` | Original Intel 80386 source manuals (PDF plus automatically extracted plain text) used as primary sources for ISA decisions. |
 | `ISA.md` | Binding instruction set architecture specification of the Teneon T386-SX profile, including every deviation from the 80386. |

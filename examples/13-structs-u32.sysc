@@ -1,0 +1,22 @@
+struct Pair {
+  int left;
+  int right;
+};
+
+struct Pair pair;
+u32 global;
+
+int main() {
+  u32 divisor = 2;
+  pair.left = 40;
+  pair.right = 2;
+  global = 4294967295;
+  if (global / divisor != 2147483647) {
+    return 1;
+  }
+  pair.left = pair.left + pair.right;
+  if (pair.left != 42) {
+    return 2;
+  }
+  return 0;
+}

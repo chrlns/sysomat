@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting Started</title>
+<style>
+:root { color-scheme: light; }
+body { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem;
+  font: 16px/1.5 system-ui, sans-serif; color: #17202a; }
+h1, h2, h3 { color: #123c69; line-height: 1.2; }
+h1 { border-bottom: 3px solid #123c69; padding-bottom: .4rem; }
+h2 { margin-top: 2.2rem; border-bottom: 1px solid #b8c4ce; padding-bottom: .25rem; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: #f1f4f6; padding: .1em .25em; }
+pre { overflow-x: auto; padding: 1rem; background: #f1f4f6;
+  border: 1px solid #d5dde3; border-radius: .3rem; }
+pre code { padding: 0; background: transparent; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid #b8c4ce; padding: .45rem .6rem;
+  text-align: left; vertical-align: top; }
+th { background: #e8eef3; }
+figure { margin: 1.5rem 0; }
+img { display: block; max-width: 100%; height: auto;
+  border: 1px solid #b8c4ce; }
+figcaption { margin-top: .4rem; color: #52606d; font-size: .9rem; }
+a { color: #075aa8; }
+@media print { body { max-width: none; margin: 0; } a { color: inherit; }
+  figure, table, pre { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Getting Started</h1>
+<a id="sec-requirements"></a>
+<h2>Requirements</h2>
+<ul><li>JDK 21 or newer</li><li>Maven 3.9 or newer</li><li>a graphical desktop environment for the Swing user interface</li></ul>
+<a id="sec-build"></a>
+<h2>Build</h2>
+<p>Run the full build from the repository root:</p>
+<pre><code class="language-sh">mvn -q verify
+</code></pre>
+<p>The build checks all modules and runs the tests. The runnable fat JAR is created in the <code>sysomat-dist</code> module.</p>
+<a id="sec-start"></a>
+<h2>Start</h2>
+<pre><code class="language-sh">java -jar sysomat-dist/target/sysomat.jar
+</code></pre>
+<p>A new window opens with the sample program. The sample computes <code>10 + 20 - 5</code>, stores the result in <code>total</code>, and then jumps back to the beginning repeatedly. It produces no console output; the register, memory, and event views show the execution step by step.</p>
+<a id="sec-examples"></a>
+<h2>Example verification</h2>
+<p>Canonical examples and their expected end states are documented in <a href="../../examples/README.md"><code>examples/README.md</code></a>. Check all examples with:</p>
+<pre><code class="language-sh">mvn -q -pl sysomat-ui -am \
+  -Dtest=ExamplesTest,SyscExamplesTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+</code></pre>
+<a id="sec-next"></a>
+<h2>Next</h2>
+<p>After starting, the <a href="user-interface-en.html">user interface</a> page describes menus, execution, and sessions. The German version starts at <a href="getting-started.html">getting-started.md</a>.</p>
+</body>
+</html>
