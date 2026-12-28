@@ -56,8 +56,8 @@ ruft Syscall 1 (`exit`) auf und stoppt mit `hlt`. Kernelmodule erhalten keinen
 
 Bezeichner beginnen mit einem Buchstaben oder `_` und bestehen anschließend aus
 Buchstaben, Ziffern oder `_`. Die reservierten Wörter sind `int`, `char`, `u32`,
-`void`, `struct`, `if`, `else`, `while`, `for`, `return`, `asm`, `__kernel` und
-`__interrupt`. Leerraum trennt Token; Deklarationen, Ausdrucksanweisungen und
+`void`, `struct`, `if`, `else`, `while`, `for`, `return`, `asm`, `__kernel`,
+`__interrupt` und `__shared`. Leerraum trennt Token; Deklarationen, Ausdrucksanweisungen und
 `return`-Anweisungen enden mit `;`. Zeichen- und Stringliterale dürfen nicht
 über eine Quellzeile hinausgehen.
 
@@ -663,14 +663,67 @@ eigene Aufrufkonvention sowie Kernel-Attribute als nicht portabel behandeln.
 Bei der Übersetzung von C nach SysC musst du jedes oben aufgeführte Konstrukt
 entfernen oder umschreiben, statt anzunehmen, dass der SysC-Compiler es akzeptiert.
 
+<a id="sec-sysc-synchronization"></a>
+
+## 13. Shared Memory und Synchronisation
+
+Das Attribut `__shared` ist nur für globale Variablen in Benutzerprogrammen
+zulässig. Der Generator legt diese Variablen in `.shared` statt in `.data` ab.
+Die Shared-Seite beginnt fest bei `0xD0000000` und umfasst höchstens 4 KiB.
+Das Anfangsprogramm definiert Layout und Anfangsbytes. Alle Prozesse verwenden
+denselben physischen Rahmen; spätere Programme dürfen eine bytegleiche
+Deklaration wiederholen oder sie weglassen. Abweichende Deklarationen und ein
+nachträgliches Einführen von Shared Memory nach dem Boot werden abgelehnt.
+Das Erzeugen eines Prozesses initialisiert die Seite nicht erneut. Kernel-
+Module unterstützen `__shared` nicht. Snapshots erhalten aktuelle Inhalte und
+die ursprüngliche Deklaration.
+
+`xchg` mit einem Speicheroperand ist eine atomare Maschineninstruktion. Lesen
+und Schreiben erscheinen mit demselben logischen Zeitstempel im Ereignisprotokoll;
+ein Interrupt wird erst vor oder nach der vollständigen Instruktion behandelt.
+Damit lässt sich Test-and-Set direkt zeigen:
+
+```c
+struct AtomicInt { int guard; int value; };
+__shared struct AtomicInt sharedAtomic;
+
+int atomicTestAndSet(int* target, int value) {
+  int old;
+  asm {
+    mov ecx, [ebp+8]
+    mov eax, [ebp+12]
+    xchg eax, [ecx]
+    mov [ebp-4], eax
+  }
+  return old;
+}
+```
+
+T386-SX besitzt kein `cmpxchg`. Das vollständige Beispiel emuliert
+Compare-and-Swap deshalb mit einem Guard aus Test-and-Set, Vergleich und
+optionaler Ersetzung. Diese Emulation ist nur zwischen Teilnehmern atomar,
+die denselben Guard beachten; sie ist keine versteckte Hardware-Instruktion.
+
+Die Semaphore `semWait` und `semSignal` verwenden denselben sichtbaren
+Guard-Mechanismus. Ein wartender Prozess gibt den Guard frei und ruft `yield`
+auf. Er wird nicht vom Kernel in den Zustand `BLOCKED` versetzt und wartet
+niemals gegen die Wanduhr. Wettbewerb und Interleavings bleiben dadurch
+deterministisch und im Ereignisprotokoll sowie auf der Konsole sichtbar; ein
+Deadlock zeigt sich als Nichtterminierung.
+
+Das lauffähige Beispiel [`14-synchronisation.sysc`](../../examples/14-synchronisation.sysc)
+lädt denselben Quelltext zweimal. Compare-and-Swap verteilt die Rollen und zwei
+mit null initialisierte Semaphore erzeugen deterministisch die Konsolenausgabe
+`ABC`. Private globale Daten bleiben dabei prozesslokal.
+
 <a id="sec-sysc-examples"></a>
 
-## 13. Kanonische Beispiele und weiterführende Literatur
+## 14. Kanonische Beispiele und weiterführende Literatur
 
 Die ausführbaren Beispiele in [`examples/README.md`](../../examples/README.md)
 zeigen vollständige Benutzerprogramme und Kernelmodule. Insbesondere die
-Scheduler-, Seitenersetzungs-, Trap-Handler- und `13-structs-u32.sysc`-Beispiele
-demonstrieren die Sprache in Ende-zu-Ende-Maschinenläufen. Führe alle kanonischen
+Scheduler-, Seitenersetzungs-, Trap-Handler-, `13-structs-u32.sysc`- und
+Synchronisationsbeispiele demonstrieren die Sprache in Ende-zu-Ende-Maschinenläufen. Führe alle kanonischen
 Beispiele mit folgendem Befehl aus:
 
 ```sh

@@ -31,12 +31,13 @@ import java.util.TreeMap;
  * two encodes instructions and data and builds the listing. The layout
  * follows the machine layout of AGENTS.md section 4.4: {@code .text}
  * starts at {@value #DEFAULT_TEXT_VA}, {@code .data} at the next page
- * boundary after the text; {@code org} moves the location counter of
- * its section to an absolute virtual address. Labels name virtual
- * addresses, jump displacements are computed against them.</p>
+ * boundary after the text; {@code .shared} starts at the fixed
+ * user-shared page; {@code org} moves the location counter of its section
+ * to an absolute virtual address. Labels name virtual addresses, jump
+ * displacements are computed against them.</p>
  *
  * <p>The language: labels {@code name:}, the directives {@code section
- * .text|.data}, {@code org}, {@code db}, {@code dw}, {@code dd} and
+ * .text|.data|.shared}, {@code org}, {@code db}, {@code dw}, {@code dd} and
  * {@code name equ expression}, comments start at {@code ;}. Expressions
  * combine numbers (decimal or {@code 0x} hex), labels, constants and
  * the operators {@code + - * / ( )} and unary minus. Memory operands
@@ -105,6 +106,7 @@ public final class Assembler {
         collectEquExpressions(raw, layout);
         assignTextAddresses(raw, layout);
         assignDataAddresses(raw, layout);
+        assignSharedAddresses(raw, layout);
         return encode(raw, layout);
     }
 
@@ -297,6 +299,8 @@ public final class Assembler {
         boolean textCounterSet;
         int dataCounter;
         boolean dataCounterSet;
+        int sharedCounter;
+        boolean sharedCounterSet;
         int dataBase = -1;
         boolean dataBaseOverflow;
         int textEnd = DEFAULT_TEXT_VA;
@@ -337,7 +341,7 @@ public final class Assembler {
             if (line.label != null) {
                 define(line.label, layout.textCounter, line.number, layout);
             }
-            advance(line, layout, true);
+            advance(line, layout, section);
             if (Integer.compareUnsigned(layout.textCounter, layout.textEnd) > 0) {
                 layout.textEnd = layout.textCounter;
             }
@@ -371,7 +375,49 @@ public final class Assembler {
             if (line.label != null) {
                 define(line.label, layout.dataCounter, line.number, layout);
             }
-            advance(line, layout, false);
+            advance(line, layout, section);
+        }
+    }
+
+    private void assignSharedAddresses(List<RawLine> raw, Layout layout)
+            throws AssemblerException {
+        String section = ".text";
+        for (RawLine line : raw) {
+            if (line.keyword == null) {
+                if (line.label != null && section.equals(".shared")) {
+                    initializeSharedCounter(layout);
+                    define(line.label, layout.sharedCounter, line.number, layout);
+                }
+                continue;
+            }
+            if (line.keyword.equals("section")) {
+                section = sectionOf(line, line.number);
+                continue;
+            }
+            if (!section.equals(".shared")) {
+                continue;
+            }
+            if (!line.keyword.equals("org") && !line.keyword.equals("equ")
+                    && !line.keyword.equals("db") && !line.keyword.equals("dw")
+                    && !line.keyword.equals("dd")) {
+                throw new AssemblerException(line.number,
+                        AssemblerException.Reason.INVALID_SECTION,
+                        "instructions are not allowed in .shared");
+            }
+            if (line.label != null || emitsData(line.keyword)) {
+                initializeSharedCounter(layout);
+            }
+            if (line.label != null) {
+                define(line.label, layout.sharedCounter, line.number, layout);
+            }
+            advance(line, layout, section);
+        }
+    }
+
+    private static void initializeSharedCounter(Layout layout) {
+        if (!layout.sharedCounterSet) {
+            layout.sharedCounter = SharedMemory.VIRTUAL_ADDRESS;
+            layout.sharedCounterSet = true;
         }
     }
 
@@ -410,34 +456,41 @@ public final class Assembler {
     }
 
     /** Moves the location counter of the current section past one line. */
-    private void advance(RawLine line, Layout layout, boolean text)
+    private void advance(RawLine line, Layout layout, String section)
             throws AssemblerException {
         if (line.keyword.equals("org")) {
             List<Token> operand = line.operands.get(0);
             // Every int bit pattern names an unsigned 32-bit address. This
             // also permits symbolic kernel addresses such as base+16.
             int value = evalTokens(operand, layout, true);
-            if (text) {
+            if (section.equals(".text")) {
                 layout.textCounter = value;
                 layout.textCounterSet = true;
-            } else {
+            } else if (section.equals(".data")) {
                 layout.dataCounter = value;
                 layout.dataCounterSet = true;
+            } else {
+                layout.sharedCounter = value;
+                layout.sharedCounterSet = true;
             }
         } else if (line.keyword.equals("db") || line.keyword.equals("dw")
                 || line.keyword.equals("dd")) {
             int per = line.keyword.equals("db") ? 1 : line.keyword.equals("dw") ? 2 : 4;
             int size = per * line.operands.size();
-            if (text) {
+            if (section.equals(".text")) {
                 layout.textCounter += size;
-            } else {
+            } else if (section.equals(".data")) {
                 layout.dataCounter += size;
+            } else {
+                layout.sharedCounter += size;
             }
         } else if (!line.keyword.equals("equ") && !line.keyword.isEmpty()) {
-            if (text) {
+            if (section.equals(".text")) {
                 layout.textCounter += INSTRUCTION_SIZE;
-            } else {
+            } else if (section.equals(".data")) {
                 layout.dataCounter += INSTRUCTION_SIZE;
+            } else {
+                layout.sharedCounter += INSTRUCTION_SIZE;
             }
         }
     }
@@ -448,10 +501,11 @@ public final class Assembler {
                 || line.operands.get(0).get(0).kind != KIND_IDENT) {
             throw new AssemblerException(lineNumber,
                     AssemblerException.Reason.INVALID_SECTION,
-                    "section expects .text or .data");
+                    "section expects .text, .data or .shared");
         }
         String name = line.operands.get(0).get(0).text;
-        if (!name.equals(".text") && !name.equals(".data")) {
+        if (!name.equals(".text") && !name.equals(".data")
+                && !name.equals(".shared")) {
             throw new AssemblerException(lineNumber,
                     AssemblerException.Reason.INVALID_SECTION,
                     "unknown section '" + name + "'");
@@ -862,11 +916,14 @@ public final class Assembler {
             throws AssemblerException {
         ByteSegment text = new ByteSegment(".text", Segment.FLAG_EXECUTABLE);
         ByteSegment data = new ByteSegment(".data", Segment.FLAG_WRITABLE);
+        ByteSegment shared = new ByteSegment(".shared",
+                Segment.FLAG_WRITABLE | Segment.FLAG_SHARED);
         List<ListingLine> listing = new ArrayList<>();
         List<PendingRelocation> pendingRelocations = new ArrayList<>();
         String section = ".text";
         int textCounter = DEFAULT_TEXT_VA;
         int dataCounter = layout.dataBase;
+        int sharedCounter = SharedMemory.VIRTUAL_ADDRESS;
         for (RawLine line : raw) {
             if (line.keyword == null) {
                 if (line.label != null) {
@@ -878,7 +935,8 @@ public final class Assembler {
             if (line.keyword.equals("section")) {
                 section = sectionOf(line, line.number);
                 listing.add(new ListingLine(line.number, currentAddress(section,
-                        textCounter, dataCounter), "section " + section, null));
+                        textCounter, dataCounter, sharedCounter),
+                        "section " + section, null));
                 continue;
             }
             if (line.label != null) {
@@ -891,13 +949,16 @@ public final class Assembler {
                         line.equName + " = " + hex(value), null));
                 continue;
             }
-            ByteSegment target = section.equals(".text") ? text : data;
+            ByteSegment target = section.equals(".text") ? text
+                    : section.equals(".data") ? data : shared;
             if (line.keyword.equals("org")) {
                 int value = evalTokens(line.operands.get(0), layout, false);
                 if (section.equals(".text")) {
                     textCounter = value;
-                } else {
+                } else if (section.equals(".data")) {
                     dataCounter = value;
+                } else {
+                    sharedCounter = value;
                 }
                 listing.add(new ListingLine(line.number, value, "org " + hex(value), null));
                 continue;
@@ -905,7 +966,8 @@ public final class Assembler {
             if (line.keyword.equals("db") || line.keyword.equals("dw")
                     || line.keyword.equals("dd")) {
                 int per = line.keyword.equals("db") ? 1 : line.keyword.equals("dw") ? 2 : 4;
-                int address = section.equals(".text") ? textCounter : dataCounter;
+                int address = currentAddress(section, textCounter, dataCounter,
+                        sharedCounter);
                 byte[] bytes = new byte[per * line.operands.size()];
                 StringBuilder text2 = new StringBuilder(line.keyword);
                 for (int i = 0; i < line.operands.size(); i++) {
@@ -925,13 +987,16 @@ public final class Assembler {
                 listing.add(new ListingLine(line.number, address, text2.toString(), bytes));
                 if (section.equals(".text")) {
                     textCounter += bytes.length;
-                } else {
+                } else if (section.equals(".data")) {
                     dataCounter += bytes.length;
+                } else {
+                    sharedCounter += bytes.length;
                 }
                 continue;
             }
             // instruction
-            int address = section.equals(".text") ? textCounter : dataCounter;
+            int address = currentAddress(section, textCounter, dataCounter,
+                    sharedCounter);
             byte[] instruction = encodeInstruction(line, address, layout);
             recordInstructionRelocations(line, address, target, pendingRelocations);
             target.put(address, instruction, line.number);
@@ -939,13 +1004,16 @@ public final class Assembler {
                     line.text.trim(), instruction));
             if (section.equals(".text")) {
                 textCounter += INSTRUCTION_SIZE;
-            } else {
+            } else if (section.equals(".data")) {
                 dataCounter += INSTRUCTION_SIZE;
+            } else {
+                sharedCounter += INSTRUCTION_SIZE;
             }
         }
         List<Segment> segments = new ArrayList<>();
         Segment textSegment = text.finish();
         Segment dataSegment = data.finish();
+        Segment sharedSegment = shared.finish();
         if (text.baseSet) {
             segments.add(textSegment);
         }
@@ -956,11 +1024,14 @@ public final class Assembler {
         if (data.baseSet) {
             segments.add(dataSegment);
         }
+        if (shared.baseSet) {
+            segments.add(sharedSegment);
+        }
         if (segments.isEmpty()) {
             segments.add(textSegment);
         }
         List<AddressRelocation> relocations = finishRelocations(pendingRelocations,
-                text, textSegment, dataSegment, segments, layout);
+                text, data, textSegment, dataSegment, sharedSegment, segments, layout);
         Set<String> addressSymbols = findAddressSymbols(layout);
         Set<String> unsupportedSymbols = findUnsupportedSymbols(layout);
         int entry = segments.get(0).getVirtualAddress();
@@ -970,8 +1041,9 @@ public final class Assembler {
 
     private List<AddressRelocation> finishRelocations(
             List<PendingRelocation> pendingRelocations, ByteSegment text,
-            Segment textSegment, Segment dataSegment, List<Segment> segments,
-            Layout layout) throws AssemblerException {
+            ByteSegment data, Segment textSegment, Segment dataSegment,
+            Segment sharedSegment, List<Segment> segments, Layout layout)
+            throws AssemblerException {
         List<AddressRelocation> result = new ArrayList<>();
         for (PendingRelocation pending : pendingRelocations) {
             ExpressionKind expressionKind = expressionKind(pending.expression, layout);
@@ -980,7 +1052,8 @@ public final class Assembler {
                             && expressionKind == ExpressionKind.ADDRESS)) {
                 continue;
             }
-            Segment segment = pending.target == text ? textSegment : dataSegment;
+            Segment segment = pending.target == text ? textSegment
+                    : pending.target == data ? dataSegment : sharedSegment;
             int segmentIndex = segments.indexOf(segment);
             long offset = Integer.toUnsignedLong(pending.address)
                     - Integer.toUnsignedLong(segment.getVirtualAddress());
@@ -1032,8 +1105,12 @@ public final class Assembler {
         return result;
     }
 
-    private static int currentAddress(String section, int textCounter, int dataCounter) {
-        return section.equals(".text") ? textCounter : dataCounter;
+    private static int currentAddress(String section, int textCounter,
+            int dataCounter, int sharedCounter) {
+        if (section.equals(".text")) {
+            return textCounter;
+        }
+        return section.equals(".data") ? dataCounter : sharedCounter;
     }
 
     private static String hex(int value) {

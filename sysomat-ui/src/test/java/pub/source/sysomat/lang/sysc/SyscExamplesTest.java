@@ -11,6 +11,7 @@
 package pub.source.sysomat.lang.sysc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -108,6 +109,65 @@ class SyscExamplesTest {
         loader.load(userProgram("13-structs-u32.sysc"));
         Process first = loader.getKernel().getRunning();
         assertEquals(0, runToEnd(loader, first, 20000));
+    }
+
+    @Test
+    void synchronizationExampleIsSharedAndDeterministic() throws Exception {
+        Program program = userProgram("14-synchronisation.sysc");
+        EventLog firstLog = new EventLog();
+        Loader firstRun = runSynchronizationExample(program, firstLog);
+        Process first = firstRun.getKernel().getTable().getByPid(1);
+        Process second = firstRun.getKernel().getTable().getByPid(2);
+
+        int sharedAddress = program.getSymbols().get("sharedAtomic");
+        assertEquals(physicalAddress(firstRun, first, sharedAddress),
+                physicalAddress(firstRun, second, sharedAddress),
+                "both processes translate the shared virtual page identically");
+        int privateAddress = program.getSymbols().get("output");
+        assertNotEquals(physicalAddress(firstRun, first, privateAddress),
+                physicalAddress(firstRun, second, privateAddress),
+                "private data remains process-local");
+        assertEquals(1, readSharedWord(firstRun, program, "sharedAtomic", 4));
+        assertEquals(0, readSharedWord(firstRun, program, "sharedSemaphore", 4));
+        assertEquals(0, readSharedWord(firstRun, program, "sharedDone", 4));
+
+        EventLog secondLog = new EventLog();
+        Loader secondRun = runSynchronizationExample(program, secondLog);
+        assertEquals(firstLog.getTexts(), secondLog.getTexts());
+        assertEquals(firstRun.getCpu().getLogicalTime(),
+                secondRun.getCpu().getLogicalTime());
+        for (int i = 0; i < firstLog.size(); i++) {
+            assertEquals(firstLog.getEntries().get(i).getLogicalTime(),
+                    secondLog.getEntries().get(i).getLogicalTime());
+        }
+    }
+
+    private static Loader runSynchronizationExample(Program program, EventLog log)
+            throws Exception {
+        Loader loader = new Loader(RAM);
+        Process first = loader.load(program);
+        loader.createProcess(program);
+        log.attach(loader.getCpu());
+        assertEquals(0, runToEnd(loader, first, 200000));
+        assertEquals("ABC", loader.getConsole().getOutputText());
+        for (Process process : loader.getKernel().getTable().getAll()) {
+            assertEquals(ProcessState.TERMINATED, process.getState());
+            assertEquals(0, process.getExitCode());
+        }
+        return loader;
+    }
+
+    private static int physicalAddress(Loader loader, Process process,
+            int virtualAddress) {
+        int cr3 = process.getContext().getCr3();
+        loader.getMmu().getTlb().reload(cr3);
+        return loader.getMmu().translateAddress(virtualAddress, 3, cr3, false);
+    }
+
+    private static int readSharedWord(Loader loader, Program program,
+            String symbol, int fieldOffset) {
+        int offset = program.getSymbols().get(symbol) - Loader.SHARED_VA + fieldOffset;
+        return loader.getMemory().readWord(loader.getSharedUserFrame() + offset);
     }
 
     private static Program userProgram(String fileName) throws Exception {

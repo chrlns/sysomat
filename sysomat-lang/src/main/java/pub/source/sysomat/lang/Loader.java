@@ -29,6 +29,7 @@ import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.MmuBus;
 import pub.source.sysomat.scheduler.RoundRobinScheduler;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -58,6 +59,8 @@ import java.util.Set;
  *       ({@link #PARK_VA}) live at fixed addresses below the
  *       conventional {@code .text} and share one physical frame each
  *       across all processes;</li>
+ *   <li>an optional {@code .shared} segment at {@link #SHARED_VA} shares
+ *       one user-writable physical frame across all processes;</li>
  *   <li>the boot-info page sits at physical {@link
  *       pub.source.sysomat.kernel.BootInfo#FRAME};</li>
  *   <li>relocation-aware kernel modules receive isolated, dynamically
@@ -66,8 +69,10 @@ import java.util.Set;
  *       transactionally.</li>
  * </ul>
  *
- * <p>The kernel direct map and the MMIO mappings are machine-wide: one
- * set of shared page tables, linked into every process directory. The
+ * <p>The kernel direct map, MMIO mappings, and optional user-shared page
+ * are machine-wide: one set of shared page tables, linked into every process
+ * directory. The initial program defines the shared layout and initial bytes;
+ * later declarations must be byte-identical and are never reinitialized. The
  * initial state sets {@code cr0.PG}, the {@code idtr} and CPL 3; the
  * per-process {@code cr3}, {@code eip}, {@code esp}, {@code ksp} and
  * {@code eflags} come from the process context via the kernel's first
@@ -103,6 +108,8 @@ public class Loader {
     public static final int IDT_VA = 0x003FE000;
     /** Fixed virtual address of the shared syscall park loop. */
     public static final int PARK_VA = 0x003FF000;
+    /** Fixed virtual address of the optional user-shared page. */
+    public static final int SHARED_VA = SharedMemory.VIRTUAL_ADDRESS;
     /** First page of the dynamically managed kernel-module region. */
     public static final int KERNEL_MODULE_VA = 0xE0000000;
 
@@ -171,6 +178,8 @@ public class Loader {
 
     private int idtFrame = -1;
     private int parkFrame = -1;
+    private int sharedUserFrame = -1;
+    private Segment sharedUserSegment;
     private boolean kernelHandlersRegistered;
     /** Identifies one rebuild of this loader for UI installation bookkeeping. */
     private long machineGeneration;
@@ -330,6 +339,8 @@ public class Loader {
         moduleTransaction = null;
         pendingModuleTransaction = null;
         pendingModuleId = -1;
+        sharedUserFrame = -1;
+        sharedUserSegment = null;
         kernel.setScheduler(javaScheduler);
         kernel.reset();
         swapSlotCursor = 0;
@@ -338,6 +349,7 @@ public class Loader {
         }
 
         buildSharedMappings();
+        prepareSharedUserSegment(program);
         Process first = createProcess(program);
         // The upcall scratch page (task T6.6) takes the next free frame,
         // after the boot mappings and the first process, so the frames
@@ -367,6 +379,63 @@ public class Loader {
      */
     public Process loadBinary(byte[] image) {
         return load(BinaryFormat.read(image));
+    }
+
+    /** Allocates and initializes the optional shared page of the boot image. */
+    private void prepareSharedUserSegment(Program program) {
+        Segment shared = null;
+        for (Segment segment : program.getSegments()) {
+            if ((segment.getFlags() & Segment.FLAG_SHARED) == 0) {
+                continue;
+            }
+            if (shared != null) {
+                throw new IllegalArgumentException(
+                        "a program needs at most one shared segment");
+            }
+            shared = segment;
+        }
+        if (shared == null) {
+            return;
+        }
+        validateSharedSegment(shared);
+        sharedUserSegment = shared;
+        validateProcessLayout(program);
+        sharedUserFrame = allocateFrame();
+        zeroFrame(sharedUserFrame);
+        byte[] data = shared.getData();
+        for (int i = 0; i < data.length; i++) {
+            memory.writeByte(sharedUserFrame + i, data[i] & 0xFF);
+        }
+        buildingTables = sharedTables;
+        buildingDirectory = -1;
+        mapPage(SHARED_VA, sharedUserFrame,
+                Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        buildingTables = null;
+        buildingDirectory = -1;
+    }
+
+    /** Checks the fixed layout and flags of one user-shared segment. */
+    private static void validateSharedSegment(Segment segment) {
+        int expectedFlags = Segment.FLAG_WRITABLE | Segment.FLAG_SHARED;
+        if (segment.getFlags() != expectedFlags) {
+            throw new IllegalArgumentException(
+                    "a shared segment must be writable and non-executable");
+        }
+        if (segment.getVirtualAddress() != SHARED_VA
+                || segment.getSize() <= 0
+                || segment.getSize() > SharedMemory.MAX_BYTES) {
+            throw new IllegalArgumentException(String.format(
+                    "a shared segment must lie at 0x%08X and contain 1..%d bytes",
+                    SHARED_VA, SharedMemory.MAX_BYTES));
+        }
+    }
+
+    /** Returns whether two declarations describe the same initial shared page. */
+    private static boolean sameSharedSegment(Segment first, Segment second) {
+        return first.getVirtualAddress() == second.getVirtualAddress()
+                && first.getFlags() == second.getFlags()
+                && first.getSize() == second.getSize()
+                && Arrays.equals(first.getData(), second.getData());
     }
 
     /**
@@ -796,6 +865,10 @@ public class Loader {
         long previousEnd = -1;
         int segmentPages = 0;
         for (Segment segment : module.getSegments()) {
+            if ((segment.getFlags() & Segment.FLAG_SHARED) != 0) {
+                throw new IllegalArgumentException(
+                        "kernel modules cannot contain user-shared segments");
+            }
             long start = segment.getVirtualAddress() & 0xFFFFFFFFL;
             long end = start + Math.max(segment.getSize(), 1);
             long pageStart = start & ~Mmu.OFFSET_MASK;
@@ -1263,6 +1336,21 @@ public class Loader {
     }
 
     /**
+     * Returns the physical frame backing the optional user-shared page.
+     *
+     * @return the shared physical frame, or {@code -1} when the boot image
+     *         has no shared segment
+     */
+    public int getSharedUserFrame() {
+        return sharedUserFrame;
+    }
+
+    /** @return the initial shared declaration, or {@code null} when absent */
+    Segment getSharedUserSegment() {
+        return sharedUserSegment;
+    }
+
+    /**
      * Returns the rebuild generation of this loader. The value changes on
      * every {@link #load(Program)} call, allowing UI installers to discard
      * bookkeeping for modules that belonged to an earlier machine image.
@@ -1291,6 +1379,44 @@ public class Loader {
     public void restoreSharedPages(int restoredIdtFrame, int restoredParkFrame) {
         idtFrame = restoredIdtFrame;
         parkFrame = restoredParkFrame;
+    }
+
+    /** Restores and validates the optional user-shared page after a snapshot. */
+    void restoreSharedUserState(int frame, Segment segment) {
+        int directoryIndex = (SHARED_VA >>> 22) & 0x3FF;
+        if (frame == -1 && segment == null) {
+            if (sharedTables.containsKey(directoryIndex)) {
+                throw new IllegalArgumentException(
+                        "unexpected shared user page table");
+            }
+            sharedUserFrame = -1;
+            sharedUserSegment = null;
+            return;
+        }
+        if (frame < 0 || segment == null) {
+            throw new IllegalArgumentException("invalid shared user state");
+        }
+        validateSharedSegment(segment);
+        validateRestoredFrame(frame, "shared user page");
+        Integer table = sharedTables.get(directoryIndex);
+        if (table == null) {
+            throw new IllegalArgumentException("shared user page table is missing");
+        }
+        int leaf = memory.readWord(table + ((SHARED_VA >>> 12) & 0x3FF) * 4);
+        if (!hasExactMappingFlags(leaf,
+                    Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US)
+                || (leaf & Mmu.FRAME_MASK) != frame) {
+            throw new IllegalArgumentException("shared user PTE mismatch");
+        }
+        int sharedLeafIndex = (SHARED_VA >>> 12) & 0x3FF;
+        for (int index = 0; index < Mmu.PAGE_SIZE / 4; index++) {
+            if (index != sharedLeafIndex && memory.readWord(table + index * 4) != 0) {
+                throw new IllegalArgumentException(
+                        "unexpected additional shared user mapping");
+            }
+        }
+        sharedUserFrame = frame;
+        sharedUserSegment = segment;
     }
 
     /**
@@ -1491,7 +1617,8 @@ public class Loader {
                 }
             }
         }
-        for (int frame : new int[] {idtFrame, parkFrame, upcallScratchFrame}) {
+        for (int frame : new int[] {idtFrame, parkFrame, upcallScratchFrame,
+                sharedUserFrame}) {
             if (frame >= 0) {
                 validateRestoredFrame(frame, "shared loader page");
                 if (!usedFrames.add(frame)) {
@@ -1515,6 +1642,10 @@ public class Loader {
         long minimum = Long.MAX_VALUE;
         long maximum = -1;
         for (Segment segment : relocated.getSegments()) {
+            if ((segment.getFlags() & Segment.FLAG_SHARED) != 0) {
+                throw new IllegalArgumentException(
+                        "kernel modules cannot contain user-shared segments");
+            }
             long start = segment.getVirtualAddress() & 0xFFFFFFFFL;
             long end = start + Math.max(segment.getSize(), 1);
             long pageStart = start & ~Mmu.OFFSET_MASK;
@@ -1615,9 +1746,10 @@ public class Loader {
     // --- per-process address space ------------------------------------
 
     /**
-     * Rejects process layouts that could write through any shared kernel
-     * table. The complete module region is reserved for ring-0 installations,
-     * even while it is empty, and every check runs before frame allocation.
+     * Rejects private process layouts that could write through a shared
+     * table and proves that repeated shared declarations match the boot image.
+     * The complete module region is reserved for ring-0 installations, even
+     * while it is empty, and every check runs before frame allocation.
      */
     private void validateProcessLayout(Program program) {
         if (program.getSegments().isEmpty()) {
@@ -1625,7 +1757,26 @@ public class Loader {
         }
         long regionBase = KERNEL_MODULE_VA & 0xFFFFFFFFL;
         long regionEnd = MMIO_BASE & 0xFFFFFFFFL;
+        int sharedDirectoryIndex = (SHARED_VA >>> 22) & 0x3FF;
+        Segment sharedDeclaration = null;
         for (Segment segment : program.getSegments()) {
+            if ((segment.getFlags() & Segment.FLAG_SHARED) != 0) {
+                if (sharedDeclaration != null) {
+                    throw new IllegalArgumentException(
+                            "a program needs at most one shared segment");
+                }
+                sharedDeclaration = segment;
+                validateSharedSegment(segment);
+                if (sharedUserSegment == null) {
+                    throw new IllegalArgumentException(
+                            "the initial program must define the shared segment");
+                }
+                if (!sameSharedSegment(sharedUserSegment, segment)) {
+                    throw new IllegalArgumentException(
+                            "shared segment differs from the initial program");
+                }
+                continue;
+            }
             long start = segment.getVirtualAddress() & 0xFFFFFFFFL;
             long end = start + Math.max(segment.getSize(), 1);
             if (end > 0x1_0000_0000L) {
@@ -1640,17 +1791,20 @@ public class Loader {
             long pageEnd = (end + Mmu.OFFSET_MASK) & ~Mmu.OFFSET_MASK;
             for (long page = pageStart; page < pageEnd; page += Mmu.PAGE_SIZE) {
                 int directoryIndex = (int) ((page >>> 22) & 0x3FF);
-                if (sharedTables.containsKey(directoryIndex)) {
+                if (sharedTables.containsKey(directoryIndex)
+                        || (sharedUserSegment != null
+                                && directoryIndex == sharedDirectoryIndex)) {
                     throw new IllegalArgumentException(
-                            "process segment overlaps a shared kernel page table");
+                            "process segment overlaps a shared page table");
                 }
             }
         }
     }
 
     /**
-     * Maps every segment of the program at its own virtual address and
-     * copies its data into fresh physical frames. With a frame pool
+     * Maps every private segment of the program at its own virtual address
+     * and copies its data into fresh physical frames. A shared segment is
+     * already mapped machine-wide and is skipped. With a frame pool
      * (task T6.6) the writable segments instead start in the swap —
      * their content is staged into swap slots and their leaves carry
      * the swapped bit — and every other page is registered as pinned,
@@ -1661,7 +1815,9 @@ public class Loader {
             throw new IllegalArgumentException("program has no segments");
         }
         for (Segment segment : program.getSegments()) {
-            mapSegment(segment);
+            if ((segment.getFlags() & Segment.FLAG_SHARED) == 0) {
+                mapSegment(segment);
+            }
         }
     }
 
@@ -1854,8 +2010,8 @@ public class Loader {
     /**
      * Returns the physical page table for the directory entry of
      * {@code virtualBase}, allocating and linking it on first use. Process
-     * construction never falls back to a shared table: shared mappings are
-     * built only while {@code buildingTables == sharedTables}.
+     * construction never falls back to a shared table for a private segment:
+     * shared mappings are built only while {@code buildingTables == sharedTables}.
      */
     private int tableFor(int virtualBase) {
         long address = virtualBase & 0xFFFFFFFFL;
@@ -1865,7 +2021,7 @@ public class Loader {
                         && address < (MMIO_BASE & 0xFFFFFFFFL))
                         || sharedTables.containsKey(directoryIndex))) {
             throw new IllegalStateException(
-                    "a process mapping cannot use a shared kernel page table");
+                    "a private process mapping cannot use a shared page table");
         }
         Integer table = buildingTables.get(directoryIndex);
         if (table == null) {

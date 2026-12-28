@@ -105,8 +105,9 @@ public final class SyscCodeGenerator {
      * @return the assembler source text
      * @throws SyscException if the unit was not analyzed, or in
      *         {@code emitStart} mode if {@code main} is missing or
-     *         malformed, or if {@code __kernel} or {@code __interrupt}
-     *         functions are present
+     *         malformed, if {@code __kernel} or {@code __interrupt}
+     *         functions are present, or if kernel-module mode contains a
+     *         {@code __shared} global
      */
     public static String generate(SyscUnit unit, boolean emitStart) throws SyscException {
         SyscCodeGenerator generator = new SyscCodeGenerator();
@@ -126,6 +127,13 @@ public final class SyscCodeGenerator {
             }
             generator.emitStart(unit);
         } else {
+            for (SyscGlobal global : unit.getGlobals()) {
+                if (global.isShared()) {
+                    throw new SyscException(
+                            "__shared globals require a user program",
+                            global.getLine(), global.getColumn());
+                }
+            }
             generator.emitModuleHeader();
         }
         for (SyscFunction function : unit.getFunctions()) {
@@ -978,12 +986,36 @@ public final class SyscCodeGenerator {
     }
 
     private void emitData() {
-        if (globals.isEmpty() && dataLines.isEmpty()) {
-            return;
+        boolean hasShared = false;
+        boolean hasPrivate = false;
+        for (SyscGlobal global : globals.values()) {
+            if (global.isShared()) {
+                hasShared = true;
+            } else {
+                hasPrivate = true;
+            }
         }
-        out.append("section .data\n");
+        if (hasShared) {
+            out.append("section .shared\n");
+            emitGlobals(true);
+        }
+        if (hasPrivate || !dataLines.isEmpty()) {
+            out.append("section .data\n");
+            emitGlobals(false);
+            // String literals are emitted after all globals. Their byte data
+            // therefore cannot change the offsets of subsequent globals.
+            for (String line : dataLines) {
+                out.append(line).append('\n');
+            }
+        }
+    }
+
+    private void emitGlobals(boolean shared) {
         int dataOffset = 0;
         for (SyscGlobal global : globals.values()) {
+            if (global.isShared() != shared) {
+                continue;
+            }
             int alignment = globalAlignment(global.getType());
             int padding = (alignment - dataOffset % alignment) % alignment;
             if (padding > 0) {
@@ -992,11 +1024,6 @@ public final class SyscCodeGenerator {
             }
             emitGlobal(global);
             dataOffset += globalSize(global.getType());
-        }
-        // String literals are emitted after all globals. Their byte data
-        // therefore cannot change the offsets of subsequent globals.
-        for (String line : dataLines) {
-            out.append(line).append('\n');
         }
     }
 

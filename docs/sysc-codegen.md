@@ -101,7 +101,9 @@ location of the global, so its value needs a memory operand:
 initialized with a string literal holds the address of the string;
 passing that address to a syscall means dereferencing the global:
 `mov ebx, [msg]`. The block gives access to the syscalls and devices
-(`int 0x80`, `in`/`out`, MMIO).
+(`int 0x80`, `in`/`out`, MMIO). Raw frame operands such as `[ebp+8]` for a
+parameter or `[ebp-4]` for the first local slot remain available; the
+synchronization example uses them to return the old value of an `xchg`.
 
 ## 9. Source mapping
 
@@ -225,3 +227,41 @@ and pointer offsets are rejected. Unsigned division/remainder and
 relational comparisons use the `div` and unsigned jump sequences described
 above. `u32` arrays, pointers, parameters, and return values use the
 ordinary 4-byte representation. Array initializers are not supported.
+
+## 12. Shared memory and synchronization
+
+A global declaration prefixed with `__shared` is emitted into `.shared` instead
+of `.data`. The assembler places this data segment at `0xD0000000` and marks it
+with `Segment.FLAG_WRITABLE | Segment.FLAG_SHARED`; the flag, rather than the
+segment name, survives `BinaryFormat` and snapshot round trips. A user program
+has at most one shared segment of at most one page. Kernel-module generation
+rejects every `__shared` declaration.
+
+The initial program defines the shared layout and initial bytes. Its loader
+allocates one physical frame and a machine-wide page table, then links that
+table into every process directory. Later programs may repeat a byte-identical
+shared declaration or omit it. A different declaration, a private segment in
+the shared table's directory, or introducing shared memory after boot is
+rejected before shared-frame allocation. Process creation never copies the
+initial bytes again. The page is neither swapped nor managed by the frame pool.
+Snapshot versions 7 and 8 preserve the current frame contents and the initial
+declaration; legacy snapshot versions remain readable without shared state.
+
+`xchg` with a memory operand executes as one atomic instruction. Its read and
+write events have the same logical timestamp, and a timer interrupt can be
+delivered only before or after that complete step. `atomicTestAndSet` in
+`examples/14-synchronisation.sysc` uses this instruction directly.
+`atomicCompareAndSwap` acquires the structure's guard with test-and-set,
+compares and possibly replaces its value, and releases the guard. This is a
+cooperative emulation, not a hardware `cmpxchg`: it is atomic only between
+participants that honor the same guard.
+
+`semWait` and `semSignal` use the same visible guard protocol. A waiter that
+cannot acquire the semaphore releases the guard and invokes `yield`; it does
+not enter the kernel's `BLOCKED` state and never waits on wall-clock time.
+Contended interleavings therefore remain deterministic and visible in the CPU
+event stream and console. A deadlock remains visible as non-termination.
+Shared objects are initialized before participating processes run; the
+canonical example uses zero-initialized guards and semaphore counts and loads
+the same program twice. Its compare-and-swap assigns the first role and the
+two semaphores produce the deterministic console sequence `ABC`.

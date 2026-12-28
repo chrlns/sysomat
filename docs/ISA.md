@@ -102,6 +102,15 @@ serve as an address base or index; doing so raises #UD.
 - Jump targets: mode `REG`/memory modes give an indirect target (the
   operand value is the new `eip`); a jump with the `IMM` bit set is a
   PC-relative jump: `eip = next instruction address + imm32`.
+- `xchg` with a memory operand is atomic within one instruction step. Its
+  read and write events carry the same logical timestamp; interrupts are
+  accepted only between instructions. This is the T386-SX foundation for
+  test-and-set and spinlocks.
+
+T386-SX deliberately has no `cmpxchg`. The 80386 also lacks it; the 80486
+introduced it. Compare-and-swap in the synchronization example is a SysC
+emulation guarded by an `xchg` spinlock and is atomic only between participants
+that honor that guard.
 
 ## 2. Flags (eflags)
 
@@ -174,7 +183,7 @@ task T1.3, "T1.4" by task T1.4, and so on.
 | 0x04 | `movzx` | `r, rm8` or `r, rm16` (width bits) | T1.3 |
 | 0x05 | `movsx` | `r, rm8` or `r, rm16` (width bits) | T1.3 |
 | 0x06 | `lea` | `r, m` (memory mode required) | T1.3 |
-| 0x07 | `xchg` | `r, rm` | T1.3 |
+| 0x07 | `xchg` | `r, rm`; memory form is atomic within one instruction | T1.3 |
 | 0x08 | `push` | `rm` | T1.4 |
 | 0x09 | `pop` | `rm` | T1.4 |
 

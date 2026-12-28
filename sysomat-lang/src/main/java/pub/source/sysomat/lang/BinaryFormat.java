@@ -66,7 +66,9 @@ import java.util.Set;
  * empty relocation metadata, an empty listing, and ignored trailing bytes.
  * Version 2 rejects trailing bytes. Segment names and listings are not
  * persisted; segments read from either version are named
- * {@code .segment0}, {@code .segment1}, and so on.</p>
+ * {@code .segment0}, {@code .segment1}, and so on. Segment flags are
+ * persisted, so {@link Segment#FLAG_SHARED} preserves the user-shared
+ * identity independently of the generic restored name.</p>
  */
 public final class BinaryFormat {
 

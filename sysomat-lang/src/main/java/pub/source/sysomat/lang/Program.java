@@ -253,10 +253,17 @@ public final class Program {
      *
      * @param delta the amount added to every virtual address
      * @return the relocated program
-     * @throws IllegalArgumentException if any relocation is unsupported or
-     *         its segment index or byte range is out of bounds
+     * @throws IllegalArgumentException if any relocation is unsupported,
+     *         its segment index or byte range is out of bounds, or the
+     *         program contains a fixed user-shared segment
      */
     Program relocate(int delta) {
+        for (Segment segment : segments) {
+            if ((segment.getFlags() & Segment.FLAG_SHARED) != 0) {
+                throw new IllegalArgumentException(
+                        "a user-shared segment cannot be relocated");
+            }
+        }
         validateRelocations(segments, relocations);
         for (AddressRelocation relocation : relocations) {
             if (relocation.getKind() == AddressRelocation.Kind.UNSUPPORTED) {

@@ -5,7 +5,9 @@
 Sys-O-Mat is an interactive operating-system internals simulator for teaching
 purposes. A simulated computer (processor with
 MMU, memory, and devices) is the shared foundation for learning modules on
-memory management, scheduling, and synchronisation.
+memory management, scheduling, and synchronisation. An optional user-shared
+page supports deterministic `XCHG`-based locks, cooperative compare-and-swap,
+and SysC semaphores.
 
 Students write programs in the learning language **SysC** or assembler, inspect the
 generated assembler code, and observe and manipulate the machine and the

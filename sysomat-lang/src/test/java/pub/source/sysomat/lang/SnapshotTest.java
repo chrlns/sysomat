@@ -383,7 +383,7 @@ class SnapshotTest {
         }
     }
 
-    /** Removes the version-5/6 shadow byte and selects version 3/4. */
+    /** Removes the shadow byte and current shared trailer and selects version 3/4. */
     private static byte[] withoutInterruptShadow(byte[] image, boolean session) {
         int offset = (session ? 6 : 5) * Integer.BYTES;
         if (session) {
@@ -402,13 +402,26 @@ class SnapshotTest {
         int shadowOffset = cursor;
         assertEquals(1, image[shadowOffset], "fixture has an active shadow");
 
-        byte[] legacy = new byte[image.length - 1];
+        int sharedTrailerLength = emptySharedTrailerLength(image);
+        int contentEnd = image.length - sharedTrailerLength;
+        byte[] legacy = new byte[contentEnd - 1];
         System.arraycopy(image, 0, legacy, 0, shadowOffset);
         System.arraycopy(image, shadowOffset + 1, legacy, shadowOffset,
-                image.length - shadowOffset - 1);
+                contentEnd - shadowOffset - 1);
         putInt(legacy, 4, session ? MachineSnapshot.LEGACY_MODULE_SESSION_VERSION
                 : MachineSnapshot.LEGACY_MODULE_VERSION);
         return legacy;
+    }
+
+    /** Returns the five-byte empty shared trailer of a current fixture. */
+    private static int emptySharedTrailerLength(byte[] image) {
+        int version = getInt(image, 4);
+        if (version != MachineSnapshot.VERSION
+                && version != MachineSnapshot.SESSION_VERSION) {
+            return 0;
+        }
+        assertEquals(0, image[image.length - 1], "fixture has no shared segment");
+        return Integer.BYTES + 1;
     }
 
     /** Sets the same legacy strategy in the session header and handler. */
@@ -435,8 +448,8 @@ class SnapshotTest {
         // Current snapshots append an empty module state: next ID (long),
         // free-range count (int) and module count (int).
         int emptyModuleStateLength = Long.BYTES + 2 * Integer.BYTES;
-        int handlerEnd = image.length - emptyModuleStateLength
-                - 2 - 2 * Integer.BYTES;
+        int handlerEnd = image.length - emptySharedTrailerLength(image)
+                - emptyModuleStateLength - 2 - 2 * Integer.BYTES;
         assertEquals(0, image[handlerEnd], "no guest scheduler");
         assertEquals(0, image[handlerEnd + 1], "no guest victim selector");
         assertEquals(0, image[handlerEnd - 1], "no fallback reason");

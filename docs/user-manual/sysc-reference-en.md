@@ -56,7 +56,8 @@ invokes syscall 1 (`exit`), and stops with `hlt`. Kernel modules do not get a
 
 Identifiers begin with a letter or `_` and continue with letters, digits, or
 `_`. The reserved words are `int`, `char`, `u32`, `void`, `struct`, `if`,
-`else`, `while`, `for`, `return`, `asm`, `__kernel`, and `__interrupt`.
+`else`, `while`, `for`, `return`, `asm`, `__kernel`, `__interrupt`, and
+`__shared`.
 Whitespace separates tokens; declarations, expression statements, and `return`
 statements end with `;`. Character and string literals cannot span a source line.
 
@@ -635,14 +636,65 @@ calling convention and kernel attributes as non-portable. When translating C to
 SysC, remove or rewrite every construct listed above instead of assuming that
 the SysC compiler will accept it.
 
+<a id="sec-sysc-synchronization"></a>
+
+## 13. Shared memory and synchronization
+
+The `__shared` attribute is valid only on global variables in user programs.
+The generator emits these variables into `.shared` instead of `.data`. The
+shared page starts at the fixed address `0xD0000000` and occupies at most
+4 KiB. The initial program defines its layout and initial bytes. Every process
+uses the same physical frame; later programs may repeat a byte-identical
+declaration or omit it. Mismatching declarations and introducing shared memory
+after boot are rejected. Creating a process does not initialize the page again.
+Kernel modules do not support `__shared`. Snapshots preserve current contents
+and the initial declaration.
+
+`xchg` with a memory operand is one atomic machine instruction. Its read and
+write appear with the same logical timestamp in the event protocol; an
+interrupt is handled only before or after the complete instruction. This makes
+test-and-set directly visible:
+
+```c
+struct AtomicInt { int guard; int value; };
+__shared struct AtomicInt sharedAtomic;
+
+int atomicTestAndSet(int* target, int value) {
+  int old;
+  asm {
+    mov ecx, [ebp+8]
+    mov eax, [ebp+12]
+    xchg eax, [ecx]
+    mov [ebp-4], eax
+  }
+  return old;
+}
+```
+
+T386-SX has no `cmpxchg`. The complete example therefore emulates
+compare-and-swap with a test-and-set guard, a comparison, and a conditional
+replacement. This emulation is atomic only between participants that honor the
+same guard; it is not a hidden hardware instruction.
+
+The `semWait` and `semSignal` semaphores use the same visible guard protocol.
+A waiting process releases the guard and invokes `yield`. The kernel does not
+move it into `BLOCKED`, and it never waits against wall-clock time. Contention
+and interleavings therefore remain deterministic and visible in the event
+protocol and console; a deadlock appears as non-termination.
+
+The executable [`14-synchronisation.sysc`](../../examples/14-synchronisation.sysc)
+loads the same source twice. Compare-and-swap assigns the roles, and two
+zero-initialized semaphores deterministically produce the console output `ABC`.
+Private global data remains process-local.
+
 <a id="sec-sysc-examples"></a>
 
-## 13. Canonical examples and further reading
+## 14. Canonical examples and further reading
 
 The executable examples in [`examples/README.md`](../../examples/README.md)
 show complete user programs and kernel modules. In particular, the scheduler,
-page-replacement, trap-handler, and `13-structs-u32.sysc` examples demonstrate
-the language in end-to-end machine runs. Run all canonical examples with:
+page-replacement, trap-handler, `13-structs-u32.sysc`, and synchronization
+examples demonstrate the language in end-to-end machine runs. Run all canonical examples with:
 
 ```sh
 mvn -q -pl sysomat-ui -am \

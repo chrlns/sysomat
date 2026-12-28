@@ -13,13 +13,14 @@ package pub.source.sysomat.lang.sysc;
 /**
  * A global variable declaration of the SysC stage 1 language, with an
  * optional initializer that must be a constant expression (task T6.2
- * checks this).
+ * checks this) and an optional user-shared storage class.
  */
 public final class SyscGlobal {
 
     private final SyscType type;
     private final String name;
     private final SyscExpression initializer;
+    private final boolean shared;
     private final int line;
     private final int column;
 
@@ -34,9 +35,25 @@ public final class SyscGlobal {
      */
     public SyscGlobal(SyscType type, String name, SyscExpression initializer, int line,
             int column) {
+        this(type, name, initializer, false, line, column);
+    }
+
+    /**
+     * Creates a global variable declaration with an explicit storage class.
+     *
+     * @param type        the declared type, arrays allowed
+     * @param name        the variable name
+     * @param initializer the initializer or {@code null}
+     * @param shared      whether the variable lives in the user-shared page
+     * @param line        the one-based source line of the declaration
+     * @param column      the one-based source column of the declaration
+     */
+    public SyscGlobal(SyscType type, String name, SyscExpression initializer,
+            boolean shared, int line, int column) {
         this.type = type;
         this.name = name;
         this.initializer = initializer;
+        this.shared = shared;
         this.line = line;
         this.column = column;
     }
@@ -66,6 +83,15 @@ public final class SyscGlobal {
      */
     public SyscExpression getInitializer() {
         return initializer;
+    }
+
+    /**
+     * Returns whether this variable lives in the user-shared page.
+     *
+     * @return {@code true} for a {@code __shared} declaration
+     */
+    public boolean isShared() {
+        return shared;
     }
 
     /**

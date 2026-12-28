@@ -56,7 +56,7 @@ public final class SyscParser {
     /** Keywords may not be used as names. */
     private static final Set<String> RESERVED = Set.of(
             "int", "char", "u32", "void", "struct", "if", "else", "while", "for",
-            "return", "asm", "__kernel", "__interrupt");
+            "return", "asm", "__kernel", "__interrupt", "__shared");
 
     private final String source;
     private final List<SyscToken> tokens;
@@ -160,8 +160,17 @@ public final class SyscParser {
      */
     private SyscGlobal tryParseGlobal() throws SyscException {
         int start = pos;
+        boolean shared = peek().getKind() == SyscToken.Kind.IDENT
+                && peek().getText().equals("__shared");
+        if (shared) {
+            next();
+        }
         boolean[] attributes = parseAttributes();
         if (attributes[0] || attributes[1]) {
+            if (shared) {
+                throw error("__shared requires a global variable declaration",
+                        tokenAt(start));
+            }
             // Attributes are only allowed on functions.
             pos = start;
             return null;
@@ -171,10 +180,14 @@ public final class SyscParser {
             throw error("expected a global declaration or a function");
         }
         if (isFunctionAhead()) {
+            if (shared) {
+                throw error("__shared requires a global variable declaration",
+                        tokenAt(start));
+            }
             pos = start;
             return null;
         }
-        return parseGlobalDeclaration();
+        return parseGlobalDeclaration(shared);
     }
 
     /** Whether the input from the current position starts a function. */
@@ -201,7 +214,7 @@ public final class SyscParser {
                 && tokenAt(i + 1).getKind() == SyscToken.Kind.LPAREN;
     }
 
-    private SyscGlobal parseGlobalDeclaration() throws SyscException {
+    private SyscGlobal parseGlobalDeclaration(boolean shared) throws SyscException {
         SyscToken typeToken = peek();
         SyscType type = parseType();
         SyscToken name = expectIdentifier("a variable name");
@@ -217,8 +230,8 @@ public final class SyscParser {
             initializer = parseExpression();
         }
         expect(SyscToken.Kind.SEMI, "';' after the global declaration");
-        return new SyscGlobal(declared, name.getText(), initializer, typeToken.getLine(),
-                typeToken.getColumn());
+        return new SyscGlobal(declared, name.getText(), initializer, shared,
+                typeToken.getLine(), typeToken.getColumn());
     }
 
     private SyscFunction parseFunction() throws SyscException {

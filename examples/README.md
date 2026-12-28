@@ -63,6 +63,7 @@ und die CPU ist STOPPED.
 | 11 | `11-page-fault-handler-user.sysc`, `11-page-fault-handler.sysc` | The guest `__interrupt(14)` handler walks page tables and uses the swap device itself. Console `O`; Java served-fault count 0; module counters: 4 faults, 2 evictions, 2 loaded pages; `exit(0)`; stopped. / Der Gast-Handler `__interrupt(14)` geht Seitentabellen selbst durch und nutzt das Swap-Gerät. Konsole `O`; Java-Zähler für bediente Fehler 0; Modulzähler: 4 Fehler, 2 Verdrängungen, 2 geladene Seiten; `exit(0)`; stopped. |
 | 12 | `12-ring3-conflict.asm` | `out` is privileged in ring 3. The process aborts with #GP, vector 13 and error code 0, before any console output; stopped after the last process ends. / `out` ist in Ring 3 privilegiert. Der Prozess bricht mit #GP, Vektor 13 und Fehlercode 0 vor jeder Konsolenausgabe ab; stopped nach dem Ende des letzten Prozesses. |
 | 13 | `13-structs-u32.sysc` | Struct fields and strict `u32` division produce `exit(0)`; stopped. / Struct-Felder und strikte `u32`-Division führen zu `exit(0)`; stopped. |
+| 14 | `14-synchronisation.sysc` | The same file is loaded twice. Shared `XCHG` test-and-set and cooperative compare-and-swap assign the roles; two zero-initialized SysC semaphores use `yield` and produce console `ABC`; shared and private mappings are checked, both processes `exit(0)`, stopped. / Dieselbe Datei wird zweimal geladen. Gemeinsames `XCHG`-Test-and-Set und kooperatives Compare-and-Swap verteilen die Rollen; zwei mit null initialisierte SysC-Semaphore verwenden `yield` und erzeugen Konsole `ABC`; Shared- und private Abbildungen werden geprüft, beide Prozesse `exit(0)`, stopped. |
 
 In examples 10 and 11, `O` is the success character; `X` would report that
 the reloaded value was wrong. SysC deliberately has no source comments in
@@ -96,3 +97,12 @@ keine Quellkommentare; die Erklärung steht deshalb in diesem Dokument.
   address space mapping, not through a second copy of the module state.
   / Die Zähler werden über die aktuelle Adressraumabbildung gelesen, nicht
   über eine zweite Kopie des Modulzustands.
+- **Synchronization / Synchronisation:** example 14 loads the same program
+  twice without relying on the timer. The initial program defines the shared
+  page; both processes translate it to one physical frame while private data
+  remains separate. Two complete runs must produce identical event texts and
+  logical timestamps. / Beispiel 14 lädt dasselbe Programm zweimal ohne
+  Timer-Abhängigkeit. Das Anfangsprogramm definiert die Shared-Seite; beide
+  Prozesse übersetzen sie in denselben physischen Rahmen, während private
+  Daten getrennt bleiben. Zwei vollständige Läufe müssen identische
+  Ereignistexte und logische Zeitstempel erzeugen.

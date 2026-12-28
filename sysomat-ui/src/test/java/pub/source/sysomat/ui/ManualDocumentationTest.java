@@ -80,7 +80,7 @@ class ManualDocumentationTest {
                 directory.resolve("sysc-reference.md")));
         List<String> english = codeBlocks(Files.readString(
                 directory.resolve("sysc-reference-en.md")));
-        assertEquals(22, german.size(), "expected all SysC example blocks");
+        assertEquals(23, german.size(), "expected all SysC example blocks");
         assertEquals(german, english);
     }
 

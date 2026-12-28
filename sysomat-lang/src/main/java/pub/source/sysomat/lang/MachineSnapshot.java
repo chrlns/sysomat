@@ -49,10 +49,11 @@ import java.util.Map;
  * loader whose next step produces the same event as the original
  * (AGENTS.md section 4.7 determinism). The format is versioned; a
  * wrong magic or version is refused with an
- * {@link IllegalArgumentException}. Versions 1 through 4 remain readable.
+ * {@link IllegalArgumentException}. Versions 1 through 6 remain readable.
  * Versions 1 and 2 do not contain module ownership metadata, so frames
  * leaked by the legacy fixed-base installer cannot be reclaimed safely after
- * such a restore. Versions 3 and 4 predate the STI interrupt-shadow state.</p>
+ * such a restore. Versions 3 and 4 predate the STI interrupt-shadow state;
+ * versions 5 and 6 predate the user-shared segment state.</p>
  *
  * <p>The class is headless and uses no forbidden API (AGENTS.md
  * section 3.2): it serializes to and from a byte array; file access
@@ -70,10 +71,14 @@ public final class MachineSnapshot {
     public static final int LEGACY_MODULE_VERSION = 3;
     /** Legacy session snapshot with the module registry and free list. */
     public static final int LEGACY_MODULE_SESSION_VERSION = 4;
-    /** Machine snapshot with the STI interrupt-shadow state. */
-    public static final int VERSION = 5;
-    /** Session snapshot with the STI interrupt-shadow state. */
-    public static final int SESSION_VERSION = 6;
+    /** Legacy machine snapshot with the STI interrupt-shadow state. */
+    public static final int LEGACY_SHADOW_VERSION = 5;
+    /** Legacy session snapshot with the STI interrupt-shadow state. */
+    public static final int LEGACY_SHADOW_SESSION_VERSION = 6;
+    /** Machine snapshot with the STI shadow and user-shared segment state. */
+    public static final int VERSION = 7;
+    /** Session snapshot with the STI shadow and user-shared segment state. */
+    public static final int SESSION_VERSION = 8;
 
     private static final int MAX_PROGRAM_COUNT = 100_000;
     private static final int MAX_COLLECTION_COUNT = 1_000_000;
@@ -89,30 +94,33 @@ public final class MachineSnapshot {
     private static boolean isSessionVersion(int version) {
         return version == LEGACY_SESSION_VERSION
                 || version == LEGACY_MODULE_SESSION_VERSION
+                || version == LEGACY_SHADOW_SESSION_VERSION
                 || version == SESSION_VERSION;
     }
 
     private static boolean hasModuleState(int version) {
-        return version == LEGACY_MODULE_VERSION
-                || version == LEGACY_MODULE_SESSION_VERSION
-                || version == VERSION || version == SESSION_VERSION;
+        return version >= LEGACY_MODULE_VERSION;
     }
 
     private static boolean hasInterruptShadow(int version) {
-        return version == VERSION || version == SESSION_VERSION;
+        return version >= LEGACY_SHADOW_VERSION;
+    }
+
+    private static boolean hasSharedUserState(int version) {
+        return version >= VERSION;
     }
 
     private static boolean isSupportedVersion(int version) {
-        return version == LEGACY_VERSION || isSessionVersion(version)
-                || hasModuleState(version);
+        return version >= LEGACY_VERSION && version <= SESSION_VERSION;
     }
 
     private MachineSnapshot() {
     }
 
     /**
-     * Saves the whole machine behind the loader as version 5, including the
-     * kernel-module registry, loader-frame free list and STI interrupt shadow.
+     * Saves the whole machine behind the loader as version 7, including the
+     * kernel-module registry, loader-frame free list, STI interrupt shadow
+     * and optional user-shared segment.
      *
      * @param loader the machine to save, not {@code null}
      * @return the portable byte sequence
@@ -122,7 +130,7 @@ public final class MachineSnapshot {
     }
 
     /**
-     * Saves a machine for a GUI session as version 6. Unlike
+     * Saves a machine for a GUI session as version 8. Unlike
      * {@link #save(Loader)}, this version also carries the frame-pool
      * configuration, Java FIFO replacement setting, retained user program
      * images, module registry, loader-frame free list and STI interrupt
@@ -318,6 +326,18 @@ public final class MachineSnapshot {
             }
             if (hasModuleState(version)) {
                 writeModuleState(out, loader);
+            }
+            if (hasSharedUserState(version)) {
+                out.writeInt(loader.getSharedUserFrame());
+                Segment sharedSegment = loader.getSharedUserSegment();
+                out.writeBoolean(sharedSegment != null);
+                if (sharedSegment != null) {
+                    out.writeInt(sharedSegment.getVirtualAddress());
+                    out.writeInt(sharedSegment.getFlags());
+                    byte[] data = sharedSegment.getData();
+                    out.writeInt(data.length);
+                    out.write(data);
+                }
             }
         } catch (IOException e) {
             // A ByteArrayOutputStream never fails; this cannot happen.
@@ -535,11 +555,27 @@ public final class MachineSnapshot {
                 restoredSwapSlotCursor = in.readInt();
             }
             loader.restoreUpcallScratchPage(restoredUpcallScratchFrame);
+            ModuleState moduleState = null;
             if (hasModuleState(version)) {
-                ModuleState state = readModuleState(in);
+                moduleState = readModuleState(in);
+            }
+            int sharedUserFrame = -1;
+            Segment sharedUserSegment = null;
+            if (hasSharedUserState(version)) {
+                sharedUserFrame = in.readInt();
+                if (in.readBoolean()) {
+                    int virtualAddress = in.readInt();
+                    int flags = in.readInt();
+                    byte[] segmentData = readByteArray(in, SharedMemory.MAX_BYTES);
+                    sharedUserSegment = new Segment(
+                            ".shared", virtualAddress, flags, segmentData);
+                }
+            }
+            loader.restoreSharedUserState(sharedUserFrame, sharedUserSegment);
+            if (moduleState != null) {
                 loader.restoreAllocatorState(loader.getAllocatorNext(),
-                        state.freeRanges);
-                loader.restoreKernelModules(state.modules, state.nextId);
+                        moduleState.freeRanges);
+                loader.restoreKernelModules(moduleState.modules, moduleState.nextId);
             }
 
             loader.restoreSwapSlotCursor(restoredSwapSlotCursor);

@@ -11,14 +11,15 @@ fieldDecl     = type IDENT ";" ;
 
 global        = function | globalDecl ;
 
-(* Attribute: __kernel und __interrupt(n) nur vor Funktionen *)
+(* Attribute: __kernel und __interrupt(n) nur vor Funktionen;
+   __shared nur vor globalen Variablendeklarationen in Benutzerprogrammen *)
 attribute     = "__kernel" | "__interrupt" "(" unsigned ")" ;
 
 function      = { attribute } type IDENT "(" [ paramList ] ")" block ;
 paramList     = param { "," param } ;
 param         = type IDENT ;
 
-globalDecl    = type IDENT [ arraySuffix | "=" expr ] ";" ;
+globalDecl    = [ "__shared" ] type IDENT [ arraySuffix | "=" expr ] ";" ;
 arraySuffix   = "[" unsigned "]" ;
 
 (* Types: signed int, char, strict unsigned u32, void and named
@@ -102,5 +103,10 @@ IDENT         = <Buchstabe | "_"> { <Buchstabe | Ziffer | "_"> } ;
 - String-Literale liegen im Datensegment und verweisen auf `char*`.
 - `__interrupt(n)` markiert eine Funktion als IDT-Handler für Vektor
   `n` (T6.5); `__kernel` markiert Ring-0-Code (T6.5).
+- `__shared` ist nur für globale Variablen in Benutzerprogrammen zulässig.
+  Die Deklarationen werden in `.shared` an der festen Adresse `0xD0000000`
+  abgelegt; das Anfangsprogramm definiert höchstens eine Seite und alle
+  wiederholten Deklarationen müssen bytegleich sein. Kernel-Module lehnen
+  `__shared` ab.
 - Der Codegenerator (T6.3/T6.4) erzeugt kommentierten Assembler, jede
   Zeile zurückführbar auf eine Quellzeile.

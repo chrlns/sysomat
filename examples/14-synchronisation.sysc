@@ -1,0 +1,103 @@
+struct AtomicInt { int guard; int value; };
+struct Semaphore { int guard; int value; };
+
+__shared struct AtomicInt sharedAtomic;
+__shared struct Semaphore sharedSemaphore;
+__shared struct Semaphore sharedDone;
+
+char output;
+
+int atomicTestAndSet(int* target, int value) {
+  int old;
+  asm {
+    mov ecx, [ebp+8]
+    mov eax, [ebp+12]
+    xchg eax, [ecx]
+    mov [ebp-4], eax
+  }
+  return old;
+}
+
+void sysYield() {
+  asm {
+    mov eax, 3
+    int 0x80
+  }
+}
+
+void acquire(int* guard) {
+  while (atomicTestAndSet(guard, 1) != 0) {
+    sysYield();
+  }
+}
+
+void release(int* guard) {
+  *guard = 0;
+}
+
+int atomicCompareAndSwap(struct AtomicInt* target, int expected, int replacement) {
+  int old;
+  acquire(&(*target).guard);
+  old = (*target).value;
+  if (old == expected) {
+    (*target).value = replacement;
+  }
+  release(&(*target).guard);
+  return old;
+}
+
+void semWait(struct Semaphore* semaphore) {
+  int acquired;
+  while (1) {
+    acquired = 0;
+    acquire(&(*semaphore).guard);
+    if ((*semaphore).value > 0) {
+      (*semaphore).value = (*semaphore).value - 1;
+      acquired = 1;
+    }
+    release(&(*semaphore).guard);
+    if (acquired == 1) {
+      return;
+    }
+    sysYield();
+  }
+}
+
+void semSignal(struct Semaphore* semaphore) {
+  acquire(&(*semaphore).guard);
+  (*semaphore).value = (*semaphore).value + 1;
+  release(&(*semaphore).guard);
+}
+
+void writeChar(char value) {
+  output = value;
+  asm {
+    mov eax, 2
+    mov ebx, output
+    mov ecx, 1
+    int 0x80
+  }
+}
+
+int main() {
+  int old;
+  int role;
+  old = atomicCompareAndSwap(&sharedAtomic, 0, 1);
+  if (old == 0) {
+    role = 1;
+  } else {
+    role = 2;
+  }
+  if (role == 1) {
+    writeChar('A');
+    sysYield();
+    semSignal(&sharedSemaphore);
+    semWait(&sharedDone);
+    writeChar('C');
+  } else {
+    semWait(&sharedSemaphore);
+    writeChar('B');
+    semSignal(&sharedDone);
+  }
+  return 0;
+}

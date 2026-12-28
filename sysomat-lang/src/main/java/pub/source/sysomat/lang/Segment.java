@@ -21,6 +21,8 @@ public final class Segment {
     public static final int FLAG_WRITABLE = 1;
     /** The segment holds executable code. */
     public static final int FLAG_EXECUTABLE = 2;
+    /** The segment is mapped through the machine-wide user-shared page. */
+    public static final int FLAG_SHARED = 4;
 
     private final String name;
     private final int virtualAddress;
@@ -34,8 +36,8 @@ public final class Segment {
      * @param virtualAddress the virtual address of the first byte; a
      *            32-bit pattern, so kernel addresses such as
      *            0xE0000000 arrive as a negative {@code int}
-     * @param flags bit combination of {@link #FLAG_WRITABLE} and
-     *            {@link #FLAG_EXECUTABLE}
+     * @param flags bit combination of {@link #FLAG_WRITABLE},
+     *            {@link #FLAG_EXECUTABLE} and {@link #FLAG_SHARED}
      * @param data the segment bytes; the array is copied
      * @throws IllegalArgumentException if the name or data is invalid
      */
