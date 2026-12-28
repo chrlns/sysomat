@@ -10,13 +10,6 @@
  */
 package pub.source.sysomat.ui;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -25,9 +18,13 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Locale;
-
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
-
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.ui.PageFaultStatsModel.Sample;
@@ -449,7 +446,7 @@ class PageFaultChartTest {
         }
         PageFaultChart chart = new PageFaultChart();
         // Keep the marker-thinning assertion independent of desktop font metrics.
-        chart.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        chart.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
         chart.setData(model.getSamples(), pid,
                 Messages.forLocale(Locale.ENGLISH));
 
