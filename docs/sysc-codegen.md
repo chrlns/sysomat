@@ -30,13 +30,15 @@ Following AGENTS.md section 5:
 ## 3. Frame layout
 
 Every function starts with `push ebp; mov ebp, esp` and allocates its
-locals with `sub esp, 4*n` (n = number of 4-byte slots: one per scalar
-declaration, the element count per array declaration; blocks included).
-Locals live at `[ebp-4]`, `[ebp-8]`, ... in declaration order; each
-local occupies a full 4-byte slot, including `char`s. The array base
-address is the first element, so `a[k]` sits at `base + 4*k`. The
-epilogue is `mov esp, ebp; pop ebp; ret`; it is
-emitted at every `return` and once more for the fall-through.
+locals with `sub esp, 4*n`. Scalar declarations and arrays of scalar
+elements retain the original slot layout: one slot per scalar, the element
+count per array, and `a[k]` at `base + 4*k`. A struct declaration reserves
+`ceil(struct_size / 4)` slots; its base is the first reserved slot and each
+field is addressed at `base + field_offset`. Struct arrays reserve
+`ceil(array_count * struct_size / 4)` slots and use the complete struct size,
+including tail padding, for element scaling. The epilogue is
+`mov esp, ebp; pop ebp; ret`; it is emitted at every `return` and once more
+for the fall-through.
 
 Locals are **not** zero-initialized (C semantics): reading an
 uninitialized local yields leftover stack contents.
@@ -52,17 +54,19 @@ interconvert in arithmetic and assignment; constants assigned to a
 ## 5. Pointers and arrays
 
 - Pointers are 32-bit addresses. `p + n` and `p - n` scale `n` by the
-  element size (`shl`/`shr` by 1 or 2); `p - q` divides the difference
-  by the element size (`sar`, signed).
+  element size. Sizes 1, 2 and 4 use the original no-op/shift sequences;
+  other struct sizes use a multiply, and pointer subtraction uses a signed
+  division by the element size. `p - q` divides the difference by that size.
 - Pointer comparisons (`<`, `<=`, `>`, `>=`) are **unsigned**
   (`jb`/`jbe`/`ja`/`jae` patterns), as required by AGENTS.md section 5;
   `==` and `!=` are plain equality.
 - An array used as a value decays to the address of its first element
   (`lea` for locals, the data label for globals).
 - Indexing computes `base + index * element_size`. The analyzer rejects
-  constant indices outside the array; **non-constant indices are not
-  checked at runtime** in this stage — an out-of-range index faults on
-  the machine like on real hardware without a guard.
+  `u32` indices and constant indices outside the array; **non-constant
+  `int` indices are not checked at runtime** in this stage — an
+  out-of-range index faults on the machine like on real hardware without
+  a guard.
 - `&var` produces the frame or data address; `&array` is rejected
   (use the array name or `&a[0]`).
 
@@ -81,8 +85,9 @@ A string literal becomes a NUL-terminated byte sequence in `.data`
 - Comparisons produce 0/1 with a `cmp` plus a conditional-jump
   pattern (the Teneon T386-SX has no `setcc`).
 - `&&` and `||` short-circuit with labels.
-- Division and remainder are signed (`cdq` + `idiv`); division by zero
-  raises #DE and ends the process like on the machine (section 4.2).
+- Signed division and remainder use `cdq` + `idiv`; `u32` division and
+  remainder use `xor edx, edx` + `div`. Division by zero raises #DE and ends
+  the process like on the machine (section 4.2).
 - `if`/`while`/`for`/`return` map to the usual label patterns; a `for`
   declaration initializer gets its own slot like any local.
 
@@ -192,3 +197,31 @@ A SysC timer handler that replaces the Java handler also takes over
 the duties the Java handler had: sleep wakeups and preemption. Unless
 the module implements those duties itself, it must not run programs
 that rely on `sleep` or on round-robin preemption.
+
+## 11. Structs and unsigned values
+
+A struct declaration has a deterministic natural layout: fields are aligned
+to their own size (1 for `char`, 4 for `int`, `u32` and pointers), and the
+complete struct is aligned to its largest field alignment, including tail
+padding. Fields may be scalar or pointer values only. Arrays and pointers of
+structs use the same layout; `(*p).field` first loads the pointer and then
+adds the field offset. Global structs and struct arrays are zero-filled with
+exact `db`/`dd` data, including padding. Local structs are not initialized.
+
+Field loads use `movzx` for `char` fields and a 32-bit load for other scalar
+or pointer fields. Field stores use the corresponding low-byte or full-word
+store. Whole-struct assignment, initialization, expressions, return values,
+and parameters are rejected; struct methods and nested struct fields are not
+part of this stage. Struct array byte sizes are checked against the
+generator's signed 32-bit storage calculation and rejected when they would
+overflow it.
+
+`u32` is a strict 32-bit unsigned type, not a C-like mixed signed/unsigned
+type. `u32` variables do not mix with `int` or `char` variables in
+arithmetic or comparisons. An integer literal next to a `u32` operand is
+treated as `u32` in arithmetic and comparisons; direct literals remain
+valid for assignment, function arguments, and return values. `u32` indices
+and pointer offsets are rejected. Unsigned division/remainder and
+relational comparisons use the `div` and unsigned jump sequences described
+above. `u32` arrays, pointers, parameters, and return values use the
+ordinary 4-byte representation. Array initializers are not supported.

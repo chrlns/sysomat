@@ -92,6 +92,8 @@ public final class SyscLexer {
                 return simple(SyscToken.Kind.SEMI);
             case ',':
                 return simple(SyscToken.Kind.COMMA);
+            case '.':
+                return simple(SyscToken.Kind.DOT);
             case '=':
                 return pair(SyscToken.Kind.EQUAL, '=', SyscToken.Kind.ASSIGN);
             case '!':
@@ -166,7 +168,13 @@ public final class SyscLexer {
             advance();
         }
         String text = source.substring(start, index);
-        long value = Long.parseLong(text);
+        long value;
+        try {
+            value = Long.parseLong(text);
+        } catch (NumberFormatException exception) {
+            throw new SyscException("integer literal exceeds 32 bits",
+                    startLine, startColumn);
+        }
         if (value > MAX_UNSIGNED) {
             throw new SyscException("integer literal exceeds 32 bits", startLine, startColumn);
         }

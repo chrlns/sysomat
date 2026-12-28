@@ -15,6 +15,7 @@ import pub.source.sysomat.lang.sysc.SyscExpression.Binary;
 import pub.source.sysomat.lang.sysc.SyscExpression.BinaryOp;
 import pub.source.sysomat.lang.sysc.SyscExpression.Call;
 import pub.source.sysomat.lang.sysc.SyscExpression.CharLiteral;
+import pub.source.sysomat.lang.sysc.SyscExpression.FieldAccess;
 import pub.source.sysomat.lang.sysc.SyscExpression.Index;
 import pub.source.sysomat.lang.sysc.SyscExpression.NumberLiteral;
 import pub.source.sysomat.lang.sysc.SyscExpression.StringLiteral;
@@ -30,7 +31,9 @@ import pub.source.sysomat.lang.sysc.SyscStatement.LocalDeclaration;
 import pub.source.sysomat.lang.sysc.SyscStatement.Return;
 import pub.source.sysomat.lang.sysc.SyscStatement.While;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -48,16 +51,17 @@ import java.util.Set;
  */
 public final class SyscParser {
 
-    private static final Set<String> TYPE_KEYWORDS = Set.of("int", "char", "void");
+    private static final Set<String> TYPE_KEYWORDS = Set.of("int", "char", "u32", "void");
 
     /** Keywords may not be used as names. */
     private static final Set<String> RESERVED = Set.of(
-            "int", "char", "void", "if", "else", "while", "for",
+            "int", "char", "u32", "void", "struct", "if", "else", "while", "for",
             "return", "asm", "__kernel", "__interrupt");
 
     private final String source;
     private final List<SyscToken> tokens;
     private final int[] lineStarts;
+    private final Map<String, SyscStruct> structDefinitions = new LinkedHashMap<>();
     private int pos;
 
     /**
@@ -83,7 +87,13 @@ public final class SyscParser {
     public SyscUnit parseUnit() throws SyscException {
         List<SyscGlobal> globals = new ArrayList<>();
         List<SyscFunction> functions = new ArrayList<>();
+        List<SyscStruct> structs = new ArrayList<>();
         while (peek().getKind() != SyscToken.Kind.EOF) {
+            if (isStructDefinitionAhead()) {
+                SyscStruct struct = parseStructDefinition();
+                structs.add(struct);
+                continue;
+            }
             SyscGlobal global = tryParseGlobal();
             if (global != null) {
                 globals.add(global);
@@ -91,7 +101,53 @@ public final class SyscParser {
                 functions.add(parseFunction());
             }
         }
-        return new SyscUnit(globals, functions);
+        return new SyscUnit(globals, functions, structs);
+    }
+
+    // ------------------------------------------------------------------
+    // Struct declarations
+    // ------------------------------------------------------------------
+
+    private boolean isStructDefinitionAhead() {
+        return peek().getKind() == SyscToken.Kind.IDENT
+                && peek().getText().equals("struct")
+                && tokenAt(pos + 1).getKind() == SyscToken.Kind.IDENT
+                && tokenAt(pos + 2).getKind() == SyscToken.Kind.LBRACE;
+    }
+
+    private SyscStruct parseStructDefinition() throws SyscException {
+        SyscToken start = next(); // struct
+        SyscToken tag = expectIdentifier("a struct name");
+        if (structDefinitions.containsKey(tag.getText())) {
+            throw error("struct '" + tag.getText() + "' is already declared", tag);
+        }
+        expect(SyscToken.Kind.LBRACE, "'{' after the struct name");
+        List<SyscStruct.Field> fields = new ArrayList<>();
+        while (peek().getKind() != SyscToken.Kind.RBRACE) {
+            if (peek().getKind() == SyscToken.Kind.EOF) {
+                throw error("unterminated struct declaration, '}' expected");
+            }
+            SyscToken fieldStart = peek();
+            SyscType fieldType = parseType();
+            SyscToken fieldName = expectIdentifier("a struct field name");
+            if (check(SyscToken.Kind.LBRACKET)) {
+                throw error("array fields are not supported in this struct subset",
+                        fieldStart);
+            }
+            fields.add(new SyscStruct.Field(fieldType, fieldName.getText(),
+                    fieldStart.getLine(), fieldStart.getColumn()));
+            expect(SyscToken.Kind.SEMI, "';' after the struct field");
+        }
+        expect(SyscToken.Kind.RBRACE, "'}' after the struct fields");
+        expect(SyscToken.Kind.SEMI, "';' after the struct declaration");
+        try {
+            SyscStruct struct = new SyscStruct(tag.getText(), fields,
+                    start.getLine(), start.getColumn());
+            structDefinitions.put(tag.getText(), struct);
+            return struct;
+        } catch (IllegalArgumentException exception) {
+            throw error(exception.getMessage(), start);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -124,17 +180,25 @@ public final class SyscParser {
     /** Whether the input from the current position starts a function. */
     private boolean isFunctionAhead() {
         SyscToken typeToken = peek();
-        if (!(typeToken.getKind() == SyscToken.Kind.IDENT
-                && TYPE_KEYWORDS.contains(typeToken.getText()))) {
+        if (typeToken.getKind() != SyscToken.Kind.IDENT) {
             return false;
         }
-        int i = pos + 1;
-        if (i < tokens.size() && tokens.get(i).getKind() == SyscToken.Kind.STAR) {
+        int i;
+        if (typeToken.getText().equals("struct")) {
+            if (tokenAt(pos + 1).getKind() != SyscToken.Kind.IDENT) {
+                return false;
+            }
+            i = pos + 2;
+        } else if (TYPE_KEYWORDS.contains(typeToken.getText())) {
+            i = pos + 1;
+        } else {
+            return false;
+        }
+        if (tokenAt(i).getKind() == SyscToken.Kind.STAR) {
             i++;
         }
-        return i < tokens.size() && tokens.get(i).getKind() == SyscToken.Kind.IDENT
-                && i + 1 < tokens.size()
-                && tokens.get(i + 1).getKind() == SyscToken.Kind.LPAREN;
+        return tokenAt(i).getKind() == SyscToken.Kind.IDENT
+                && tokenAt(i + 1).getKind() == SyscToken.Kind.LPAREN;
     }
 
     private SyscGlobal parseGlobalDeclaration() throws SyscException {
@@ -144,10 +208,7 @@ public final class SyscParser {
         SyscType declared = type;
         if (check(SyscToken.Kind.LBRACKET)) {
             SyscToken size = expect(SyscToken.Kind.NUMBER, "an array size");
-            int value = (int) Long.parseLong(size.getText());
-            if (value == 0) {
-                throw error("array size must be positive", size);
-            }
+            int value = parseArraySize(size);
             expect(SyscToken.Kind.RBRACKET, "']' after the array size");
             declared = type.arrayOf(value);
         }
@@ -231,23 +292,43 @@ public final class SyscParser {
      */
     private SyscType peekType() {
         SyscToken t = peek();
-        if (t.getKind() != SyscToken.Kind.IDENT || !TYPE_KEYWORDS.contains(t.getText())) {
+        if (t.getKind() != SyscToken.Kind.IDENT) {
             return null;
         }
-        SyscType base = baseType(t.getText());
-        SyscToken after = tokenAt(pos + 1);
-        if (after.getKind() == SyscToken.Kind.STAR) {
+        if (TYPE_KEYWORDS.contains(t.getText())) {
+            SyscType base = baseType(t.getText());
+            SyscToken after = tokenAt(pos + 1);
+            if (after.getKind() == SyscToken.Kind.STAR) {
+                return SyscType.pointerTo(base);
+            }
+            return base;
+        }
+        if (!t.getText().equals("struct")
+                || tokenAt(pos + 1).getKind() != SyscToken.Kind.IDENT) {
+            return null;
+        }
+        SyscStruct definition = structDefinitions.get(tokenAt(pos + 1).getText());
+        if (definition == null) {
+            return null;
+        }
+        SyscType base = SyscType.ofStruct(definition);
+        if (tokenAt(pos + 2).getKind() == SyscToken.Kind.STAR) {
             return SyscType.pointerTo(base);
         }
         return base;
     }
 
     private SyscType parseType() throws SyscException {
+        SyscToken typeToken = peek();
         SyscType type = peekType();
         if (type == null) {
-            throw error("expected type 'int', 'char' or 'void'");
+            throw error("expected type 'int', 'char', 'u32', 'void' or a declared struct");
         }
         next();
+        if (typeToken.getText().equals("struct")) {
+            // The struct tag is part of the type, not the variable name.
+            next();
+        }
         if (peek().getKind() == SyscToken.Kind.STAR) {
             // peekType already folded the '*' into the type.
             next();
@@ -261,6 +342,8 @@ public final class SyscParser {
                 return SyscType.of(SyscType.Kind.VOID);
             case "char":
                 return SyscType.of(SyscType.Kind.CHAR);
+            case "u32":
+                return SyscType.of(SyscType.Kind.U32);
             case "int":
             default:
                 return SyscType.of(SyscType.Kind.INT);
@@ -337,16 +420,25 @@ public final class SyscParser {
     /** Whether a local declaration starts at the current position. */
     private boolean isLocalDeclarationAhead() {
         SyscToken t = peek();
-        if (t.getKind() != SyscToken.Kind.IDENT
-                || !(t.getText().equals("int") || t.getText().equals("char"))) {
+        if (t.getKind() != SyscToken.Kind.IDENT) {
             return false;
         }
-        SyscToken after = tokenAt(pos + 1);
-        if (after.getKind() == SyscToken.Kind.IDENT) {
-            return true;
+        int i;
+        if (t.getText().equals("struct")) {
+            if (tokenAt(pos + 1).getKind() != SyscToken.Kind.IDENT) {
+                return false;
+            }
+            i = pos + 2;
+        } else if (t.getText().equals("int") || t.getText().equals("char")
+                || t.getText().equals("u32")) {
+            i = pos + 1;
+        } else {
+            return false;
         }
-        return after.getKind() == SyscToken.Kind.STAR
-                && tokenAt(pos + 2).getKind() == SyscToken.Kind.IDENT;
+        if (tokenAt(i).getKind() == SyscToken.Kind.STAR) {
+            i++;
+        }
+        return tokenAt(i).getKind() == SyscToken.Kind.IDENT;
     }
 
     private SyscStatement parseLocalDeclaration() throws SyscException {
@@ -356,10 +448,7 @@ public final class SyscParser {
         SyscType declared = type;
         if (check(SyscToken.Kind.LBRACKET)) {
             SyscToken size = expect(SyscToken.Kind.NUMBER, "an array size");
-            int value = (int) Long.parseLong(size.getText());
-            if (value == 0) {
-                throw error("array size must be positive", size);
-            }
+            int value = parseArraySize(size);
             expect(SyscToken.Kind.RBRACKET, "']' after the array size");
             declared = type.arrayOf(value);
         }
@@ -373,6 +462,18 @@ public final class SyscParser {
         statement.setLine(start.getLine());
         statement.setColumn(start.getColumn());
         return statement;
+    }
+
+    /** Parses an array bound without narrowing an unsigned token to int. */
+    private int parseArraySize(SyscToken size) throws SyscException {
+        long value = Long.parseLong(size.getText());
+        if (value == 0) {
+            throw error("array size must be positive", size);
+        }
+        if (value > Integer.MAX_VALUE) {
+            throw error("array size exceeds the supported 32-bit range", size);
+        }
+        return (int) value;
     }
 
     private SyscStatement parseIf() throws SyscException {
@@ -667,16 +768,26 @@ public final class SyscParser {
 
     private SyscExpression parsePostfix() throws SyscException {
         SyscExpression primary = parsePrimary();
-        while (peek().getKind() == SyscToken.Kind.LBRACKET) {
-            SyscToken bracket = next();
-            SyscExpression index = parseExpression();
-            expect(SyscToken.Kind.RBRACKET, "']' after the index");
-            Index indexed = new Index(primary, index);
-            indexed.setLine(bracket.getLine());
-            indexed.setColumn(bracket.getColumn());
-            primary = indexed;
+        while (true) {
+            if (check(SyscToken.Kind.LBRACKET)) {
+                SyscToken bracket = tokens.get(pos - 1);
+                SyscExpression index = parseExpression();
+                expect(SyscToken.Kind.RBRACKET, "']' after the index");
+                Index indexed = new Index(primary, index);
+                indexed.setLine(bracket.getLine());
+                indexed.setColumn(bracket.getColumn());
+                primary = indexed;
+            } else if (check(SyscToken.Kind.DOT)) {
+                SyscToken dot = tokens.get(pos - 1);
+                SyscToken field = expectIdentifier("a struct field name after '.'");
+                FieldAccess access = new FieldAccess(primary, field.getText());
+                access.setLine(dot.getLine());
+                access.setColumn(dot.getColumn());
+                primary = access;
+            } else {
+                return primary;
+            }
         }
-        return primary;
     }
 
     private SyscExpression parsePrimary() throws SyscException {
