@@ -57,6 +57,44 @@ Speicher, Synchronisation und Ereignisse. Detailansichten öffnen die
 zugehörigen Maschinen- und Prozessinformationen; die zentrale
 Ausführungssteuerung bleibt oben sichtbar.
 
+<a id="sec-keyboard"></a>
+
+## Konsole, Tastatur und Touch
+
+Der Tab **Konsole** enthält neben der Ausgabe ein fokussierbares Feld für
+**Tastatureingabe** und 40 **Touch-Tasten** (A–Z, 0–9 sowie Leerzeichen,
+Eingabe, Rücktaste und Tab). Das Feld ist absichtlich nicht editierbar:
+Tasten erzeugen kein lokales Dokument, sondern Events für das simulierte
+Keyboard-Gerät. Touch-Tasten verwenden denselben Eingabepfad und geben den
+Fokus an das Feld zurück. Strg-, Alt- und Meta-Kombinationen bleiben als
+Menü-Accelerator verfügbar; Enter und Leertaste schalten Haltepunkte weiter
+um, solange das Eingabefeld nicht fokussiert ist.
+
+Jedes Event erhält beim serialisierten Eingreifen die aktuelle **logische
+CPU-Zeit**, niemals einen Wanduhr-Zeitstempel. Die Statuszeile zeigt die
+Anzahl wartender Events und den Zeitstempel des nächsten Events. Das Tempo
+der Ausführung ändert diese Zeit nicht.
+
+Zum Ausprobieren lade dieses Assemblerprogramm, wechsle vor dem Start in den
+Tab **Konsole**, klicke in das Eingabefeld und drücke **A** oder die
+Touch-Taste **A**. Erst danach startest du das Programm:
+
+```asm
+section .text
+start:
+    mov eax, [0xF0003000]
+    mov [0xF0001000], eax
+    mov eax, 1
+    mov [0xF0003018], eax
+    mov eax, 1
+    xor ebx, ebx
+    int 0x80
+```
+
+Das Programm liest das wartende Zeichen, gibt es auf der Konsole aus und
+bestätigt es über das Acknowledge-Register `0xF0003018`. Die Ausgabe muss
+**A** sein; Touch und physische Tastatur liefern dasselbe Ergebnis.
+
 <a id="sec-synchronization"></a>
 
 ## Synchronisation beobachten

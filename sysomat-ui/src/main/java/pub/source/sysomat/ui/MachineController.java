@@ -13,10 +13,12 @@ package pub.source.sysomat.ui;
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -578,6 +580,25 @@ public final class MachineController implements AutoCloseable {
         } finally {
             lock.readLock().unlock();
         }
+    }
+
+    /**
+     * Injects one physical or touch keyboard event on the machine executor.
+     * The event receives the current logical CPU time and joins the same
+     * external protocol as every other deterministic machine intervention.
+     *
+     * @param keyCode the non-negative numeric key code, at most 0xFFFF
+     * @param character the Unicode code point, or zero for no character
+     */
+    public void injectKeyboardInput(int keyCode, int character) {
+        if (keyCode < 0 || keyCode > 0xFFFF
+                || !Character.isValidCodePoint(character)) {
+            throw new IllegalArgumentException("invalid keyboard input");
+        }
+        mutate(String.format(Locale.ROOT, "keyboard key=0x%X char=0x%X",
+                keyCode, character), loader -> loader.getKeyboard().enqueue(
+                        new KeyboardEvent(keyCode, character,
+                                loader.getCpu().getLogicalTime())));
     }
 
     /**

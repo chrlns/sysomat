@@ -11,6 +11,7 @@
 package pub.source.sysomat.lang;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +26,8 @@ import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.devices.KeyboardDevice;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 import pub.source.sysomat.machine.mmu.Mmu;
 import org.junit.jupiter.api.Test;
 
@@ -243,6 +246,44 @@ class SnapshotTest {
     }
 
     @Test
+    void keyboardStateSurvivesMachineAndSessionRoundTrips() {
+        for (boolean session : new boolean[] {false, true}) {
+            Loader loader = new Loader(RAM);
+            List<KeyboardEvent> events = List.of(
+                    new KeyboardEvent(0x41, 'A', 12),
+                    new KeyboardEvent(0x42, 'B', 13));
+            loader.getKeyboard().restoreState(events, true, true);
+            byte[] image = session ? MachineSnapshot.saveForSession(loader)
+                    : MachineSnapshot.save(loader);
+
+            Loader restored = MachineSnapshot.restore(image);
+
+            assertEquals(events, restored.getKeyboard().getPendingEvents());
+            assertTrue(restored.getKeyboard().isInterruptEnabled());
+            assertTrue(restored.getKeyboard().isInterruptOutstanding());
+            assertEquals(-1, restored.getKeyboard().tick());
+            restored.getKeyboard().acknowledge();
+            assertEquals(KeyboardDevice.INTERRUPT_VECTOR,
+                    restored.getKeyboard().tick());
+        }
+    }
+
+    @Test
+    void snapshotsWithoutKeyboardStateRemainReadable() {
+        for (boolean session : new boolean[] {false, true}) {
+            Loader loader = new Loader(RAM);
+            byte[] current = session ? MachineSnapshot.saveForSession(loader)
+                    : MachineSnapshot.save(loader);
+
+            Loader restored = MachineSnapshot.restore(
+                    withoutKeyboardState(current, session));
+
+            assertEquals(0, restored.getKeyboard().getPendingCount());
+            assertFalse(restored.getKeyboard().isInterruptEnabled());
+        }
+    }
+
+    @Test
     void moduleSnapshotsWithoutShadowRemainReadable() {
         for (boolean session : new boolean[] {false, true}) {
             Loader loader = new Loader(RAM);
@@ -383,7 +424,18 @@ class SnapshotTest {
         }
     }
 
-    /** Removes the shadow byte and current shared trailer and selects version 3/4. */
+    /** Removes the empty keyboard trailer and selects version 7/8. */
+    private static byte[] withoutKeyboardState(byte[] image, boolean session) {
+        int keyboardTrailerLength = 2 + Integer.BYTES;
+        byte[] legacy = new byte[image.length - keyboardTrailerLength];
+        System.arraycopy(image, 0, legacy, 0, legacy.length);
+        putInt(legacy, 4, session
+                ? MachineSnapshot.LEGACY_SHARED_SESSION_VERSION
+                : MachineSnapshot.LEGACY_SHARED_VERSION);
+        return legacy;
+    }
+
+    /** Removes the shadow byte and current trailers and selects version 3/4. */
     private static byte[] withoutInterruptShadow(byte[] image, boolean session) {
         int offset = (session ? 6 : 5) * Integer.BYTES;
         if (session) {
@@ -402,7 +454,7 @@ class SnapshotTest {
         int shadowOffset = cursor;
         assertEquals(1, image[shadowOffset], "fixture has an active shadow");
 
-        int sharedTrailerLength = emptySharedTrailerLength(image);
+        int sharedTrailerLength = currentTrailerLength(image);
         int contentEnd = image.length - sharedTrailerLength;
         byte[] legacy = new byte[contentEnd - 1];
         System.arraycopy(image, 0, legacy, 0, shadowOffset);
@@ -413,15 +465,16 @@ class SnapshotTest {
         return legacy;
     }
 
-    /** Returns the five-byte empty shared trailer of a current fixture. */
-    private static int emptySharedTrailerLength(byte[] image) {
+    /** Returns the empty shared and keyboard trailers of a current fixture. */
+    private static int currentTrailerLength(byte[] image) {
         int version = getInt(image, 4);
         if (version != MachineSnapshot.VERSION
                 && version != MachineSnapshot.SESSION_VERSION) {
             return 0;
         }
-        assertEquals(0, image[image.length - 1], "fixture has no shared segment");
-        return Integer.BYTES + 1;
+        assertEquals(0, image[image.length - 1],
+                "fixture has no shared segment or keyboard input");
+        return 2 * Integer.BYTES + 1 + 2;
     }
 
     /** Sets the same legacy strategy in the session header and handler. */
@@ -448,7 +501,7 @@ class SnapshotTest {
         // Current snapshots append an empty module state: next ID (long),
         // free-range count (int) and module count (int).
         int emptyModuleStateLength = Long.BYTES + 2 * Integer.BYTES;
-        int handlerEnd = image.length - emptySharedTrailerLength(image)
+        int handlerEnd = image.length - currentTrailerLength(image)
                 - emptyModuleStateLength - 2 - 2 * Integer.BYTES;
         assertEquals(0, image[handlerEnd], "no guest scheduler");
         assertEquals(0, image[handlerEnd + 1], "no guest victim selector");

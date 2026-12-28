@@ -50,6 +50,22 @@ a { color: #075aa8; }
 <a id="sec-views"></a>
 <h2>Views</h2>
 <p>The tabs show, among other things, system overview, editor, registers, memory, synchronization, and events. Detail views open the corresponding machine and process information; the central execution controls remain visible at the top.</p>
+<a id="sec-keyboard"></a>
+<h2>Console, keyboard, and touch</h2>
+<p>Besides its output, the <strong>Console</strong> tab contains a focusable <strong>Keyboard input</strong> field and 40 <strong>touch keys</strong> (A–Z, 0–9 plus Space, Enter, Backspace, and Tab). The field is deliberately not editable: keys create events for the simulated keyboard device instead of changing a local document. Touch keys use the same input path and return focus to the field. Ctrl, Alt, and Meta combinations remain available as menu accelerators; Enter and Space still toggle breakpoints while the input field does not own the focus.</p>
+<p>Every event receives the current <strong>logical CPU time</strong> when the serialized intervention occurs, never a wall-clock timestamp. The status line shows the number of pending events and the next event's timestamp. Execution tempo does not change this time.</p>
+<p>To try it, load this assembler program, switch to the <strong>Console</strong> tab before starting, click the input field, and press <strong>A</strong> or the touch <strong>A</strong> key. Only then start the program:</p>
+<pre><code class="language-asm">section .text
+start:
+    mov eax, [0xF0003000]
+    mov [0xF0001000], eax
+    mov eax, 1
+    mov [0xF0003018], eax
+    mov eax, 1
+    xor ebx, ebx
+    int 0x80
+</code></pre>
+<p>The program reads the pending character, writes it to the console, and acknowledges it through register <code>0xF0003018</code>. The output must be <strong>A</strong>; touch and physical keyboard produce the same result.</p>
 <a id="sec-synchronization"></a>
 <h2>Synchronization observation</h2>
 <p>The <strong>Synchronization</strong> tab is read-only. It shows the process states and EIP values, the 32-bit words of the user-shared page with their retained symbol names, and the current logical time. Observation does not execute instructions, advance logical time, or fill the TLB.</p>

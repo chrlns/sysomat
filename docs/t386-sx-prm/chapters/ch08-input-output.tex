@@ -4,7 +4,7 @@
 This chapter follows Chapter~8 of the Intel manual. The T386-SX has two
 I/O address spaces that behave identically: an 8-bit port space reached with
 \insn{in}/\insn{out} (ring 0 only) and memory-mapped I/O (MMIO) reached with
-ordinary loads and stores (the console is user-accessible).
+ordinary loads and stores (the console and keyboard are user-accessible).
 
 \section{I/O addressing}
 
@@ -21,7 +21,8 @@ violations remain \vecc{\#GP}.
 On the 80386, port I/O is controlled by IOPL and the TSS I/O permission bitmap
 (ring 3 may access individual ports when IOPL=3 and the bitmap allows).
 The T386-SX makes \insn{in}/\insn{out} ring-0-only and lets ring 3 reach
-exactly one device --- the console --- through its user-mapped MMIO page.
+exactly two devices --- the console and keyboard --- through their
+user-mapped MMIO pages.
 \end{deviation}
 
 \section{I/O instructions}
@@ -69,8 +70,35 @@ Status & \hex{61} & \hex{F0001004} & read: ready (1); write: ignored \\
 \end{center}
 
 The console page is mapped user-accessible, so ring-3 code writes it with
-ordinary stores; keyboard input is a backlog (reading the data register
-returns zero until then).
+ordinary stores. Input belongs to the separate keyboard device, and reading
+the console data register returns zero.
+
+\subsection{Keyboard}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lllX}
+\toprule
+Register & Port & MMIO & Effect \\
+\midrule
+Data & \hex{64} & \hex{F0003000} & read-only current character; zero when empty \\
+Status & \hex{65} & \hex{F0003004} & read-only: bit 0 available, bit 1 IRQ outstanding \\
+Control & \hex{66} & \hex{F0003008} & bit 0 enables interrupt vector 33 \\
+Key code & \hex{67} & \hex{F000300C} & read-only numeric key code \\
+Time low & \hex{68} & \hex{F0003010} & read-only low timestamp word \\
+Time high & \hex{69} & \hex{F0003014} & read-only high timestamp word \\
+Acknowledge & \hex{6A} & \hex{F0003018} & write removes the current event \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+External events enter a bounded FIFO with explicit logical timestamps, never
+wall-clock readings. Reads are non-destructive; writing Acknowledge removes
+the current event and rearms interrupt generation for the next one. Each
+event requests vector 33 at most once while interrupts are enabled. The page
+is user-accessible for polling and acknowledgement. Polling needs no handler;
+guests must install an IDT handler for vector 33 before enabling interrupts.
+Fresh loads clear the queue and disable interrupts; snapshots preserve queue,
+timestamps and IRQ state.
 
 \subsection{Swap device}
 \label{sec:swap-device}

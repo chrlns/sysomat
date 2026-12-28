@@ -21,6 +21,7 @@ import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.machine.EventLog;
 import pub.source.sysomat.machine.cpu.CpuState;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
@@ -324,6 +325,35 @@ class MachineControllerTest {
                     .anyMatch(record -> record.getKind()
                             == EventLog.Entry.Kind.EXTERNAL
                             && record.getText().contains("TLB flush")));
+        }
+    }
+
+    @Test
+    @DisplayName("keyboard input carries logical time and joins the external protocol")
+    void keyboardInputUsesLogicalTimeAndExternalProtocol() throws Exception {
+        Loader loader = TestMachines.sampleLoader();
+        try (MachineController controller = new MachineController(loader)) {
+            controller.step();
+            controller.awaitIdle();
+            long logicalTime = loader.getCpu().getLogicalTime();
+
+            controller.injectKeyboardInput(0x41, 'A');
+            controller.awaitIdle();
+
+            KeyboardEvent event = loader.getKeyboard().getNextEvent();
+            assertEquals(0x41, event.getKeyCode());
+            assertEquals('A', event.getCharacter());
+            assertEquals(logicalTime, event.getLogicalTime());
+            EventListModel.Record protocol = controller.getEventModel()
+                    .getVisibleRecords().stream()
+                    .filter(record -> record.getKind()
+                            == EventLog.Entry.Kind.EXTERNAL
+                            && record.getText().contains("keyboard"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(logicalTime, protocol.getLogicalTime());
+            assertThrows(IllegalArgumentException.class,
+                    () -> controller.injectKeyboardInput(-1, 'A'));
         }
     }
 

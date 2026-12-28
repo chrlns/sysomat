@@ -50,6 +50,22 @@ a { color: #075aa8; }
 <a id="sec-views"></a>
 <h2>Ansichten</h2>
 <p>Die Registerkarten zeigen unter anderem Systemübersicht, Editor, Register, Speicher, Synchronisation und Ereignisse. Detailansichten öffnen die zugehörigen Maschinen- und Prozessinformationen; die zentrale Ausführungssteuerung bleibt oben sichtbar.</p>
+<a id="sec-keyboard"></a>
+<h2>Konsole, Tastatur und Touch</h2>
+<p>Der Tab <strong>Konsole</strong> enthält neben der Ausgabe ein fokussierbares Feld für <strong>Tastatureingabe</strong> und 40 <strong>Touch-Tasten</strong> (A–Z, 0–9 sowie Leerzeichen, Eingabe, Rücktaste und Tab). Das Feld ist absichtlich nicht editierbar: Tasten erzeugen kein lokales Dokument, sondern Events für das simulierte Keyboard-Gerät. Touch-Tasten verwenden denselben Eingabepfad und geben den Fokus an das Feld zurück. Strg-, Alt- und Meta-Kombinationen bleiben als Menü-Accelerator verfügbar; Enter und Leertaste schalten Haltepunkte weiter um, solange das Eingabefeld nicht fokussiert ist.</p>
+<p>Jedes Event erhält beim serialisierten Eingreifen die aktuelle <strong>logische CPU-Zeit</strong>, niemals einen Wanduhr-Zeitstempel. Die Statuszeile zeigt die Anzahl wartender Events und den Zeitstempel des nächsten Events. Das Tempo der Ausführung ändert diese Zeit nicht.</p>
+<p>Zum Ausprobieren lade dieses Assemblerprogramm, wechsle vor dem Start in den Tab <strong>Konsole</strong>, klicke in das Eingabefeld und drücke <strong>A</strong> oder die Touch-Taste <strong>A</strong>. Erst danach startest du das Programm:</p>
+<pre><code class="language-asm">section .text
+start:
+    mov eax, [0xF0003000]
+    mov [0xF0001000], eax
+    mov eax, 1
+    mov [0xF0003018], eax
+    mov eax, 1
+    xor ebx, ebx
+    int 0x80
+</code></pre>
+<p>Das Programm liest das wartende Zeichen, gibt es auf der Konsole aus und bestätigt es über das Acknowledge-Register <code>0xF0003018</code>. Die Ausgabe muss <strong>A</strong> sein; Touch und physische Tastatur liefern dasselbe Ergebnis.</p>
 <a id="sec-synchronization"></a>
 <h2>Synchronisation beobachten</h2>
 <p>Der Tab <strong>Synchronisation</strong> ist schreibgeschützt. Er zeigt Prozesszustände und EIP-Werte, die 32-Bit-Wörter der User-Shared-Page mit ihren retenierten Symbolnamen sowie die aktuelle logische Zeit. Die Beobachtung führt keine Instruktionen aus, erhöht nicht die logische Zeit und füllt nicht den TLB.</p>

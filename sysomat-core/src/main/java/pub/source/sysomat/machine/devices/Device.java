@@ -64,11 +64,11 @@ public interface Device {
     void writeRegister(int index, int value);
 
     /**
-     * Advances the device by one instruction tick. The timer counts
-     * down and may fire; other devices do nothing.
+     * Advances the device by one instruction tick. Devices count down,
+     * publish due input, or do nothing, depending on their contract.
      *
      * @return the interrupt vector to request, or {@code -1} when the
-     *         tick does not fire
+     *         tick does not request an interrupt
      */
     int tick();
 }

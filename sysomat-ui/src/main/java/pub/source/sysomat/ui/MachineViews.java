@@ -112,6 +112,10 @@ public final class MachineViews extends JPanel {
      *  row is clicked; defaults to a no-op. */
     private IntConsumer breakpointHandler = address -> { };
 
+    /** Shared recipient for physical keyboard and touch input. */
+    private BiConsumer<Integer, Integer> keyboardInputHandler =
+            (keyCode, character) -> { };
+
     /** Register and flag snapshot model behind the register tab. */
     private CpuView cpu;
     /** Model behind the virtualised hexdump tab. */
@@ -254,6 +258,23 @@ public final class MachineViews extends JPanel {
             throw new IllegalArgumentException("handler must not be null");
         }
         breakpointHandler = handler;
+    }
+
+    /**
+     * Sets the shared recipient for physical keyboard and touch input.
+     *
+     * @param handler receives key code and character, not {@code null}
+     */
+    public void setKeyboardInputHandler(
+            BiConsumer<Integer, Integer> handler) {
+        if (handler == null) {
+            throw new IllegalArgumentException(
+                    "keyboard handler must not be null");
+        }
+        keyboardInputHandler = handler;
+        if (consolePanel != null) {
+            consolePanel.setKeyboardInputHandler(handler);
+        }
     }
 
     /**
@@ -457,6 +478,7 @@ public final class MachineViews extends JPanel {
                 synchronizationModel);
         tabs.addTab(null, synchronizationPanel);
         consolePanel = new ConsolePanel(model, consoleModel);
+        consolePanel.setKeyboardInputHandler(keyboardInputHandler);
         tabs.addTab(null, consolePanel);
         add(tabs, BorderLayout.CENTER);
     }

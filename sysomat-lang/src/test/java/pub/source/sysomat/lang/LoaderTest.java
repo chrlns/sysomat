@@ -20,6 +20,7 @@ import pub.source.sysomat.kernel.Process;
 import pub.source.sysomat.kernel.ProcessState;
 import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -196,6 +197,27 @@ class LoaderTest {
         assertEquals(ProcessState.TERMINATED, first.getState(),
                 "the timer MMIO page is kernel-only");
         assertEquals(14, first.getFaultVector());
+        assertEquals(CpuState.STOPPED, loader.getCpu().getState());
+    }
+
+    @Test
+    void ring3ReadsAndAcknowledgesKeyboardThroughMmio() throws Exception {
+        Loader loader = loaderWith(assembler.assemble(String.join("\n",
+                "section .text",
+                "start:",
+                "    mov eax, [0xF0003000]",
+                "    mov [0xF0001000], eax",
+                "    mov eax, 1",
+                "    mov [0xF0003018], eax",
+                "    mov eax, 1",
+                "    xor ebx, ebx",
+                "    int 0x80")));
+        loader.getKeyboard().enqueue(new KeyboardEvent(0x41, 'A', 0));
+
+        runToEnd(loader);
+
+        assertEquals("A", loader.getConsole().getOutputText());
+        assertEquals(0, loader.getKeyboard().getPendingCount());
         assertEquals(CpuState.STOPPED, loader.getCpu().getState());
     }
 

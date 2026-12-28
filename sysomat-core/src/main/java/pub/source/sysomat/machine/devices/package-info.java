@@ -9,6 +9,6 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 /**
- * Timer, console and swap device.
+ * Timer, console, deterministic keyboard and swap devices.
  */
 package pub.source.sysomat.machine.devices;

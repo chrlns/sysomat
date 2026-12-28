@@ -34,6 +34,7 @@ import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JSlider;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.Timeout;
 
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.cpu.Decoder;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 
 /**
  * Display-backed smoke coverage for the main window and its central workflows.
@@ -141,6 +143,70 @@ class MainWindowSmokeTest {
                 assertEquals("Synchronisation", tabs.getTitleAt(8));
                 tabs.setSelectedIndex(8);
                 assertEquals(8, tabs.getSelectedIndex());
+            });
+        } finally {
+            if (window[0] != null) {
+                SwingUtilities.invokeAndWait(() -> window[0].dispose());
+            }
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    @DisplayName("touch and physical keyboard share deterministic logical input")
+    void keyboardInputUsesSharedDeterministicPath() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(),
+                "requires a display; run scripts/smoke-gui.sh under Xvfb");
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        MainWindow[] window = new MainWindow[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window[0] = new MainWindow(model);
+                window[0].setSize(1280, 900);
+                window[0].setVisible(true);
+            });
+            MainWindow main = window[0];
+            JTextField[] input = new JTextField[1];
+            SwingUtilities.invokeAndWait(() -> {
+                MachineViews views = SwingTestSupport.find(main,
+                        MachineViews.class).get(0);
+                JTabbedPane tabs = (JTabbedPane) views.getComponent(0);
+                tabs.setSelectedIndex(9);
+                input[0] = named(main, JTextField.class, "keyboard.input");
+                named(main, JButton.class, "keyboard.touch.A").doClick();
+            });
+            awaitEdt("touch keyboard event", () ->
+                    model.getLoader().getKeyboard().getPendingCount() == 1);
+
+            Thread.sleep(30);
+            SwingUtilities.invokeAndWait(() -> {
+                main.toFront();
+                input[0].requestFocusInWindow();
+            });
+            awaitEdt("keyboard input focus", () -> input[0].hasFocus());
+            SwingUtilities.invokeAndWait(() -> input[0].dispatchEvent(
+                    new KeyEvent(input[0], KeyEvent.KEY_PRESSED, 0, 0,
+                            KeyEvent.VK_ENTER, '\n')));
+            awaitEdt("physical keyboard event and protocol", () ->
+                    model.getLoader().getKeyboard().getPendingCount() == 2
+                            && model.getEventModel().getVisibleRecords().stream()
+                                    .filter(record -> record.getText()
+                                            .contains("keyboard"))
+                                    .count() == 2);
+
+            SwingUtilities.invokeAndWait(() -> {
+                KeyboardEvent touch = model.getLoader().getKeyboard()
+                        .getPendingEvents().get(0);
+                KeyboardEvent physical = model.getLoader().getKeyboard()
+                        .getPendingEvents().get(1);
+                assertEquals(KeyEvent.VK_A, touch.getKeyCode());
+                assertEquals('A', touch.getCharacter());
+                assertEquals(KeyEvent.VK_ENTER, physical.getKeyCode());
+                assertEquals('\n', physical.getCharacter());
+                assertEquals(0, touch.getLogicalTime());
+                assertEquals(touch.getLogicalTime(), physical.getLogicalTime(),
+                        "wall-clock delay does not advance logical input time");
             });
         } finally {
             if (window[0] != null) {

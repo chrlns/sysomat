@@ -20,9 +20,10 @@ import java.util.List;
  * the value to the output buffer; the status register always reports
  * ready, the simulation has no flow control.
  *
- * <p>The buffer is what the tests and later the UI observe; there is no
- * rendering here. Keyboard input is a backlog item (AGENTS.md section
- * 4.5): reading the data register returns zero until then.</p>
+ * <p>The buffer is what the tests and the UI observe; there is no
+ * rendering here. Keyboard input belongs to the separate {@link
+ * KeyboardDevice}; reading the console data register therefore returns
+ * zero.</p>
  *
  * <p>Because the console sits behind MMIO, ring-3 code can write it with
  * ordinary stores even though {@code out} is privileged.</p>
@@ -69,8 +70,8 @@ public class ConsoleDevice implements Device {
     /**
      * {@inheritDoc}
      *
-     * <p>Reading {@link #REG_DATA} returns zero (keyboard input is a
-     * backlog item); reading {@link #REG_STATUS} returns {@link
+     * <p>Reading {@link #REG_DATA} returns zero because input belongs to
+     * {@link KeyboardDevice}; reading {@link #REG_STATUS} returns {@link
      * #STATUS_READY}.
      *
      * @throws IllegalArgumentException if the register index is out of
@@ -80,7 +81,6 @@ public class ConsoleDevice implements Device {
     public int readRegister(int index) {
         switch (index) {
             case REG_DATA:
-                // Keyboard input is a backlog item; no input yet.
                 return 0;
             case REG_STATUS:
                 return STATUS_READY;

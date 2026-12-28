@@ -11,6 +11,8 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import pub.source.sysomat.lang.Loader;
 import pub.source.sysomat.machine.devices.ConsoleDevice;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 
 /** Headless tests for immutable console snapshots and decoding. */
 class ConsoleModelTest {
@@ -83,6 +86,30 @@ class ConsoleModelTest {
         assertEquals(10_000, model.getByteCount());
         assertEquals(10_000, model.getCharacterCount());
         assertEquals(10_000, model.getText().length());
+    }
+
+    @Test
+    @DisplayName("keyboard metadata is immutable and survives charset changes")
+    void keyboardMetadataIsImmutable() {
+        Loader loader = TestMachines.sampleLoader();
+        loader.getKeyboard().enqueue(new KeyboardEvent(0x41, 'A', 42));
+        ConsoleModel model = new ConsoleModel(loader);
+        assertEquals(1, model.getKeyboardPendingCount());
+        assertEquals(42, model.getNextKeyboardLogicalTime());
+        assertFalse(model.isKeyboardInterruptEnabled());
+
+        loader.getKeyboard().acknowledge();
+        loader.getKeyboard().setInterruptEnabled(true);
+        assertEquals(1, model.getKeyboardPendingCount(),
+                "the published snapshot does not change behind the view");
+        model.refresh();
+        assertEquals(0, model.getKeyboardPendingCount());
+        assertEquals(-1, model.getNextKeyboardLogicalTime());
+        assertTrue(model.isKeyboardInterruptEnabled());
+
+        model.setCharset(StandardCharsets.UTF_8);
+        assertTrue(model.isKeyboardInterruptEnabled());
+        assertEquals(0, model.getKeyboardPendingCount());
     }
 
     @Test

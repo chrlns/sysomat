@@ -367,7 +367,7 @@ exception escapes `step()`. Device ranges take precedence over RAM: if a
 device is registered later at an address that previously had no backing
 resource, the same access becomes valid; its width/alignment rules still
 apply. Because MMIO works through ordinary loads and stores, ring-3 code
-can reach the console without `in`/`out`.
+can reach the console and keyboard without `in`/`out`.
 
 ### 6.2 in / out
 
@@ -401,12 +401,34 @@ from a port write is ignored.
 | Status | 0x61 | 0xF0001004 | read: ready (1); write: ignored |
 
 The output buffer is observable (tests and the UI read it); there is no
-rendering and no flow control in the simulation. Keyboard input is a
-backlog item: reading the data register returns zero until then. Since
-the console sits behind MMIO, ring-3 code writes it with ordinary
-stores; `out` stays privileged.
+rendering and no flow control in the simulation. Input belongs to the
+separate keyboard device, so reading the console data register returns
+zero. Since the console sits behind MMIO, ring-3 code writes it with
+ordinary stores; `out` stays privileged.
 
-### 6.5 Swap
+### 6.5 Keyboard
+
+| Register | Port | MMIO | Effect |
+|---|---|---|---|
+| Data | 0x64 | 0xF0003000 | read-only current event's character; zero when empty |
+| Status | 0x65 | 0xF0003004 | read-only: bit 0 input available, bit 1 IRQ outstanding |
+| Control | 0x66 | 0xF0003008 | bit 0 enables keyboard interrupt 33 |
+| Key code | 0x67 | 0xF000300C | read-only current event's numeric key code |
+| Timestamp low | 0x68 | 0xF0003010 | read-only low 32 bits of the logical input timestamp |
+| Timestamp high | 0x69 | 0xF0003014 | read-only high 32 bits of the logical input timestamp |
+| Acknowledge | 0x6A | 0xF0003018 | write removes the current event; read returns zero |
+
+External input enters a bounded FIFO with an explicit logical timestamp,
+never a wall-clock reading. Events remain visible until acknowledged;
+reads are non-destructive. When interrupts are enabled, each event causes
+one vector-33 request, and acknowledgement rearms the next event. The
+keyboard page is user-accessible for polling and acknowledgement. Polling
+needs no handler; guests must install an IDT handler for vector 33 before
+enabling interrupts. A fresh load clears pending input and disables
+interrupts; snapshots preserve the complete queue, timestamps and interrupt
+state.
+
+### 6.6 Swap
 
 The swap device stores the pages that do not fit into the frame pool.
 It has a configurable number of slots of 4 KiB each.
@@ -445,7 +467,7 @@ Entry bits: P (0), R/W (1), U/S (2), A (5), D (6), frame address
 the leaf entry, as on the 80386; a write sets D only in the leaf entry.
 A swapped-out page has P=0, bit 9 set and the swap slot in
 bits 31-12; the MMU treats it as not present. The swap device
-(section 6.5, task T3.3) moves the content between slot and frame.
+(section 6.6, task T3.3) moves the content between slot and frame.
 
 Simplifications compared to the 80386 (*deviation*): the leaf entry
 alone decides U/S and R/W, directory entries only need P; there is no

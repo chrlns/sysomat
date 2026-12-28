@@ -292,6 +292,7 @@ public class MainWindow extends JFrame {
         controls = new MachineControls(model, controller);
         machineViews = new MachineViews(model, controller.getEventModel());
         machineViews.setBreakpointHandler(controller::toggleBreakpoint);
+        machineViews.setKeyboardInputHandler(controller::injectKeyboardInput);
         machineViews.setMemoryLabActionHandler(
                 new MemoryLabActions(controller, model));
         editorBuildManager = new EditorBuildManager(model, controller,

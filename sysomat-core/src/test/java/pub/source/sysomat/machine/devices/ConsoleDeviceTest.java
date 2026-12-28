@@ -55,7 +55,7 @@ class ConsoleDeviceTest {
     }
 
     @Test
-    void dataReadReturnsZeroUntilKeyboardExists() {
+    void dataReadReturnsZeroBecauseInputIsSeparate() {
         ConsoleDevice console = new ConsoleDevice();
         assertEquals(0, console.readRegister(ConsoleDevice.REG_DATA));
     }

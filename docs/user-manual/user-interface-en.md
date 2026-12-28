@@ -55,6 +55,43 @@ The tabs show, among other things, system overview, editor, registers, memory,
 synchronization, and events. Detail views open the corresponding machine and
 process information; the central execution controls remain visible at the top.
 
+<a id="sec-keyboard"></a>
+
+## Console, keyboard, and touch
+
+Besides its output, the **Console** tab contains a focusable **Keyboard
+input** field and 40 **touch keys** (A–Z, 0–9 plus Space, Enter, Backspace,
+and Tab). The field is deliberately not editable: keys create events for the
+simulated keyboard device instead of changing a local document. Touch keys
+use the same input path and return focus to the field. Ctrl, Alt, and Meta
+combinations remain available as menu accelerators; Enter and Space still
+toggle breakpoints while the input field does not own the focus.
+
+Every event receives the current **logical CPU time** when the serialized
+intervention occurs, never a wall-clock timestamp. The status line shows the
+number of pending events and the next event's timestamp. Execution tempo does
+not change this time.
+
+To try it, load this assembler program, switch to the **Console** tab before
+starting, click the input field, and press **A** or the touch **A** key. Only
+then start the program:
+
+```asm
+section .text
+start:
+    mov eax, [0xF0003000]
+    mov [0xF0001000], eax
+    mov eax, 1
+    mov [0xF0003018], eax
+    mov eax, 1
+    xor ebx, ebx
+    int 0x80
+```
+
+The program reads the pending character, writes it to the console, and
+acknowledges it through register `0xF0003018`. The output must be **A**;
+touch and physical keyboard produce the same result.
+
 <a id="sec-synchronization"></a>
 
 ## Synchronization observation

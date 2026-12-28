@@ -123,7 +123,7 @@ There is no segmentation and no GDT. `esi` and `edi` are not part of Teneon T386
 ### 4.3 Exceptions and interrupts
 
 - IDT with 256 entries of 8 bytes each: handler address (4), flags (4: bit 0 present, bits 1–2 DPL). Deviation from the 80386 gate format.
-- Vectors: 0–31 exceptions (0 #DE, 6 #UD, 8 #DF, 13 #GP, 14 #PF), 32–47 devices (32 timer), 0x80 syscall (DPL 3).
+- Vectors: 0–31 exceptions (0 #DE, 6 #UD, 8 #DF, 13 #GP, 14 #PF), 32–47 devices (32 timer, 33 keyboard), 0x80 syscall (DPL 3).
 - Trap frame like the 80386. On a ring transition: `ss`, `esp`, `eflags`, `cs`, `eip`; without a ring transition: `eflags`, `cs`, `eip`. The error code is pushed last, so it sits below `eip` and `esp` points at it on handler entry. `cs`/`ss` are pseudo-selectors (kernel 0x08/0x10, user 0x1B/0x23).
 - Error code only for 8, 13, and 14. Like the 80386, `iret` ignores it: a guest handler discards it with `add esp, 4` before `iret` (the SysC compiler emits this for `__interrupt` handlers of these vectors); a Java delivery resumes `esp` behind the whole frame. #PF: bit 0 protection violation (otherwise not present), bit 1 write access, bit 2 from ring 3. #GP: 0; for IDT-related errors `vector*8+2`.
 - Direct illegal physical accesses with PG=0 and byte or unaligned MMIO accesses raise #GP with error code 0. Device ranges take precedence over RAM: an address registered as a device later becomes valid, while device rule violations remain #GP.
@@ -154,6 +154,7 @@ Virtual layout of a process:
 | `0xF0000000` | timer (MMIO) | Kernel |
 | `0xF0001000` | console (MMIO) | User |
 | `0xF0002000` | swap device (MMIO) | Kernel |
+| `0xF0003000` | keyboard (MMIO) | User |
 
 An optional `.shared` segment starts at `0xD0000000` and occupies at most one page. The initial program defines its layout and initial bytes. Every process links the same machine-wide page table and physical frame; later programs may repeat a byte-identical declaration or omit it, but mismatching declarations and introducing shared memory after boot are rejected. Creating a process never reinitializes shared contents. The page is not swapped and stays outside the managed frame pool. Snapshots preserve both current contents and the initial declaration; a fresh load or explicit pool rebuild starts again from the initial bytes.
 
@@ -161,7 +162,7 @@ With PG=0, virtual equals physical, without page protection. Processes in ring 3
 
 ### 4.5 Devices
 
-Every register is accessible through a port (`in`/`out`, ring 0 only) **and** MMIO with identical effect. Accesses are 32 bits. Syntax: `in eax, port`, `out port, eax`; `port` is an immediate value or `edx`. Ring-3 code reaches only the console, and only through MMIO.
+Every register is accessible through a port (`in`/`out`, ring 0 only) **and** MMIO with identical effect. Accesses are 32 bits. Syntax: `in eax, port`, `out port, eax`; `port` is an immediate value or `edx`. Ring-3 code reaches only the console and keyboard, and only through MMIO.
 
 | Device | Register | Port | MMIO |
 |---|---|---|---|
@@ -174,8 +175,15 @@ Every register is accessible through a port (`in`/`out`, ring 0 only) **and** MM
 | Swap | physical frame address | 0x71 | `0xF0002004` |
 | Swap | Command (1 read in, 2 swap out) | 0x72 | `0xF0002008` |
 | Swap | Status | 0x73 | `0xF000200C` |
+| Keyboard | Data (current character, read-only) | 0x64 | `0xF0003000` |
+| Keyboard | Status (bit 0 available, bit 1 IRQ outstanding) | 0x65 | `0xF0003004` |
+| Keyboard | Control (bit 0 IRQ enable) | 0x66 | `0xF0003008` |
+| Keyboard | Key code (read-only) | 0x67 | `0xF000300C` |
+| Keyboard | Logical timestamp low (read-only) | 0x68 | `0xF0003010` |
+| Keyboard | Logical timestamp high (read-only) | 0x69 | `0xF0003014` |
+| Keyboard | Acknowledge (write removes current event) | 0x6A | `0xF0003018` |
 
-Swap commands act synchronously with the write access. Keyboard input is a backlog.
+Swap commands act synchronously with the write access. Keyboard events enter through the deterministic external protocol with logical timestamps and wait in a bounded FIFO until acknowledged. Optional interrupt 33 is requested once per event; reading registers does not acknowledge input. Polling needs no handler, but guests must install an IDT handler for vector 33 before enabling keyboard interrupts.
 
 ### 4.6 Processes and syscalls
 

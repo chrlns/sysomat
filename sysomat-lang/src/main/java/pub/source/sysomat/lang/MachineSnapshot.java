@@ -20,6 +20,8 @@ import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.machine.PhysicalMemory;
 import pub.source.sysomat.machine.cpu.CpuState;
 import pub.source.sysomat.machine.cpu.Registers;
+import pub.source.sysomat.machine.devices.KeyboardDevice;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 import pub.source.sysomat.machine.devices.SwapDevice;
 import pub.source.sysomat.machine.mmu.Mmu;
 import pub.source.sysomat.machine.mmu.Tlb;
@@ -39,7 +41,7 @@ import java.util.Map;
 /**
  * The full machine snapshot of task T5.4: everything that decides
  * what the machine does next — CPU registers and state, RAM, the TLB,
- * the devices (timer, console, swap), the kernel (process table,
+ * the devices (timer, console, keyboard, swap), the kernel (process table,
  * timing records, scheduler rotation), the loader configuration and, in
  * current formats, the kernel-module registry and physical free ranges —
  * in one portable byte sequence.
@@ -49,11 +51,12 @@ import java.util.Map;
  * loader whose next step produces the same event as the original
  * (AGENTS.md section 4.7 determinism). The format is versioned; a
  * wrong magic or version is refused with an
- * {@link IllegalArgumentException}. Versions 1 through 6 remain readable.
+ * {@link IllegalArgumentException}. Versions 1 through 8 remain readable.
  * Versions 1 and 2 do not contain module ownership metadata, so frames
  * leaked by the legacy fixed-base installer cannot be reclaimed safely after
  * such a restore. Versions 3 and 4 predate the STI interrupt-shadow state;
- * versions 5 and 6 predate the user-shared segment state.</p>
+ * versions 5 and 6 predate the user-shared segment state; versions 7 and 8
+ * predate keyboard state.</p>
  *
  * <p>The class is headless and uses no forbidden API (AGENTS.md
  * section 3.2): it serializes to and from a byte array; file access
@@ -75,10 +78,14 @@ public final class MachineSnapshot {
     public static final int LEGACY_SHADOW_VERSION = 5;
     /** Legacy session snapshot with the STI interrupt-shadow state. */
     public static final int LEGACY_SHADOW_SESSION_VERSION = 6;
-    /** Machine snapshot with the STI shadow and user-shared segment state. */
-    public static final int VERSION = 7;
-    /** Session snapshot with the STI shadow and user-shared segment state. */
-    public static final int SESSION_VERSION = 8;
+    /** Legacy machine snapshot with user-shared segment state. */
+    public static final int LEGACY_SHARED_VERSION = 7;
+    /** Legacy session snapshot with user-shared segment state. */
+    public static final int LEGACY_SHARED_SESSION_VERSION = 8;
+    /** Machine snapshot with user-shared segment and keyboard state. */
+    public static final int VERSION = 9;
+    /** Session snapshot with user-shared segment and keyboard state. */
+    public static final int SESSION_VERSION = 10;
 
     private static final int MAX_PROGRAM_COUNT = 100_000;
     private static final int MAX_COLLECTION_COUNT = 1_000_000;
@@ -95,6 +102,7 @@ public final class MachineSnapshot {
         return version == LEGACY_SESSION_VERSION
                 || version == LEGACY_MODULE_SESSION_VERSION
                 || version == LEGACY_SHADOW_SESSION_VERSION
+                || version == LEGACY_SHARED_SESSION_VERSION
                 || version == SESSION_VERSION;
     }
 
@@ -107,6 +115,10 @@ public final class MachineSnapshot {
     }
 
     private static boolean hasSharedUserState(int version) {
+        return version >= LEGACY_SHARED_VERSION;
+    }
+
+    private static boolean hasKeyboardState(int version) {
         return version >= VERSION;
     }
 
@@ -118,9 +130,9 @@ public final class MachineSnapshot {
     }
 
     /**
-     * Saves the whole machine behind the loader as version 7, including the
-     * kernel-module registry, loader-frame free list, STI interrupt shadow
-     * and optional user-shared segment.
+     * Saves the whole machine behind the loader as version 9, including the
+     * kernel-module registry, loader-frame free list, STI interrupt shadow,
+     * optional user-shared segment and deterministic keyboard state.
      *
      * @param loader the machine to save, not {@code null}
      * @return the portable byte sequence
@@ -130,11 +142,11 @@ public final class MachineSnapshot {
     }
 
     /**
-     * Saves a machine for a GUI session as version 8. Unlike
+     * Saves a machine for a GUI session as version 10. Unlike
      * {@link #save(Loader)}, this version also carries the frame-pool
      * configuration, Java FIFO replacement setting, retained user program
-     * images, module registry, loader-frame free list and STI interrupt
-     * shadow. Legacy LRU/Clock
+     * images, module registry, loader-frame free list, STI interrupt
+     * shadow and deterministic keyboard state. Legacy LRU/Clock
      * strategy names are migrated to FIFO when read.
      *
      * @param loader the machine to save, not {@code null}
@@ -337,6 +349,18 @@ public final class MachineSnapshot {
                     byte[] data = sharedSegment.getData();
                     out.writeInt(data.length);
                     out.write(data);
+                }
+            }
+            if (hasKeyboardState(version)) {
+                out.writeBoolean(loader.getKeyboard().isInterruptEnabled());
+                out.writeBoolean(loader.getKeyboard().isInterruptOutstanding());
+                List<KeyboardEvent> keyboardPending =
+                        loader.getKeyboard().getPendingEvents();
+                out.writeInt(keyboardPending.size());
+                for (KeyboardEvent event : keyboardPending) {
+                    out.writeInt(event.getKeyCode());
+                    out.writeInt(event.getCharacter());
+                    out.writeLong(event.getLogicalTime());
                 }
             }
         } catch (IOException e) {
@@ -572,6 +596,20 @@ public final class MachineSnapshot {
                 }
             }
             loader.restoreSharedUserState(sharedUserFrame, sharedUserSegment);
+            if (hasKeyboardState(version)) {
+                boolean keyboardEnabled = in.readBoolean();
+                boolean keyboardOutstanding = in.readBoolean();
+                int keyboardCount = readCount(in,
+                        KeyboardDevice.MAX_PENDING_EVENTS,
+                        2 * Integer.BYTES + Long.BYTES);
+                List<KeyboardEvent> keyboardEvents = new ArrayList<>();
+                for (int i = 0; i < keyboardCount; i++) {
+                    keyboardEvents.add(new KeyboardEvent(in.readInt(),
+                            in.readInt(), in.readLong()));
+                }
+                loader.getKeyboard().restoreState(keyboardEvents,
+                        keyboardEnabled, keyboardOutstanding);
+            }
             if (moduleState != null) {
                 loader.restoreAllocatorState(loader.getAllocatorNext(),
                         moduleState.freeRanges);

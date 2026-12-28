@@ -23,6 +23,7 @@ import pub.source.sysomat.machine.devices.ConsoleDevice;
 import pub.source.sysomat.machine.devices.Device;
 import pub.source.sysomat.machine.devices.DeviceBus;
 import pub.source.sysomat.machine.devices.DeviceSpace;
+import pub.source.sysomat.machine.devices.KeyboardDevice;
 import pub.source.sysomat.machine.devices.SwapDevice;
 import pub.source.sysomat.machine.devices.TimerDevice;
 import pub.source.sysomat.machine.mmu.Mmu;
@@ -53,8 +54,8 @@ import java.util.Set;
  *   <li>a user stack grows down from {@link #STACK_TOP_VA};</li>
  *   <li>the physical RAM is direct-mapped at {@link #KERNEL_MAP_VA} for
  *       the kernel (code, stacks, page tables);</li>
- *   <li>the device MMIO pages are mapped at their fixed addresses; only
- *       the console is user-accessible;</li>
+ *   <li>the device MMIO pages are mapped at their fixed addresses; the
+ *       console and keyboard are user-accessible;</li>
  *   <li>the IDT ({@link #IDT_VA}) and the syscall park loop
  *       ({@link #PARK_VA}) live at fixed addresses below the
  *       conventional {@code .text} and share one physical frame each
@@ -130,6 +131,7 @@ public class Loader {
     private final DeviceSpace deviceSpace;
     private final TimerDevice timer;
     private final ConsoleDevice console;
+    private final KeyboardDevice keyboard;
     private final SwapDevice swap;
     private final Registers registers;
     private final MmuBus mmuBus;
@@ -282,9 +284,11 @@ public class Loader {
         this.deviceSpace = new DeviceSpace();
         this.timer = new TimerDevice();
         this.console = new ConsoleDevice();
+        this.keyboard = new KeyboardDevice();
         this.swap = new SwapDevice(swapSlots, memory);
         this.deviceSpace.addDevice(timer);
         this.deviceSpace.addDevice(console);
+        this.deviceSpace.addDevice(keyboard);
         this.deviceSpace.addDevice(swap);
         this.registers = new Registers();
         DeviceBus deviceBus = new DeviceBus(memory, deviceSpace);
@@ -343,6 +347,7 @@ public class Loader {
         sharedUserSegment = null;
         kernel.setScheduler(javaScheduler);
         kernel.reset();
+        keyboard.reset();
         swapSlotCursor = 0;
         if (pageFaultHandler != null) {
             pageFaultHandler.reset();
@@ -1247,6 +1252,15 @@ public class Loader {
     }
 
     /**
+     * Returns the deterministic keyboard device of the machine.
+     *
+     * @return the keyboard device
+     */
+    public KeyboardDevice getKeyboard() {
+        return keyboard;
+    }
+
+    /**
      * Returns the timer device of the machine.
      *
      * @return the timer device
@@ -1734,12 +1748,12 @@ public class Loader {
 
     /**
      * Maps the device MMIO pages at their fixed addresses. The console
-     * is user-accessible; timer and swap are kernel-only (AGENTS.md
-     * 4.5: ring-3 code reaches only the console, by MMIO).
+     * and keyboard are user-accessible; timer and swap are kernel-only.
      */
     private void mapDevicePages() {
         mapMmioPage(timer, Mmu.ENTRY_PRESENT);
         mapMmioPage(console, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
+        mapMmioPage(keyboard, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US);
         mapMmioPage(swap, Mmu.ENTRY_PRESENT);
     }
 

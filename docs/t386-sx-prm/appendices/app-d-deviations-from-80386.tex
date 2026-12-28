@@ -95,7 +95,8 @@ the 80386 leaves undefined.
 \item Ring 0 ignores R/W like the 80386; ring 3 needs U/S for any access and
   R/W for writes. Ring 0 may access user pages.
 \item No IOPL and no I/O permission bitmap: \insn{in}/\insn{out} are ring-0
-  only; ring 3 reaches only the console, through its user-mapped MMIO page.
+  only; ring 3 reaches only the console and keyboard, through their
+  user-mapped MMIO pages.
 \end{enumerate}
 
 \section{Devices, process model, time}

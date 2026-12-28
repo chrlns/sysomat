@@ -15,12 +15,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import pub.source.sysomat.lang.Loader;
+import pub.source.sysomat.machine.devices.KeyboardEvent;
 
 /**
- * Headless model of the simulated console output. A refresh copies the
- * device buffer into an immutable snapshot while the caller holds the
- * machine controller's read lock. The snapshot owns its bytes and decoded
- * text, so Swing painting never reads the mutable loader.
+ * Headless model of the simulated console output and keyboard state. A
+ * refresh copies the device buffer and pending-input metadata into an
+ * immutable snapshot while the caller holds the machine controller's read
+ * lock. The snapshot owns its bytes and decoded text, so Swing painting
+ * never reads the mutable loader.
  *
  * <p>Latin-1 is the default because {@code ConsoleDevice} exposes one
  * Latin-1 character per output byte. The UI can select UTF-8 to decode
@@ -30,7 +32,7 @@ final class ConsoleModel {
 
     private Loader loader;
     private Charset charset = StandardCharsets.ISO_8859_1;
-    private Snapshot snapshot = new Snapshot(List.of(), charset);
+    private Snapshot snapshot = new Snapshot(List.of(), charset, 0, -1, false);
 
     /**
      * Creates a model and captures the initial console state.
@@ -60,7 +62,11 @@ final class ConsoleModel {
      * @return the new snapshot
      */
     Snapshot refresh() {
-        snapshot = new Snapshot(loader.getConsole().getOutput(), charset);
+        KeyboardEvent next = loader.getKeyboard().getNextEvent();
+        snapshot = new Snapshot(loader.getConsole().getOutput(), charset,
+                loader.getKeyboard().getPendingCount(),
+                next == null ? -1 : next.getLogicalTime(),
+                loader.getKeyboard().isInterruptEnabled());
         return snapshot;
     }
 
@@ -84,6 +90,21 @@ final class ConsoleModel {
         return snapshot.text.codePointCount(0, snapshot.text.length());
     }
 
+    /** @return the number of pending keyboard events */
+    int getKeyboardPendingCount() {
+        return snapshot.keyboardPendingCount;
+    }
+
+    /** @return the next input timestamp, or -1 when the queue is empty */
+    long getNextKeyboardLogicalTime() {
+        return snapshot.nextKeyboardLogicalTime;
+    }
+
+    /** @return whether keyboard interrupts are enabled */
+    boolean isKeyboardInterruptEnabled() {
+        return snapshot.keyboardInterruptEnabled;
+    }
+
     /** @return the charset used for the current snapshot */
     Charset getCharset() {
         return charset;
@@ -104,7 +125,9 @@ final class ConsoleModel {
             return;
         }
         this.charset = charset;
-        snapshot = new Snapshot(snapshot.bytes, charset);
+        snapshot = new Snapshot(snapshot.bytes, charset,
+                snapshot.keyboardPendingCount, snapshot.nextKeyboardLogicalTime,
+                snapshot.keyboardInterruptEnabled);
     }
 
     /** Immutable bytes and their decoded representation. */
@@ -112,10 +135,18 @@ final class ConsoleModel {
 
         private final List<Integer> bytes;
         private final String text;
+        private final int keyboardPendingCount;
+        private final long nextKeyboardLogicalTime;
+        private final boolean keyboardInterruptEnabled;
 
-        private Snapshot(List<Integer> bytes, Charset charset) {
+        private Snapshot(List<Integer> bytes, Charset charset,
+                int keyboardPendingCount, long nextKeyboardLogicalTime,
+                boolean keyboardInterruptEnabled) {
             this.bytes = List.copyOf(bytes);
             this.text = decode(this.bytes, charset);
+            this.keyboardPendingCount = keyboardPendingCount;
+            this.nextKeyboardLogicalTime = nextKeyboardLogicalTime;
+            this.keyboardInterruptEnabled = keyboardInterruptEnabled;
         }
 
         /** @return the decoded output text */
