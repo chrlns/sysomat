@@ -106,7 +106,7 @@ final class BusStripPanel extends JPanel {
         }
         lastAccess.setForeground(palette.ink());
         lastAccess.setBackground(palette.panelRecessed());
-        lastAccess.setFont(palette.machineFont().deriveFont(10.0f));
+        lastAccess.setFont(UiFonts.mono(0.77f));
         title.setForeground(palette.accent());
         render();
         repaint();

@@ -184,16 +184,28 @@ public final class MachineControls extends JPanel {
         Messages messages = model.getMessages();
         stepButton.setText(messages.get("control.step"));
         stepButton.setToolTipText(messages.get("control.step.tip"));
+        stepButton.getAccessibleContext().setAccessibleName(
+                messages.get("access.step"));
         microStepButton.setText(messages.get("control.microstep"));
         microStepButton.setToolTipText(messages.get("control.microstep.tip"));
+        microStepButton.getAccessibleContext().setAccessibleName(
+                messages.get("access.microstep"));
         runButton.setText(messages.get("control.run"));
         runButton.setToolTipText(messages.get("control.run.tip"));
+        runButton.getAccessibleContext().setAccessibleName(
+                messages.get("access.run"));
         pauseButton.setText(messages.get("control.pause"));
         pauseButton.setToolTipText(messages.get("control.pause.tip"));
+        pauseButton.getAccessibleContext().setAccessibleName(
+                messages.get("access.pause"));
         resetButton.setText(messages.get("control.reset"));
         resetButton.setToolTipText(messages.get("control.reset.tip"));
+        resetButton.getAccessibleContext().setAccessibleName(
+                messages.get("access.reset"));
         tempoCaption.setText(messages.get("control.tempo"));
         tempoSlider.setToolTipText(messages.get("control.tempo.tip"));
+        tempoSlider.getAccessibleContext().setAccessibleName(
+                messages.get("access.tempo"));
         breakpointHint.setText(messages.get("control.breakpoint.hint"));
         updateTempoLabel();
     }

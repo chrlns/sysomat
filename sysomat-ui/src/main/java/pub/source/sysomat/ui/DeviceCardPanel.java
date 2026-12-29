@@ -499,7 +499,7 @@ final class DeviceCardPanel extends JPanel {
             values.setOpaque(false);
             values.setForeground(palette.ink());
             values.setBackground(palette.panelRecessed());
-            values.setFont(palette.machineFont().deriveFont(10.0f));
+            values.setFont(UiFonts.mono(0.77f));
             title.setForeground(palette.accent());
             renderLed();
         }
