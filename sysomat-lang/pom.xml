@@ -15,6 +15,8 @@
   <description>Assembler, loader and SysC compiler</description>
 
   <properties>
+    <!-- Java 17: TeaVM-compatible baseline for headless compilation;
+         parent targets 21 for core/UI (issue #106). -->
     <maven.compiler.release>17</maven.compiler.release>
   </properties>
 
