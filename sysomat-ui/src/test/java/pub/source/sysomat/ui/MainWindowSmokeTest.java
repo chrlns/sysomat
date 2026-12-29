@@ -107,6 +107,13 @@ class MainWindowSmokeTest {
             int[] initialEip = new int[1];
             int[] initialEvents = new int[1];
             SwingUtilities.invokeAndWait(() -> {
+                // Issue #96: default filter is STATE_CHANGE. Switch to "All"
+                // so the smoke test sees all event kinds.
+                EventPanel eventPanel = SwingTestSupport.find(main,
+                        EventPanel.class).get(0);
+                JComboBox<?> kinds = SwingTestSupport.find(eventPanel,
+                        JComboBox.class).get(0);
+                kinds.setSelectedIndex(0); // All
                 initialEip[0] = model.getLoader().getRegisters().getEip();
                 initialEvents[0] = events[0].getModel().getSize();
                 step[0].doClick();
@@ -181,6 +188,13 @@ class MainWindowSmokeTest {
 
             Thread.sleep(30);
             SwingUtilities.invokeAndWait(() -> {
+                // Issue #96: default filter is STATE_CHANGE. Switch to "All"
+                // so the smoke test sees keyboard (EXTERNAL) events.
+                EventPanel eventPanel = SwingTestSupport.find(main,
+                        EventPanel.class).get(0);
+                JComboBox<?> kinds = SwingTestSupport.find(eventPanel,
+                        JComboBox.class).get(0);
+                kinds.setSelectedIndex(0); // All
                 main.toFront();
                 input[0].requestFocusInWindow();
             });
