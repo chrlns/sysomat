@@ -57,7 +57,7 @@ public final class CoreTeaVmEntry {
      * @param args ignored
      */
     public static void main(String[] args) {
-        int ramSize = 1024 * 1024;
+        int ramSize = PhysicalMemory.DEFAULT_SIZE;
         PhysicalMemory memory = new PhysicalMemory(ramSize);
         DeviceSpace deviceSpace = new DeviceSpace();
         TimerDevice timer = new TimerDevice();

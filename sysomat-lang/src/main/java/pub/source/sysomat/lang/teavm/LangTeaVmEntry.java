@@ -73,7 +73,7 @@ public final class LangTeaVmEntry {
             SyscAnalyzer.analyze(unit);
             String syscAsm = SyscCodeGenerator.generate(unit);
 
-            Loader loader = new Loader(1024 * 1024);
+            Loader loader = new Loader();
             loader.load(program);
             loader.getCpu().run(16);
 
