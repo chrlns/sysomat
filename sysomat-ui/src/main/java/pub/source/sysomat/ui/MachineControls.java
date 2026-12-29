@@ -12,10 +12,16 @@ package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import javax.swing.AbstractAction;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
+import javax.swing.KeyStroke;
 
 /**
  * The thin Swing control bar of task T7.3. All execution behavior lives
@@ -25,6 +31,10 @@ import javax.swing.JSlider;
 public final class MachineControls extends JPanel {
 
     private static final long serialVersionUID = 1L;
+    private static final String STEP_ACTION_KEY = "execution.step";
+    private static final String MICRO_STEP_ACTION_KEY = "execution.microstep";
+    private static final String RUN_ACTION_KEY = "execution.run";
+    private static final String PAUSE_ACTION_KEY = "execution.pause";
 
     /** The application model used for messages and full machine reset. */
     private final AppModel model;
@@ -129,6 +139,7 @@ public final class MachineControls extends JPanel {
             controller.pauseAndWait();
             model.resetMachine();
         });
+        installExecutionKeyboardActions();
         tempoSlider.addChangeListener(event -> {
             if (adjustingTempo) {
                 return;
@@ -141,13 +152,44 @@ public final class MachineControls extends JPanel {
         refresh();
     }
 
+    /** Installs window-wide debugger shortcuts on the existing buttons. */
+    private void installExecutionKeyboardActions() {
+        installExecutionKeyboardAction(KeyEvent.VK_F7, 0,
+                STEP_ACTION_KEY, stepButton);
+        installExecutionKeyboardAction(KeyEvent.VK_F8, 0,
+                MICRO_STEP_ACTION_KEY, microStepButton);
+        installExecutionKeyboardAction(KeyEvent.VK_F5, 0,
+                RUN_ACTION_KEY, runButton);
+        installExecutionKeyboardAction(KeyEvent.VK_F5,
+                InputEvent.SHIFT_DOWN_MASK, PAUSE_ACTION_KEY, pauseButton);
+    }
+
+    private void installExecutionKeyboardAction(int keyCode, int modifiers,
+            String actionKey, JButton button) {
+        AbstractAction action = new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                button.doClick();
+            }
+        };
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+                KeyStroke.getKeyStroke(keyCode, modifiers), actionKey);
+        getActionMap().put(actionKey, action);
+    }
+
     /** Re-reads all visible control texts from the current bundle. */
     public void applyTexts() {
         Messages messages = model.getMessages();
         stepButton.setText(messages.get("control.step"));
+        stepButton.setToolTipText(messages.get("control.step.tip"));
         microStepButton.setText(messages.get("control.microstep"));
+        microStepButton.setToolTipText(messages.get("control.microstep.tip"));
         runButton.setText(messages.get("control.run"));
+        runButton.setToolTipText(messages.get("control.run.tip"));
         pauseButton.setText(messages.get("control.pause"));
+        pauseButton.setToolTipText(messages.get("control.pause.tip"));
         resetButton.setText(messages.get("control.reset"));
         resetButton.setToolTipText(messages.get("control.reset.tip"));
         tempoCaption.setText(messages.get("control.tempo"));

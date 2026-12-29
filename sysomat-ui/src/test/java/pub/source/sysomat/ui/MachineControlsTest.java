@@ -12,13 +12,19 @@ package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.lang.Loader;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.util.Locale;
+import javax.swing.Action;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JSlider;
+import javax.swing.KeyStroke;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -77,6 +83,55 @@ class MachineControlsTest {
             panel.applyTexts();
             assertTrue(button(panel, "Run").isEnabled());
             assertFalse(button(panel, "Microstep").isEnabled());
+        }
+    }
+
+    @Test
+    @DisplayName("execution shortcuts trigger controls and show localized hints")
+    void executionShortcutsTriggerControlsAndShowLocalizedHints() throws Exception {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        try (MachineController controller = new MachineController(
+                model.getLoader())) {
+            MachineControls panel = new MachineControls(model, controller);
+            assertEquals("Schritt ausführen (F7)",
+                    button(panel, "Schritt").getToolTipText());
+            assertEquals("Mikroschritt ausführen (F8)",
+                    button(panel, "Mikroschritt").getToolTipText());
+            assertEquals("Start (F5)", button(panel, "Start").getToolTipText());
+            assertEquals("Pause (Shift+F5)",
+                    button(panel, "Pause").getToolTipText());
+
+            clickShortcut(panel, KeyEvent.VK_F7, 0);
+            controller.awaitIdle();
+            assertEquals(Loader.TEXT_VA + 16,
+                    model.getLoader().getRegisters().getEip());
+            panel.refresh();
+            long logicalTime = model.getLoader().getCpu().getLogicalTime();
+            clickShortcut(panel, KeyEvent.VK_F8, 0);
+            controller.awaitIdle();
+            assertEquals(logicalTime,
+                    model.getLoader().getCpu().getLogicalTime());
+
+            controller.setInstructionsPerSecond(
+                    MachineController.MAX_INSTRUCTIONS_PER_SECOND);
+            clickShortcut(panel, KeyEvent.VK_F5, 0);
+            awaitRunning(controller, true);
+            panel.refresh();
+            clickShortcut(panel, KeyEvent.VK_F5, InputEvent.SHIFT_DOWN_MASK);
+            controller.awaitIdle();
+            assertFalse(controller.isRunning());
+
+            model.setLocale(Locale.ENGLISH);
+            panel.applyTexts();
+            assertEquals("Execute one instruction (F7)",
+                    button(panel, "Step").getToolTipText());
+            assertEquals("Step through instruction events (F8)",
+                    button(panel, "Microstep").getToolTipText());
+            assertEquals("Start continuous execution (F5)",
+                    button(panel, "Run").getToolTipText());
+            assertEquals("Pause continuous execution (Shift+F5)",
+                    button(panel, "Pause").getToolTipText());
         }
     }
 
@@ -148,6 +203,17 @@ class MachineControlsTest {
             assertEquals(0, model.getLoader().getCpu().getLogicalTime());
             assertEquals(0, controller.getEventModel().size());
         }
+    }
+
+    private static void clickShortcut(MachineControls panel, int keyCode,
+            int modifiers) {
+        KeyStroke keyStroke = KeyStroke.getKeyStroke(keyCode, modifiers);
+        Object actionKey = panel.getInputMap(
+                JComponent.WHEN_IN_FOCUSED_WINDOW).get(keyStroke);
+        assertNotNull(actionKey, "missing keyboard binding " + keyStroke);
+        Action action = panel.getActionMap().get(actionKey);
+        assertNotNull(action, "missing keyboard action " + keyStroke);
+        action.actionPerformed(null);
     }
 
     private static JButton button(MachineControls panel, String text) {
