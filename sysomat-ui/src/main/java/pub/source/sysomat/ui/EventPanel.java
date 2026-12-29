@@ -172,7 +172,12 @@ public final class EventPanel extends JPanel {
     /** Re-reads all visible filter and status texts. */
     public void applyTexts() {
         Messages messages = model.getMessages();
-        int selected = Math.max(0, kindFilter.getSelectedIndex());
+        int selected = kindFilter.getSelectedIndex();
+        if (selected < 0) {
+            // Issue #96: default to STATE_CHANGE instead of "All" for a
+            // less noisy initial view. User choice persists in session.
+            selected = 4; // STATE_CHANGE
+        }
         kindFilter.removeAllItems();
         for (String key : KIND_KEYS) {
             kindFilter.addItem(messages.get(key));
