@@ -30,7 +30,11 @@ public final class ToolbarIcons {
     private ToolbarIcons() {
     }
 
-    /** Step icon: a right-pointing triangle with a vertical bar. */
+    /**
+     * Step icon: a right-pointing triangle with a vertical bar.
+     *
+     * @return the step icon
+     */
     public static Icon step() {
         return create(g -> {
             g.fillPolygon(new int[]{4, 4, 12}, new int[]{4, 12, 8}, 3);
@@ -38,21 +42,33 @@ public final class ToolbarIcons {
         });
     }
 
-    /** Micro-step icon: a smaller triangle. */
+    /**
+     * Micro-step icon: a smaller triangle.
+     *
+     * @return the micro-step icon
+     */
     public static Icon microStep() {
         return create(g -> {
             g.fillPolygon(new int[]{6, 6, 11}, new int[]{5, 11, 8}, 3);
         });
     }
 
-    /** Run icon: a right-pointing triangle. */
+    /**
+     * Run icon: a right-pointing triangle.
+     *
+     * @return the run icon
+     */
     public static Icon run() {
         return create(g -> {
             g.fillPolygon(new int[]{4, 4, 13}, new int[]{3, 13, 8}, 3);
         });
     }
 
-    /** Pause icon: two vertical bars. */
+    /**
+     * Pause icon: two vertical bars.
+     *
+     * @return the pause icon
+     */
     public static Icon pause() {
         return create(g -> {
             g.fillRect(5, 4, 3, 8);
@@ -60,7 +76,11 @@ public final class ToolbarIcons {
         });
     }
 
-    /** Reset icon: a circular arrow. */
+    /**
+     * Reset icon: a circular arrow.
+     *
+     * @return the reset icon
+     */
     public static Icon reset() {
         return create(g -> {
             g.drawArc(3, 3, 10, 10, 45, 270);
