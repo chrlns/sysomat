@@ -510,11 +510,27 @@ public final class MachineViews extends JPanel {
         registerTable.setFillsViewportHeight(true);
         registerTable.setRowSelectionAllowed(false);
         registerTable.setColumnSelectionAllowed(false);
+        // Issue #92: hide decimal column by default; toggle to show it.
+        registerTable.getColumnModel().getColumn(2).setMinWidth(0);
+        registerTable.getColumnModel().getColumn(2).setMaxWidth(0);
+        registerTable.getColumnModel().getColumn(2).setWidth(0);
         JPanel panel = new JPanel(new BorderLayout());
         JScrollPane scroll = new JScrollPane(registerTable);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         crtScrollPanes.add(scroll);
         panel.add(scroll, BorderLayout.CENTER);
+        // Toggle button for decimal column (issue #92).
+        javax.swing.JToggleButton decToggle = new javax.swing.JToggleButton("dec");
+        decToggle.setToolTipText("Show/hide decimal column");
+        decToggle.addActionListener(e -> {
+            int width = decToggle.isSelected() ? 80 : 0;
+            registerTable.getColumnModel().getColumn(2).setMinWidth(width);
+            registerTable.getColumnModel().getColumn(2).setMaxWidth(width == 0 ? 0 : 200);
+            registerTable.getColumnModel().getColumn(2).setWidth(width);
+        });
+        JPanel topPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT));
+        topPanel.add(decToggle);
+        panel.add(topPanel, BorderLayout.NORTH);
 
         flagsLabel = new CrtLabel();
         JPanel flags = new JPanel(new java.awt.FlowLayout(
