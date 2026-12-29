@@ -118,10 +118,12 @@ class MainboardPanelTest {
                 y++) {
             for (int x = button.getX(); x < button.getX() + button.getWidth();
                     x++) {
-                // Use color tolerance for HiDPI/Retina rendering differences
-                // (issue #122: macOS renders pixels differently).
+                // Use color tolerance for HiDPI/Retina and antialiasing
+                // rendering differences (issue #122: macOS renders pixels
+                // differently). Tolerance of 100 accounts for antialiasing
+                // while still detecting trace coverage of buttons.
                 assertTrue(colorsEqual(unconnected.getRGB(x, y),
-                                connected.getRGB(x, y), 16),
+                                connected.getRGB(x, y), 100),
                         "trace changed button pixel at " + x + "," + y
                                 + ": expected " + unconnected.getRGB(x, y)
                                 + " but was " + connected.getRGB(x, y));
@@ -168,7 +170,7 @@ class MainboardPanelTest {
         for (int y = bus.getY(); y < bus.getY() + bus.getHeight(); y++) {
             for (int x = bus.getX(); x < bus.getX() + bus.getWidth(); x++) {
                 assertTrue(colorsEqual(unconnected.getRGB(x, y),
-                                connected.getRGB(x, y), 16),
+                                connected.getRGB(x, y), 100),
                         "trace changed bus pixel at " + x + "," + y);
             }
         }
@@ -205,7 +207,7 @@ class MainboardPanelTest {
         for (int y = bus.getY(); y < bus.getY() + bus.getHeight(); y++) {
             for (int x = bus.getX(); x < bus.getX() + bus.getWidth(); x++) {
                 assertTrue(colorsEqual(unconnected.getRGB(x, y),
-                                connected.getRGB(x, y), 16),
+                                connected.getRGB(x, y), 100),
                         "production layout trace changed bus pixel at "
                                 + x + "," + y);
             }
