@@ -35,7 +35,9 @@ public final class LineNumberGutter extends JComponent {
     private static final long serialVersionUID = 1L;
     private static final int MARGIN = 6;
 
+    /** The editor whose lines are numbered. */
     private final JTextPane editor;
+    /** The font matching the editor. */
     private final Font font;
 
     /**
