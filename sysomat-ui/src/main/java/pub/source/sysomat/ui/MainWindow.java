@@ -431,7 +431,7 @@ public class MainWindow extends JFrame {
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
-            installFailed();
+            installFailed(e);
         }
     }
 
@@ -445,7 +445,7 @@ public class MainWindow extends JFrame {
             machineViews.updateModuleActions();
             setStatusKey("status.pageReplacement.reset");
         } catch (RuntimeException e) {
-            installFailed();
+            installFailed(e);
         }
     }
 
@@ -473,7 +473,7 @@ public class MainWindow extends JFrame {
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
-            installFailed();
+            installFailed(e);
         }
     }
 
@@ -487,7 +487,7 @@ public class MainWindow extends JFrame {
             machineViews.updateModuleActions();
             setStatusKey("status.trapHandler.reset");
         } catch (RuntimeException e) {
-            installFailed();
+            installFailed(e);
         }
     }
 
@@ -520,7 +520,7 @@ public class MainWindow extends JFrame {
         } catch (ProgramBuildException e) {
             showBuildError(e);
         } catch (RuntimeException e) {
-            installFailed();
+            installFailed(e);
         }
     }
 
@@ -555,14 +555,14 @@ public class MainWindow extends JFrame {
             machineViews.updateModuleActions();
             setStatusKey("status.scheduler.reset");
         } catch (RuntimeException e) {
-            installFailed();
+            installFailed(e);
         }
     }
 
-    private void installFailed() {
+    private void installFailed(RuntimeException error) {
         setStatusKey("status.moduleActionFailed");
         machineViews.getEditorPanel().showUnpositionedError(
-                model.getMessages().get("editor.module.actionFailedDetail"));
+                ExceptionMessages.describe(error, model.getMessages()));
     }
 
     /** Re-reads every visible string from the current messages. */
