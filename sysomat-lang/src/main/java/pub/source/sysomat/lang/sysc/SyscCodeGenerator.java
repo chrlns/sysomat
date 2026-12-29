@@ -502,6 +502,12 @@ public final class SyscCodeGenerator {
     private void emitFor(For loop) {
         String topLabel = newLabel();
         String endLabel = newLabel();
+        // C semantics (issue #110): the for-init declaration is scoped
+        // to the loop, matching SyscAnalyzer.analyzeFor. Without a
+        // dedicated scope, a variable declared in the init would remain
+        // visible to lookupLocal after the loop, diverging from the
+        // analyzer's scoping rules.
+        pushScope();
         if (loop.getInit() != null) {
             emitStatement(loop.getInit());
         }
@@ -521,6 +527,7 @@ public final class SyscCodeGenerator {
         }
         emitStatementInstruction("jmp " + topLabel, loop);
         emitLabel(endLabel, loop);
+        popScope();
     }
 
     private void emitReturn(Return ret) {
