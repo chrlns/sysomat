@@ -22,12 +22,21 @@ import javax.swing.UIManager;
  */
 public final class UiFonts {
 
-    /** Monospaced font at the default UI font size. */
+    /**
+     * Returns a monospaced font at the default UI font size.
+     *
+     * @return a monospaced font scaled to the default UI font size
+     */
     public static Font mono() {
         return mono(1.0f);
     }
 
-    /** Monospaced font scaled relative to the default UI font. */
+    /**
+     * Returns a monospaced font scaled relative to the default UI font.
+     *
+     * @param scale the scale factor relative to the default UI font size
+     * @return a monospaced font with the scaled size
+     */
     public static Font mono(float scale) {
         Font uiFont = UIManager.getFont("Label.font");
         if (uiFont == null) {
@@ -37,12 +46,21 @@ public final class UiFonts {
         return new Font(Font.MONOSPACED, Font.PLAIN, size);
     }
 
-    /** Sans-serif font at the default UI font size. */
+    /**
+     * Returns a sans-serif font at the default UI font size.
+     *
+     * @return a sans-serif font scaled to the default UI font size
+     */
     public static Font sans() {
         return sans(1.0f);
     }
 
-    /** Sans-serif font scaled relative to the default UI font. */
+    /**
+     * Returns a sans-serif font scaled relative to the default UI font.
+     *
+     * @param scale the scale factor relative to the default UI font size
+     * @return a sans-serif font with the scaled size
+     */
     public static Font sans(float scale) {
         Font uiFont = UIManager.getFont("Label.font");
         if (uiFont == null) {
@@ -55,6 +73,10 @@ public final class UiFonts {
     /**
      * Derives a font from the given base font with a relative scale factor.
      * Replaces {@code deriveFont(<literal>)} calls with fixed pixel sizes.
+     *
+     * @param base the base font to derive from
+     * @param scale the scale factor relative to the base font size
+     * @return a new font with the scaled size
      */
     public static Font derive(Font base, float scale) {
         int size = Math.max(8, Math.round(base.getSize() * scale));
