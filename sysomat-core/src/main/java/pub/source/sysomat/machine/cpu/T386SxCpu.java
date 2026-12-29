@@ -780,8 +780,12 @@ public class T386SxCpu implements Cpu {
         int result = (int) product;
         int high = (int) (product >>> 32);
         boolean overflow = high != (result >> 31);
-        setFlags(result, overflow, overflow);
+        // Write-back precedes the flag commit so that a faulting
+        // destination leaves the entry flags untouched (precise
+        // exceptions, issue #6), consistent with executeAlu,
+        // executeIncDec and executeShift.
         writeReg32(ins.getReg(), result, false);
+        setFlags(result, overflow, overflow);
         return nextEip();
     }
 

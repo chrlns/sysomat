@@ -282,7 +282,9 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         assertEquals(0, cpu.getRegisters().getEax());
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_OF));
         assertTrue(cpu.getRegisters().getFlag(Registers.FLAG_CF));
-        assertEvents("reg EFLAGS 00000000 -> 00000841", "reg EAX 00010000 -> 00000000",
+        // Issue #104: write-back precedes flag commit, consistent with
+        // executeAlu, executeIncDec and executeShift.
+        assertEvents("reg EAX 00010000 -> 00000000", "reg EFLAGS 00000000 -> 00000841",
                 EIP_ADVANCE);
     }
 
@@ -292,7 +294,8 @@ class ArithmeticGoldenTest extends GoldenTestBase {
         cpu.getRegisters().setEbx(3);
         execute(InstrBuilder.of(OpCodes.IMUL).reg(EAX).mode(0).base(EBX).build());
         assertEquals(-6, cpu.getRegisters().getEax());
-        assertEvents("reg EFLAGS 00000000 -> 00000080", "reg EAX FFFFFFFE -> FFFFFFFA",
+        // Issue #104: write-back precedes flag commit.
+        assertEvents("reg EAX FFFFFFFE -> FFFFFFFA", "reg EFLAGS 00000000 -> 00000080",
                 EIP_ADVANCE);
     }
 
