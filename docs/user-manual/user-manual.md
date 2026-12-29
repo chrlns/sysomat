@@ -153,11 +153,14 @@ Neuaufbau eines Moduls fehl, bleibt der bisherige Maschinen- und Modulstand
 unverändert. Spätere Änderungen am editierbaren Modul-Dokument ersetzen nicht
 die bereits installierte Modulquelle.
 
-**Wichtig für die Speicher-Konfiguration:** Eine andere Rahmenzahl wird als
-expliziter Fresh-Rebuild aus retenierten Programmen übernommen. Dabei werden
-installierte Gast-Module und eigene Timer-Einstellungen entfernt; die Module
-sind danach erneut zu installieren. Die Rahmenzahl kann nur übernommen werden,
-wenn retenierte Programme vorhanden sind.
+**Speicher-Konfiguration:** Eine andere Rahmenzahl wird als expliziter
+Fresh-Rebuild aus retenierten Programmen übernommen. Installierte Gast-Module
+werden aus ihren bei der Installation gespeicherten Quellen nach derselben
+transaktionalen Regel wie beim Programm-Neubau erneut installiert: Erst wenn alle
+Module erfolgreich sind, wird die neue Maschinen- und Modulkonfiguration zum
+Reset-Basisstand; bei einem Fehler bleibt der bisherige Stand unverändert. Eigene
+Timer-Einstellungen bleiben nicht erhalten. Die Rahmenzahl kann nur übernommen
+werden, wenn retenierte Programme vorhanden sind.
 
 <a id="sec-views"></a>
 

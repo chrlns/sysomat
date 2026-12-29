@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import pub.source.sysomat.kernel.BootInfo;
 import pub.source.sysomat.kernel.GuestScheduler;
 import pub.source.sysomat.kernel.GuestVictimSelector;
+import pub.source.sysomat.kernel.ReplacementStrategy;
 import pub.source.sysomat.lang.Assembler;
 import pub.source.sysomat.lang.LoadedKernelModule;
 import pub.source.sysomat.lang.Loader;
@@ -139,6 +141,68 @@ class ModuleRebuildTest {
             model.resetMachine();
             assertModuleState(model);
         }
+    }
+
+    @Test
+    @DisplayName("frame-pool rebuild reinstalls all modules and reset keeps them")
+    void framePoolRebuildReinstallsModulesAndReset() throws Exception {
+        Loader old = pooledLoader();
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, old);
+        installModules(model);
+        document(model, ProjectModel.Kind.SCHEDULER).getModel()
+                .setSource("int main() { return 99; }");
+
+        model.configureMemory(3, ReplacementStrategy.FIFO);
+
+        assertNotSame(old, model.getLoader());
+        assertEquals(3, model.getLoader().getFramePool().getCapacity());
+        assertModuleState(model);
+
+        Loader rebuilt = model.getLoader();
+        rebuilt.getCpu().step();
+        model.resetMachine();
+
+        assertNotSame(rebuilt, model.getLoader());
+        assertEquals(3, model.getLoader().getFramePool().getCapacity());
+        assertModuleState(model);
+    }
+
+    @Test
+    @DisplayName("a failed module rebuild during memory configuration keeps the old machine")
+    void failedFramePoolModuleRebuildKeepsOldMachineAndBaseline()
+            throws Exception {
+        Loader old = pooledLoader();
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH, old);
+        installModules(model);
+        model.saveSession();
+        old.getCpu().step();
+        long oldTime = old.getCpu().getLogicalTime();
+
+        ModuleSession.Entry scheduler = entry(model,
+                ProjectModel.Kind.SCHEDULER);
+        model.moduleInstalled(new ModuleSession.Entry(
+                ProjectModel.Kind.SCHEDULER, scheduler.getDocumentName(),
+                ProgramEditorModel.Language.SYSC, "int main() { return 99; }",
+                scheduler.getModuleId(), scheduler.getFunctionAddress(),
+                Set.of(), scheduler.getDocumentId()));
+
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+            model.setLocale(locale);
+            IllegalStateException failure = assertThrows(
+                    IllegalStateException.class,
+                    () -> model.configureMemory(3, ReplacementStrategy.FIFO));
+            assertTrue(failure.getMessage().contains("Scheduler"));
+            assertTrue(failure.getMessage().contains(
+                    locale == Locale.GERMAN ? "Maschine" : "machine"));
+        }
+
+        assertSame(old, model.getLoader());
+        assertEquals(oldTime, old.getCpu().getLogicalTime());
+        assertEquals(2, old.getFramePool().getCapacity());
+        assertEquals(3, model.getActiveModules().size());
+
+        model.resetMachine();
+        assertModuleState(model);
     }
 
     private static Loader pooledLoader() throws Exception {

@@ -208,7 +208,7 @@ final class EditorBuildManager {
             return false;
         }
         controller.pauseAndWait();
-        model.replaceMachine(built, rebuiltModules);
+        model.replaceMachine(built, rebuiltModules, false);
         editor.markBuilt();
         builtHandler.run();
         return true;

@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for the assembler of task T4.1 (AGENTS.md section 5): encoding
@@ -170,6 +172,19 @@ class AssemblerTest {
         // sar [0x400], 1
         assertEquals(0x22, text[160] & 0xFF);
         assertEquals(1, readInt(text, 168));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "inc al", "dec bl", "neg cl", "not dl", "div al", "idiv bl", "push cl", "pop dl",
+        "inc cr0", "pop ksp",
+        "movzx eax, word ebx", "movsx edx, word ecx", "movzx eax, word al", "movsx edx, word bl"
+    })
+    void rejectsUnsupportedRegisterWidths(String instruction) {
+        AssemblerException error = assertThrows(AssemblerException.class,
+                () -> assembler.assemble("nop\n" + instruction));
+        assertEquals(AssemblerException.Reason.INVALID_OPERANDS, error.getReason());
+        assertEquals(2, error.getLine());
     }
 
     @Test

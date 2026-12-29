@@ -216,9 +216,12 @@ final class MemoryLabPanel extends JPanel {
                 try {
                     actionHandler.configureFramePool(
                             ((Number) framesSpinner.getValue()).intValue());
-                } catch (RuntimeException invalid) {
+                } catch (RuntimeException failure) {
+                    String detail = ExceptionMessages.describe(failure,
+                            app.getMessages());
                     DialogSupport.showMessageDialog(this,
-                            app.getMessages().get("memory.config.failed.text"),
+                            app.getMessages().get("memory.config.failed.text",
+                                    detail),
                             app.getMessages().get("memory.config.failed"),
                             JOptionPane.ERROR_MESSAGE, app.getMessages());
                 }

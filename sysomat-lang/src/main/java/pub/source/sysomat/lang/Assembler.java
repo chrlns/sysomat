@@ -1348,6 +1348,7 @@ public final class Assembler {
                 }
                 int opcode = singleOpcode(mnemonic);
                 if (operand.kind == OP_REG) {
+                    checkWideRegisters(operand, null, line, mnemonic);
                     return encode(opcode, operand.regCode, 0, 0, 0, 0, 0,
                             false, false, false, 0, 0);
                 }
@@ -1565,7 +1566,7 @@ public final class Assembler {
         }
         int widthCode = width == 8 ? 0 : 1;
         if (src.kind == OP_REG) {
-            if (isByteRegister(src.regCode) && width == 16) {
+            if (width == 16) {
                 throw invalidOperands(line, "16-bit source needs a memory operand");
             }
             if (!isByteRegister(src.regCode) && src.regCode > 5) {
