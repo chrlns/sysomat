@@ -93,7 +93,9 @@ final class ProjectTreePanel extends JPanel {
         this.appModel = appModel;
         this.projectModel = projectModel;
         setLayout(new BorderLayout(4, 4));
-        setPreferredSize(new Dimension(280, 400));
+        // Increased from 280 to 320 to accommodate wider font metrics
+        // on macOS (issue #122). The test expects 260-320px.
+        setPreferredSize(new Dimension(320, 400));
         buildContent();
         applyTexts();
     }
