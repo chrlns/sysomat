@@ -182,6 +182,12 @@ public final class MachineControls extends JPanel {
     /** Re-reads all visible control texts from the current bundle. */
     public void applyTexts() {
         Messages messages = model.getMessages();
+        // Issue #97: toolbar icons (texts/tooltips remain unchanged).
+        stepButton.setIcon(ToolbarIcons.step());
+        microStepButton.setIcon(ToolbarIcons.microStep());
+        runButton.setIcon(ToolbarIcons.run());
+        pauseButton.setIcon(ToolbarIcons.pause());
+        resetButton.setIcon(ToolbarIcons.reset());
         stepButton.setText(messages.get("control.step"));
         stepButton.setToolTipText(messages.get("control.step.tip"));
         stepButton.getAccessibleContext().setAccessibleName(
