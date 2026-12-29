@@ -77,6 +77,81 @@ class FaultGoldenTest extends GoldenTestBase {
         expectCrash(6, -1, InstrBuilder.of(OpCodes.MOV_R_RM).reg(8).mode(2).base(1).build());
     }
 
+    // --- #UD: control registers (codes 12-15) only via mov ---
+
+    @Test
+    void incCr0CrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.INC).reg(12).mode(0).build());
+    }
+
+    @Test
+    void decCr2CrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.DEC).reg(13).mode(0).build());
+    }
+
+    @Test
+    void negCr3CrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.NEG).reg(14).mode(0).build());
+    }
+
+    @Test
+    void notKspCrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.NOT).reg(15).mode(0).build());
+    }
+
+    @Test
+    void pushCr0CrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.PUSH).reg(12).mode(0).build());
+    }
+
+    @Test
+    void popKspCrashesMachine() {
+        // pop reads the stack first; set esp to a valid address so the
+        // read succeeds and the #UD is raised on the register write
+        cpu.getRegisters().setEsp(0x3000);
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.POP).reg(15).mode(0).build());
+    }
+
+    @Test
+    void addCr0EaxCrashesMachine() {
+        // add with dirFlag: dest = reg field (cr0), src = rm (eax)
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.ADD).reg(12).mode(0).base(0).dirFlag().build());
+    }
+
+    @Test
+    void imulCr0EbxCrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.IMUL).reg(12).mode(0).base(1).build());
+    }
+
+    @Test
+    void shlCr0CrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.SHL).reg(12).mode(0).immFlag().imm(1).build());
+    }
+
+    @Test
+    void divCr0CrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.DIV).reg(12).mode(0).build());
+    }
+
+    @Test
+    void idivCr0CrashesMachine() {
+        expectCrash(6, -1, InstrBuilder.of(OpCodes.IDIV).reg(12).mode(0).build());
+    }
+
+    @Test
+    void movToCr0AllowedInRing0() {
+        cpu.getRegisters().setEax(0x80000011);
+        execute(InstrBuilder.of(OpCodes.MOV_R_RM).reg(12).mode(0).base(0).build());
+        assertEquals(0x80000011, cpu.getRegisters().getCr0());
+    }
+
+    @Test
+    void movFromCr0AllowedInRing0() {
+        cpu.getRegisters().setCr0(0x80000011);
+        execute(InstrBuilder.of(OpCodes.MOV_RM_R).reg(12).mode(0).base(0).build());
+        assertEquals(0x80000011, cpu.getRegisters().getEax());
+    }
+
     // --- #DE: division errors crash the machine ---
 
     @Test
@@ -240,11 +315,16 @@ class FaultGoldenTest extends GoldenTestBase {
                 + "faulting instruction");
         String error = errorCode < 0 ? "none" : String.format("%08X", errorCode);
         String returnEip = String.format("%08X", CODE);
+        // Filter out any memory read events that precede the fault
+        // (e.g. pop reads the stack before writing the destination)
+        List<String> faultEvents = events.stream()
+                .filter(e -> !e.startsWith("read ["))
+                .toList();
         assertEquals(List.of(
                 "exception vector=" + vector + " error=" + error
                         + " returnEIP=" + returnEip,
                 "exception vector=8 error=00000000 returnEIP=" + returnEip,
-                "state RUNNING -> CRASHED"), events,
+                "state RUNNING -> CRASHED"), faultEvents,
                 "failed delivery, #DF cascade, then crash");
     }
 }
