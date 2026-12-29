@@ -49,6 +49,8 @@ public final class ProgramEditorPanel extends JPanel {
     private boolean readOnly;
     /** Editable source document with syntax attributes. */
     private final JTextPane editor = new JTextPane();
+    /** Line-number gutter synchronized with the editor. */
+    private LineNumberGutter gutter;
     /** Button for checking source correctness without loading a machine. */
     private final JButton checkButton = new JButton();
     /** Button installing the selected module (GUI-5/GUI-6a/GUI-6b). */
@@ -245,6 +247,11 @@ public final class ProgramEditorPanel extends JPanel {
         if (errorDetail != null) {
             messageLabel.setForeground(errorColor());
         }
+        if (gutter != null) {
+            gutter.setBackground(editor.getBackground());
+            gutter.setForeground(editor.getForeground());
+            gutter.repaint();
+        }
         highlight();
     }
 
@@ -333,8 +340,28 @@ public final class ProgramEditorPanel extends JPanel {
 
         editor.setFont(MONO);
         editor.setEditable(true);
+        // Issue #99: line-number gutter synchronized with editor scroll.
+        gutter = new LineNumberGutter(editor, MONO);
+        gutter.setBackground(editor.getBackground());
+        gutter.setForeground(editor.getForeground());
         JScrollPane scroll = new JScrollPane(editor);
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setRowHeaderView(gutter);
+        // Keep gutter width in sync with line count changes.
+        editor.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                gutter.updateWidth();
+            }
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                gutter.updateWidth();
+            }
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                // Attribute-only changes do not affect line count.
+            }
+        });
         add(scroll, BorderLayout.CENTER);
         statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
         messageLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 4, 6));
@@ -388,6 +415,9 @@ public final class ProgramEditorPanel extends JPanel {
         try {
             editor.setText(source);
             editor.setCaretPosition(0);
+            if (gutter != null) {
+                gutter.updateWidth();
+            }
         } finally {
             adjusting = previous;
         }
