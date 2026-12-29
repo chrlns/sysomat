@@ -142,17 +142,22 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     private final Map<PageKey, Long> loadTimes = new HashMap<>();
     private final Map<PageKey, Long> accessTimes = new HashMap<>();
     private final Map<Integer, PageKey> frameOwners = new HashMap<>();
-    private final Map<Integer, Long> faultCounts = new HashMap<>();
-    private final Map<Integer, Long> servedFaultCounts = new HashMap<>();
+    // Issue #103: counters are mutated on the simulation thread but read
+    // from the UI thread. Use synchronized maps for cross-thread visibility
+    // (java.util.concurrent is forbidden in core for TeaVM compatibility).
+    private final Map<Integer, Long> faultCounts =
+            Collections.synchronizedMap(new HashMap<>());
+    private final Map<Integer, Long> servedFaultCounts =
+            Collections.synchronizedMap(new HashMap<>());
     private volatile List<StatisticsListener> statisticsListeners = List.of();
-    private UnservedPageFaultException lastUnserved;
+    private volatile UnservedPageFaultException lastUnserved;
     private VictimSelector victimSelector;
     private ReplacementStrategy replacementStrategy = ReplacementStrategy.FIFO;
     private LongSupplier clock = () -> 0L;
-    private long totalFaults;
-    private long servedFaults;
-    private long evictions;
-    private String lastVictimFallback;
+    private volatile long totalFaults;
+    private volatile long servedFaults;
+    private volatile long evictions;
+    private volatile String lastVictimFallback;
 
     /**
      * Creates the handler over the given machine structures; it starts
@@ -442,7 +447,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
      *
      * @return the last guest-selector fallback reason; reading clears it
      */
-    public String takeLastVictimFallback() {
+    public synchronized String takeLastVictimFallback() {
         String reason = lastVictimFallback;
         lastVictimFallback = null;
         return reason;
