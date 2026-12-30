@@ -11,6 +11,7 @@
 package pub.source.sysomat.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import javax.swing.JPanel;
@@ -50,5 +51,65 @@ class MainWindowLayoutTest {
         empty.setSize(800, 600);
         empty.doLayout();
         assertTrue(populatedLocation < empty.getDividerLocation());
+    }
+
+    @Test
+    @DisplayName("first event expands compact log and toggle hides and restores it")
+    void firstEventExpandsAndToggleHidesEventLog() {
+        MainWindow.MainSplitPane split = new MainWindow.MainSplitPane(
+                new JPanel(), new JPanel(), 0);
+        split.setSize(800, 600);
+        split.doLayout();
+
+        split.updateEventCount(1);
+        assertEquals(600 - 160 - split.getDividerSize(),
+                split.getDividerLocation());
+
+        split.toggleEventLog();
+        assertFalse(split.isEventLogVisible());
+        split.doLayout();
+        assertEquals(0, split.getHeight() - split.getDividerLocation()
+                - split.getDividerSize());
+
+        split.toggleEventLog();
+        assertTrue(split.isEventLogVisible());
+        assertEquals(600 - 160 - split.getDividerSize(),
+                split.getDividerLocation());
+    }
+
+    @Test
+    @DisplayName("manually hidden log stays hidden when the first event arrives")
+    void hiddenEventLogStaysHiddenWhenFirstEventArrives() {
+        MainWindow.MainSplitPane split = new MainWindow.MainSplitPane(
+                new JPanel(), new JPanel(), 0);
+        split.setSize(800, 600);
+        split.doLayout();
+        split.toggleEventLog();
+
+        split.updateEventCount(1);
+        assertFalse(split.isEventLogVisible());
+
+        split.toggleEventLog();
+        assertTrue(split.isEventLogVisible());
+        assertEquals(600 - 160 - split.getDividerSize(),
+                split.getDividerLocation());
+    }
+
+    @Test
+    @DisplayName("manual divider size survives events and toggling")
+    void manualDividerSizeSurvivesEventsAndToggling() {
+        MainWindow.MainSplitPane split = new MainWindow.MainSplitPane(
+                new JPanel(), new JPanel(), 0);
+        split.setSize(800, 600);
+        split.doLayout();
+        split.setDividerLocation(300);
+
+        split.updateEventCount(1);
+        assertEquals(300, split.getDividerLocation());
+
+        split.setDividerLocation(split.getHeight() - split.getDividerSize());
+        split.toggleEventLog();
+        split.toggleEventLog();
+        assertEquals(300, split.getDividerLocation());
     }
 }
