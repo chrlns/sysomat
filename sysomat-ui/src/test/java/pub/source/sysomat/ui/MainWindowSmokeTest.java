@@ -54,6 +54,18 @@ import pub.source.sysomat.machine.devices.KeyboardEvent;
  */
 class MainWindowSmokeTest {
 
+    private static JTabbedPane groupOf(JTabbedPane tabs, int index) {
+        assertTrue(tabs.getComponentAt(index) instanceof JTabbedPane);
+        return (JTabbedPane) tabs.getComponentAt(index);
+    }
+
+    private static void selectTab(JTabbedPane tabs, int groupIndex,
+            int tabIndex) {
+        JTabbedPane group = groupOf(tabs, groupIndex);
+        group.setSelectedIndex(tabIndex);
+        tabs.setSelectedIndex(groupIndex);
+    }
+
     @Test
     @Timeout(30)
     @DisplayName("main window supports menus, keyboard breakpoints and execution")
@@ -146,10 +158,15 @@ class MainWindowSmokeTest {
                 MachineViews views = SwingTestSupport.find(main,
                         MachineViews.class).get(0);
                 JTabbedPane tabs = (JTabbedPane) views.getComponent(0);
-                assertEquals(10, tabs.getTabCount());
-                assertEquals("Synchronisation", tabs.getTitleAt(8));
-                tabs.setSelectedIndex(8);
-                assertEquals(8, tabs.getSelectedIndex());
+                assertEquals(3, tabs.getTabCount());
+                assertEquals("Programm", tabs.getTitleAt(0));
+                assertEquals("Maschine", tabs.getTitleAt(1));
+                assertEquals("Speicher", tabs.getTitleAt(2));
+                JTabbedPane memory = groupOf(tabs, 2);
+                assertEquals("Synchronisation", memory.getTitleAt(2));
+                selectTab(tabs, 2, 2);
+                assertEquals(2, tabs.getSelectedIndex());
+                assertEquals(2, memory.getSelectedIndex());
             });
         } finally {
             if (window[0] != null) {
@@ -179,7 +196,7 @@ class MainWindowSmokeTest {
                 MachineViews views = SwingTestSupport.find(main,
                         MachineViews.class).get(0);
                 JTabbedPane tabs = (JTabbedPane) views.getComponent(0);
-                tabs.setSelectedIndex(9);
+                selectTab(tabs, 0, 2);
                 input[0] = named(main, JTextField.class, "keyboard.input");
                 named(main, JButton.class, "keyboard.touch.A").doClick();
             });
