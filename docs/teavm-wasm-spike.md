@@ -29,10 +29,12 @@ section 8 for the reasoning.
    compare with the JS backend?**
    Yes, with large headroom. A coarse-grained state request
    (`getMachineView`, 13 registers + CPU state + logical time as one
-   string) costs 1.5–2.2 µs median on both targets; a simulated UI cycle
-   (50 instructions + state + console) costs 63–69 µs median. Both are
-   far below the millisecond scale. Details in section 6.3; browser timer
-   clamping and rendering are discussed in section 7.
+   string) costs 1.7–2.0 µs median on both targets (four-run means); a
+   simulated UI cycle (50 instructions + state + console) costs 68–72 µs
+   median — a statistical tie between the targets, with WasmGC showing
+   consistently lower p95 tail latency (178 vs 298 µs). All values are
+   far below the millisecond scale. Details in sections 6.3 and 6.7;
+   browser timer clamping and rendering are discussed in section 7.
 
 ## 2. Architecture
 
@@ -151,6 +153,12 @@ machine; treat absolute numbers as indicative and reproduce locally:
   TeaVM 0.17.1 accepts it)
 - Date: 2026-12-30
 
+**Four complete benchmark runs** were executed in this environment to
+assess run-to-run variance on the shared CPU. Sections 6.1–6.6 show one
+representative run (run 1); section 6.7 aggregates all four runs
+(mean/min/max per metric). The complete raw output of every run is
+preserved in `docs/teavm-wasm-spike-runs/run1.md` … `run4.md`.
+
 No browser was available in the sandbox. Execution was verified in
 Node.js, which uses the same V8 WasmGC implementation as Chromium;
 DOM rendering cost is therefore not included in the numbers (section 7).
@@ -169,6 +177,10 @@ DOM rendering cost is therefore not included in the numbers (section 7).
 | Report + demo + recommendation | This document |
 
 ## 6. Measurements
+
+Sections 6.1–6.6 show one representative run (run 1 of 4); section 6.7
+aggregates all four runs. Raw outputs of every run are in
+`docs/teavm-wasm-spike-runs/`.
 
 ### 6.1 Transfer sizes
 
@@ -225,12 +237,16 @@ Simulated UI cycle `run(50)` + `getMachineView()` + `getConsoleText()`
 | JS | 62.67 µs | 282.10 µs | 29.01 µs | 713.26 µs |
 | WasmGC | 69.30 µs | 168.02 µs | 36.19 µs | 477.55 µs |
 
-Interpretation: both targets answer state requests in the
-**microsecond** range, three orders of magnitude below the
-millisecond-scale requirement. Fine-grained calls are cheapest on JS
-(direct JS function call); coarse string-producing calls are somewhat
-cheaper and less spread on WasmGC. p95 values on a shared virtualized
-CPU are noisy; medians are the reliable column.
+Interpretation (single run; four-run aggregates in section 6.7): both
+targets answer state requests in the **microsecond** range, three orders
+of magnitude below the millisecond-scale requirement. Fine-grained calls
+are cheapest on JS (direct JS function call); coarse string-producing
+calls are somewhat cheaper and less spread on WasmGC. For the simulated
+UI cycle the single run showed JS marginally ahead in the median — the
+four repeated runs revised this to a **statistical tie** (section 6.7),
+while WasmGC's p95 tail latency was consistently lower in every run.
+p95 values on a shared virtualized CPU are noisy; medians are the more
+reliable column, which is why section 6.7 reports both.
 
 ### 6.4 Sustained throughput
 
@@ -277,12 +293,13 @@ Startup (cold, fresh process, median of 5):
 | JS (module load/eval) | 47.6 ms | 46.1 ms | 49.0 ms |
 | WasmGC (compile + instantiate) | 77.0 ms | 72.3 ms | 79.5 ms |
 
-Interpretation: the CPU interpreter hot path is ~20% faster on JS,
-while compiler workloads (assembler, SysC) are 3.3–3.7× faster on
-WasmGC — consistent with WasmGC's strength on allocation-heavy,
-pointer-rich code and JS's mature JIT for the interpreter loop. Snapshot
-round trips are moderately faster on WasmGC. Cold startup favors JS;
-browsers additionally stream-compile Wasm, which narrows the gap.
+Interpretation (single run; four-run aggregates in section 6.7): the CPU
+interpreter hot path is faster on JS (~12% in the four-run mean), while
+compiler workloads (assembler, SysC) are 3.2–4.0× faster on WasmGC —
+consistent with WasmGC's strength on allocation-heavy, pointer-rich code
+and JS's mature JIT for the interpreter loop. Snapshot round trips are
+moderately faster on WasmGC. Cold startup clearly favors JS; browsers
+additionally stream-compile Wasm, which narrows the gap.
 
 ### 6.5 JS/Wasm boundary behavior (interop probe, both targets)
 
@@ -323,6 +340,43 @@ WasmGC runtime glue (`*.wasm-runtime.js`) is emitted by the separate
 `copy-webassembly-gc-runtime` goal, not by `compile` — documented in
 section 2.
 
+### 6.7 Four-run statistics (variance check)
+
+The complete benchmark was repeated four times in the same environment
+(raw outputs: `docs/teavm-wasm-spike-runs/run1.md` … `run4.md`).
+Correctness checks matched in all four runs. The table below reports the
+mean over the four runs with the observed min–max range; latency values
+are the per-run medians/p95, throughput and compiler values are per-run
+averages as printed by the harness.
+
+| Metric | JS mean (min–max) | WasmGC mean (min–max) | Consistent winner |
+|---|---|---|---|
+| Startup, cold median | **46.7 ms** (45.1–48.2) | 81.1 ms (77.0–84.3) | JS, all 4 runs |
+| CPU interpreter throughput | **2.35 M instr/s** (2.3–2.5) | 2.10 M instr/s (2.1–2.1) | JS, all 4 runs |
+| Paging throughput | 1.28 M instr/s (1.2–1.3) | 1.23 M instr/s (1.1–1.3) | tie |
+| UI cycle median | 67.9 µs (62.7–77.3) | 71.6 µs (68.7–76.7) | **tie** (WasmGC ahead in run 4) |
+| UI cycle p95 | 297.8 µs (282–339) | **178.1 µs** (168–186) | WasmGC, all 4 runs |
+| `getRegister` median | **0.01 µs** (0.01–0.01) | 0.05 µs (0.04–0.06) | JS (both negligible) |
+| `getMachineView` median | 2.05 µs (1.6–2.2) | **1.65 µs** (1.5–1.8) | WasmGC, all 4 runs |
+| `getMachineView` p95 | 8.3 µs (7.0–9.9) | **3.5 µs** (3.3–3.8) | WasmGC, all 4 runs |
+| Assembler per iteration | 17.1 ms (15.9–18.9) | **4.3 ms** (4.1–4.6) | WasmGC, all 4 runs (~4.0×) |
+| SysC per iteration | 0.256 ms (0.247–0.265) | **0.079 ms** (0.074–0.083) | WasmGC, all 4 runs (~3.2×) |
+| Snapshot save avg | 43.5 ms (41.8–45.2) | **35.0 ms** (34.3–35.7) | WasmGC, all 4 runs |
+| Snapshot restore avg | 27.4 ms (26.4–28.6) | **20.4 ms** (19.4–21.8) | WasmGC, all 4 runs |
+
+Key corrections relative to the single run in sections 6.3–6.4:
+
+- **UI cycle median is a statistical tie**, not a JS win: the per-run
+  medians overlap heavily (JS 62.7–77.3 µs, WasmGC 68.7–76.7 µs), and
+  WasmGC was ahead in run 4. What *is* consistent across all four runs
+  is WasmGC's lower p95 tail latency (178 vs 298 µs mean) — WasmGC
+  produces fewer slow outliers on this shared CPU.
+- The JS interpreter advantage is ~12% in the four-run mean (not ~20%
+  as the single run suggested), but consistent in direction in every
+  run.
+- Startup and the compiler-workload advantages replicate cleanly;
+  transfer sizes are deterministic and identical across runs.
+
 ## 7. Limitations
 
 - **No real browser run in this environment.** Execution was verified in
@@ -333,9 +387,12 @@ section 2.
   the demo's latency probe exists to measure them on real hardware.
   Backend latency (µs scale) and UI frame latency (ms scale) must not be
   conflated.
-- **Shared virtualized CPU, single run.** p95/spread values are noisy;
+- **Shared virtualized CPU.** Four repeated runs show meaningful
+  run-to-run variance (section 6.7); p95/spread values are noisy and
   absolute throughput numbers are indicative, not a procurement-grade
-  benchmark. Reproduce on the target machine before deciding.
+  benchmark. Reproduce on the target machine before deciding — the
+  relative JS-vs-WasmGC comparison on one machine is the meaningful
+  signal.
 - **Default optimization (SIMPLE), unminified.** A production comparison
   should re-run with full optimization and minification on both targets.
 - **Prototype scope.** No full WebUI, no golden-test suite ported to the
@@ -351,30 +408,48 @@ section 2.
 keep WasmGC as a demonstrated, working alternative (support both, default
 JS). Do not stop — no blockers were found.**
 
+The decision weighting follows the requester's prioritization: the
+UX-relevant metrics — **UI cycle, startup, and CPU interpreter** — are
+the primary criteria; compiler-workload throughput is secondary for
+interactive simulation. All figures below are four-run means
+(section 6.7).
+
 Reasoning from the measurements:
 
 1. **Feasibility is proven.** The same facade source compiles to both
-   targets with TeaVM 0.17.1; correctness output is identical; the
-   `byte[]` boundary works with known copy semantics. Choosing WasmGC
-   later is an option, not a research project.
-2. **The interpreter hot path favors JS** (~20% more instr/s), and the
-   simulator's interactive core is exactly that hot path. JS also wins
-   cold startup (48 vs 77 ms) and gzipped transfer size (252 vs 351 KiB)
-   and runs in every browser, including ones without WasmGC.
-3. **WasmGC's advantage is real but situational**: 3.3–3.7× faster
-   assembler/SysC compilation and moderately faster snapshot round
-   trips. If a future WebUI makes large SysC compiles interactive, a
-   WasmGC backend (or a WasmGC-compiled compiler service module) becomes
-   attractive.
-4. **Latency is a non-issue on both**: state requests are µs-scale, so
+   targets with TeaVM 0.17.1; correctness output is identical in all
+   four runs; the `byte[]` boundary works with known copy semantics.
+   Choosing WasmGC later is an option, not a research project.
+2. **Startup favors JS clearly and consistently** (46.7 vs 81.1 ms cold
+   median, JS ahead in all four runs). Startup is the first thing a user
+   experiences.
+3. **The interpreter hot path favors JS** (~12% more instr/s, ahead in
+   all four runs), and the simulator's interactive core is exactly that
+   hot path. JS also wins gzipped transfer size (252 vs 351 KiB) and runs
+   in every browser, including ones without WasmGC.
+4. **The UI cycle is a tie in the median** (67.9 vs 71.6 µs, overlapping
+   ranges, WasmGC ahead in one of four runs) — but **WasmGC delivers
+   consistently better p95 tail latency** (178 vs 298 µs, all four runs).
+   If tail predictability ever becomes the dominant UX concern (e.g.
+   frame-pacing-sensitive visualization), this is WasmGC's strongest UX
+   argument; at the measured absolute scale (sub-100 µs medians) both
+   are far below any frame budget, so it does not change the default.
+5. **WasmGC's compiler advantage is real but secondary for UX**:
+   3.2–4.0× faster assembler/SysC compilation and moderately faster
+   snapshot round trips. Interactive assembly of typical teaching
+   programs stays well within interactive budgets on JS (17 ms mean per
+   ~1300-line assemble); the advantage matters only if large SysC
+   compiles become a routine interactive workload.
+6. **Latency is a non-issue on both**: state requests are µs-scale, so
    the millisecond-scale UI requirement is met regardless of backend.
-5. **Risk**: WasmGC requires a 2023+ browser baseline and adds a runtime
+7. **Risk**: WasmGC requires a 2023+ browser baseline and adds a runtime
    glue file; the JS backend is TeaVM's mature target. For a teaching
    tool running on arbitrary student hardware, JS is the safer default.
 
 Suggested follow-up (not part of this spike): re-run the benchmark with
 full optimization/minification and in a real browser on the requester's
-machine; if compiler latency then matters, prototype a dual-backend
+machine (the harness prints environment info for comparability); if
+compiler latency or tail latency then matters, prototype a dual-backend
 WebUI behind the facade shown here. Any production WebUI remains a
 separate implementation decision (issues #101, #115 non-goals).
 
@@ -388,112 +463,37 @@ separate implementation decision (issues #101, #115 non-goals).
    — both targets build; artifacts listed in section 3 appear.
 3. `node sysomat-teavm-spike/src/main/web/benchmark.mjs sysomat-teavm-spike/target/teavm-js sysomat-teavm-spike/target/teavm-wasm`
    — prints the correctness table (all "yes") and all benchmark tables.
+   For variance-aware numbers, repeat four times and compare means:
+   ```sh
+   for i in 1 2 3 4; do
+     node sysomat-teavm-spike/src/main/web/benchmark.mjs \
+       sysomat-teavm-spike/target/teavm-js \
+       sysomat-teavm-spike/target/teavm-wasm > bench-run$i.md
+   done
+   ```
+   The harness prints CPU/Node/environment info in the report header;
+   compare primarily the relative JS-vs-WasmGC values measured on your
+   own machine, not the absolute sandbox figures in this report.
 4. `sysomat-teavm-spike/scripts/run-demo.sh`, then serve
    `sysomat-teavm-spike/target/demo` with any static file server and open
    it in a browser: load each backend, assemble & load the default
    program, run it, watch "Hello World" appear in the console panel and
    the register view change; try the latency probe on both backends.
 
-## Appendix: raw benchmark output
+## Appendix: raw benchmark outputs
 
-```text
-# TeaVM WasmGC spike benchmark results
+The complete, unedited output of all four benchmark runs is preserved
+next to this report:
 
-Environment:
-- Node.js: v22.24.0
-- Platform: linux 6.18.62 x64
-- CPU: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.30GHz
-- CPU count: 5
-- Memory: 5.9 GiB
-- Date: 2026-12-30T10:49:58.925Z
+| File | Content |
+|---|---|
+| `docs/teavm-wasm-spike-runs/run1.md` | Full raw output, run 1 (the representative run shown in sections 6.1–6.6) |
+| `docs/teavm-wasm-spike-runs/run2.md` | Full raw output, run 2 |
+| `docs/teavm-wasm-spike-runs/run3.md` | Full raw output, run 3 |
+| `docs/teavm-wasm-spike-runs/run4.md` | Full raw output, run 4 |
 
-## Transfer sizes
-
-| Artifact | Raw | Gzip -9 | Brotli |
-|---|---|---|---|
-| JS target (`sysomat-spike.js`) | 1619.5 KiB | 252.3 KiB | 190.5 KiB |
-| WasmGC target (`sysomat-spike.wasm`) | 1054.2 KiB | 341.9 KiB | 262.8 KiB |
-| WasmGC runtime (`sysomat-spike.wasm-runtime.js`) | 39.9 KiB | 9.0 KiB | 8.1 KiB |
-| WasmGC total (wasm + runtime) | 1094.1 KiB | 350.9 KiB | - |
-
-## Startup (cold, fresh process, median of 5)
-
-| Target | Median | Min | Max |
-|---|---|---|---|
-| JS | 47.613 ms | 46.091 ms | 48.963 ms |
-| WasmGC (compile + instantiate) | 77.041 ms | 72.270 ms | 79.526 ms |
-
-## Correctness comparison
-
-| Check | JS | WasmGC | Match |
-|---|---|---|---|
-| program image length | 240 | 240 | yes |
-| executed steps | 7 | 7 | yes |
-| final CPU state | 2 | 2 | yes |
-| console output | "Hello World\n" | "Hello World\n" | yes |
-| machine view | identical | identical | yes |
-| snapshot length | 8389107 | 8389107 | yes |
-| snapshot restore ok | true | true | yes |
-| machine view after restore | identical | identical | yes |
-| SysC output length | 1737 | 1737 | yes |
-
-## JS-to-backend call latency
-
-### Fine-grained: getRegister(6) (eip)
-
-| Target | Median | p95 | Min | Max |
-|---|---|---|---|---|
-| JS | 0.01 µs | 0.16 µs | 0.01 µs | 0.61 µs |
-| WasmGC | 0.04 µs | 0.17 µs | 0.04 µs | 0.88 µs |
-
-### Coarse-grained: getMachineView()
-
-| Target | Median | p95 | Min | Max |
-|---|---|---|---|---|
-| JS | 2.19 µs | 9.91 µs | 0.90 µs | 19.54 µs |
-| WasmGC | 1.50 µs | 3.80 µs | 1.19 µs | 10.06 µs |
-
-### Simulated UI cycle: run(50) + getMachineView() + getConsoleText()
-
-| Target | Median | p95 | Min | Max |
-|---|---|---|---|---|
-| JS | 62.67 µs | 282.10 µs | 29.01 µs | 713.26 µs |
-| WasmGC | 69.30 µs | 168.02 µs | 36.19 µs | 477.55 µs |
-
-## Sustained throughput
-
-### CPU instruction batches (compute-heavy loop)
-
-| Target | Instructions | Wall time | Throughput |
-|---|---|---|---|
-| JS | 16000004 | 6382.282 ms | 2.5 M instr/s |
-| WasmGC | 16000004 | 7768.685 ms | 2.1 M instr/s |
-
-### Paging/TLB activity (32 data pages)
-
-| Target | Instructions | Wall time | Throughput |
-|---|---|---|---|
-| JS | 70004 | 52.746 ms | 1.3 M instr/s |
-| WasmGC | 70004 | 65.716 ms | 1.1 M instr/s |
-
-### Assembler (~1334 lines, 50 iterations)
-
-| Target | Iterations | Wall time | Per iteration |
-|---|---|---|---|
-| JS | 50 | 793.128 ms | 15.863 ms |
-| WasmGC | 50 | 212.166 ms | 4.243 ms |
-
-### SysC compilation (50 iterations)
-
-| Target | Iterations | Wall time | Per iteration |
-|---|---|---|---|
-| JS | 50 | 12.641 ms | 0.253 ms |
-| WasmGC | 50 | 3.867 ms | 0.077 ms |
-
-### Snapshot save/restore round trip (10 iterations, 8.00 MiB)
-
-| Target | Iterations | Save avg | Restore avg | Snapshot size |
-|---|---|---|---|---|
-| JS | 10 | 41.784 ms | 28.112 ms | 8.00 MiB |
-| WasmGC | 10 | 34.297 ms | 20.228 ms | 8.00 MiB |
-```
+Each file contains the environment header, transfer sizes, startup,
+the correctness comparison (all checks matched in every run), call
+latencies, and all throughput tables exactly as printed by
+`benchmark.mjs`. Section 6.7 aggregates the four runs into mean/min/max
+statistics.
