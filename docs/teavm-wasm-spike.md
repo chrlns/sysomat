@@ -382,11 +382,14 @@ Key corrections relative to the single run in sections 6.3–6.4:
 - **No real browser run in this environment.** Execution was verified in
   Node.js 22 (V8), which shares the WasmGC engine with Chromium. DOM
   rendering, `requestAnimationFrame`/vsync alignment, and browser timer
-  clamping (typically ≥1 ms resolution, sometimes clamped to 100 ms in
-  background tabs) are explicitly out of scope for the numbers above;
-  the demo's latency probe exists to measure them on real hardware.
-  Backend latency (µs scale) and UI frame latency (ms scale) must not be
-  conflated.
+  clamping (typically ≥100 µs resolution in Chrome, ≥1 ms in Firefox
+  without cross-origin isolation, sometimes clamped to 100 ms in
+  background tabs) are explicitly out of scope for the numbers above.
+  The demo's latency probe therefore times **batches** of state requests
+  and divides, because single microsecond-scale calls always read
+  0.0 ms under clamping — a 0.0 ms single-call reading means "below
+  timer resolution", not "instant". Backend latency (µs scale) and UI
+  frame latency (ms scale) must not be conflated.
 - **Shared virtualized CPU.** Four repeated runs show meaningful
   run-to-run variance (section 6.7); p95/spread values are noisy and
   absolute throughput numbers are indicative, not a procurement-grade

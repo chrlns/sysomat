@@ -81,12 +81,14 @@ message:
   <section class="panel">
     <h2>Latency probe</h2>
     <div class="row">
-      <button id="probeBtn">Measure 1000 state requests</button>
+      <button id="probeBtn">Measure state-request latency (75k calls)</button>
       <span id="probeResult" class="status"></span>
     </div>
-    <p class="hint">Measures repeated <code>getMachineView()</code> calls across the
-    JS/Wasm boundary (median, p95). Browser timer clamping applies; see the
-    spike report for interpretation.</p>
+    <p class="hint">Times <strong>batches</strong> of <code>getMachineView()</code> calls across the
+    JS/Wasm boundary and reports per-request median/p95 in µs. Batch timing is necessary because
+    browsers clamp <code>performance.now()</code> resolution (Spectre mitigations: typically 100 µs
+    in Chrome, 1 ms in Firefox); single microsecond-scale calls always read 0.0 ms, which means
+    "below timer resolution", not "instant". See the spike report, section 7.</p>
   </section>
 
   <script src="app.js"></script>

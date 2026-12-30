@@ -192,7 +192,9 @@ function refreshView() {
 }
 
 function showCycleTime(ms) {
-  $('cycleTime').textContent = ms.toFixed(2) + ' ms';
+  $('cycleTime').textContent = ms < 1
+    ? (ms * 1000).toFixed(1) + ' µs'
+    : ms.toFixed(2) + ' ms';
 }
 
 // ---------------------------------------------------------------------------
@@ -203,22 +205,33 @@ function onProbe() {
   if (!requireBackend()) {
     return;
   }
-  const iterations = 1000;
-  const times = new Float64Array(iterations);
-  for (let i = 0; i < 5; i++) {
+  // Browsers clamp performance.now() resolution as a Spectre mitigation
+  // (typically 100 µs in Chrome, 1 ms in Firefox without cross-origin
+  // isolation). Single state requests take only microseconds, so timing
+  // them individually always rounds to 0.0 ms. Measure batches instead
+  // and divide: the batch total stays well above the timer resolution.
+  const callsPerBatch = 5000;
+  const batches = 15;
+  for (let i = 0; i < 3; i++) {
     state.api.getMachineView();
   }
-  for (let i = 0; i < iterations; i++) {
+  const perCallUs = [];
+  for (let b = 0; b < batches; b++) {
     const start = performance.now();
-    state.api.getMachineView();
-    times[i] = performance.now() - start;
+    for (let i = 0; i < callsPerBatch; i++) {
+      state.api.getMachineView();
+    }
+    const elapsedMs = performance.now() - start;
+    perCallUs.push((elapsedMs * 1000) / callsPerBatch);
   }
-  const sorted = Array.from(times).sort((a, b) => a - b);
-  const median = sorted[Math.floor(iterations * 0.5)];
-  const p95 = sorted[Math.floor(iterations * 0.95)];
+  perCallUs.sort((a, b) => a - b);
+  const median = perCallUs[Math.floor(batches * 0.5)];
+  const p95 = perCallUs[Math.floor(batches * 0.95)];
   setStatus('probeResult',
-    'median ' + median.toFixed(3) + ' ms, p95 ' + p95.toFixed(3)
-    + ' ms over ' + iterations + ' state requests', false);
+    'median ' + median.toFixed(2) + ' µs, p95 ' + p95.toFixed(2)
+    + ' µs per state request (' + (callsPerBatch * batches).toLocaleString('en-US')
+    + ' calls in ' + batches + ' batches; batch timing works around'
+    + ' browser timer clamping)', false);
 }
 
 // ---------------------------------------------------------------------------
