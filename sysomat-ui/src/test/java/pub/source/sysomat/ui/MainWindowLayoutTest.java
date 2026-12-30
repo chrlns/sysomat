@@ -36,6 +36,8 @@ class MainWindowLayoutTest {
         assertEquals(600 - split.getDividerSize(),
                 split.getDividerLocation());
         split.toggleEventLog();
+        assertEquals(600 - 160 - split.getDividerSize(),
+                split.getDividerLocation());
         split.setDividerLocation(300);
         split.doLayout();
         assertEquals(300, split.getDividerLocation());

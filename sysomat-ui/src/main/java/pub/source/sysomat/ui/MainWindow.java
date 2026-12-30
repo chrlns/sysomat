@@ -279,7 +279,7 @@ public class MainWindow extends JFrame {
      */
     static final class MainSplitPane extends JSplitPane {
         private static final long serialVersionUID = 1L;
-        private static final int EMPTY_EVENT_LOG_HEIGHT = 60;
+        private static final int EMPTY_EVENT_LOG_HEIGHT = 160;
         private static final int POPULATED_EVENT_LOG_HEIGHT = 160;
 
         private int eventCount;
