@@ -1,0 +1,107 @@
+/* Sys-O-Mat TeaVM WasmGC spike demo styles (issue #115). Prototype only. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: system-ui, sans-serif;
+  margin: 1.5rem;
+  max-width: 60rem;
+  color: #1c1c1c;
+  background: #fafafa;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin-bottom: 0;
+}
+
+.subtitle {
+  margin-top: 0.2rem;
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 0.8rem 1rem;
+  margin-top: 1rem;
+}
+
+.panel h2 {
+  font-size: 1rem;
+  margin: 0 0 0.6rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #f0f0f0;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #e4e4e4;
+}
+
+textarea {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 0.4rem;
+}
+
+table {
+  border-collapse: collapse;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+th, td {
+  border: 1px solid #ddd;
+  padding: 0.15rem 0.6rem;
+  text-align: left;
+}
+
+th {
+  background: #f0f0f0;
+}
+
+.console {
+  background: #1c1c1c;
+  color: #d8d8d8;
+  padding: 0.6rem;
+  border-radius: 4px;
+  min-height: 4rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.status {
+  font-size: 0.85rem;
+  color: #336633;
+}
+
+.status.error {
+  color: #aa2222;
+}
+
+.hint {
+  font-size: 0.8rem;
+  color: #666;
+}
