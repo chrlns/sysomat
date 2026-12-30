@@ -15,7 +15,8 @@
   <description>Assembler, loader and SysC compiler</description>
 
   <properties>
-    <maven.compiler.release>17</maven.compiler.release>
+    <!-- Inherits maven.compiler.release from parent (Java 25).
+         TeaVM 0.13.0+ supports Java 25 bytecode. -->
   </properties>
 
   <dependencies>

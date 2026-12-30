@@ -554,7 +554,7 @@ public class T386SxCpu implements Cpu {
             if (isByteCode(srcCode)) {
                 throw new InvalidOpcodeFault("8-bit register with immediate operand");
             }
-            writeRm(ins, 4, ins.getImm());
+            writeRm(ins, 4, ins.getImm(), true);
         } else if (isByteCode(srcCode)) {
             // mov [mem], al|bl|cl|dl
             if (ins.getMode() == DecodedInstruction.MODE_REG) {
@@ -562,8 +562,8 @@ public class T386SxCpu implements Cpu {
             }
             writeMem(effectiveAddress(ins), 1, readReg8(srcCode));
         } else {
-            int value = readReg32(srcCode);
-            writeRm(ins, 4, value);
+            int value = readReg32(srcCode, true);
+            writeRm(ins, 4, value, true);
         }
         return nextEip();
     }
@@ -577,9 +577,9 @@ public class T386SxCpu implements Cpu {
         if (ins.isImmFlag()) {
             value = ins.getImm();
         } else {
-            value = readRm(ins, 4);
+            value = readRm(ins, 4, true);
         }
-        writeReg32(destCode, value);
+        writeReg32(destCode, value, true);
         return nextEip();
     }
 
@@ -604,7 +604,7 @@ public class T386SxCpu implements Cpu {
             } else {
                 requireFullRegister(srcCode);
                 if (width == 8) {
-                    value = readReg32(srcCode) & 0xFF;
+                    value = readReg32(srcCode, false) & 0xFF;
                 } else {
                     throw new InvalidOpcodeFault("16-bit source from 8-bit-capable register only from memory");
                 }
@@ -617,7 +617,7 @@ public class T386SxCpu implements Cpu {
         } else {
             value &= (width == 8) ? 0xFF : 0xFFFF;
         }
-        writeReg32(destCode, value);
+        writeReg32(destCode, value, false);
         return nextEip();
     }
 
@@ -627,7 +627,7 @@ public class T386SxCpu implements Cpu {
         if (mode == DecodedInstruction.MODE_REG) {
             throw new InvalidOpcodeFault("lea requires a memory operand");
         }
-        writeReg32(ins.getReg(), effectiveAddress(ins));
+        writeReg32(ins.getReg(), effectiveAddress(ins), false);
         return nextEip();
     }
 
@@ -637,19 +637,19 @@ public class T386SxCpu implements Cpu {
         }
         int aCode = ins.getReg();
         requireFullRegister(aCode);
-        int aValue = readReg32(aCode);
+        int aValue = readReg32(aCode, false);
         int bValue;
         if (ins.getMode() == DecodedInstruction.MODE_REG) {
             int bCode = ins.getBase();
             requireFullRegister(bCode);
-            bValue = readReg32(bCode);
-            writeReg32(aCode, bValue);
-            writeReg32(bCode, aValue);
+            bValue = readReg32(bCode, false);
+            writeReg32(aCode, bValue, false);
+            writeReg32(bCode, aValue, false);
         } else {
             int address = effectiveAddress(ins);
             bValue = readMem(address, 4);
             writeMem(address, 4, aValue);
-            writeReg32(aCode, bValue);
+            writeReg32(aCode, bValue, false);
         }
         return nextEip();
     }
@@ -663,12 +663,12 @@ public class T386SxCpu implements Cpu {
         int src;
         if (ins.isDirFlag()) {
             // dest = reg field, src = rm operand (or immediate)
-            a = readReg32(ins.getReg());
-            src = ins.isImmFlag() ? ins.getImm() : readRm(ins, 4);
+            a = readReg32(ins.getReg(), false);
+            src = ins.isImmFlag() ? ins.getImm() : readRm(ins, 4, false);
         } else {
             // dest = rm operand, src = reg field (or immediate)
-            a = readRm(ins, 4);
-            src = ins.isImmFlag() ? ins.getImm() : readReg32(ins.getReg());
+            a = readRm(ins, 4, false);
+            src = ins.isImmFlag() ? ins.getImm() : readReg32(ins.getReg(), false);
         }
 
         int opcode = ins.getOpcode();
@@ -713,9 +713,9 @@ public class T386SxCpu implements Cpu {
 
         if (opcode != OpCodes.CMP && opcode != OpCodes.TEST) {
             if (ins.isDirFlag()) {
-                writeReg32(ins.getReg(), result);
+                writeReg32(ins.getReg(), result, false);
             } else {
-                writeRm(ins, 4, result);
+                writeRm(ins, 4, result, false);
             }
         }
         // Flags commit only after the write-back succeeded: a faulting
@@ -774,14 +774,18 @@ public class T386SxCpu implements Cpu {
         if (ins.isImmFlag()) {
             throw new InvalidOpcodeFault("invalid operand: immediate source");
         }
-        int a = readReg32(ins.getReg());
-        int b = readRm(ins, 4);
+        int a = readReg32(ins.getReg(), false);
+        int b = readRm(ins, 4, false);
         long product = (long) a * b;
         int result = (int) product;
         int high = (int) (product >>> 32);
         boolean overflow = high != (result >> 31);
+        // Write-back precedes the flag commit so that a faulting
+        // destination leaves the entry flags untouched (precise
+        // exceptions, issue #6), consistent with executeAlu,
+        // executeIncDec and executeShift.
+        writeReg32(ins.getReg(), result, false);
         setFlags(result, overflow, overflow);
-        writeReg32(ins.getReg(), result);
         return nextEip();
     }
 
@@ -1377,7 +1381,15 @@ public class T386SxCpu implements Cpu {
         return registers.getEip() + Decoder.LENGTH;
     }
 
-    private int readReg32(int code) {
+    /**
+     * Reads a 32-bit register by code. Control registers (codes 12-15:
+     * cr0, cr2, cr3, ksp) are accessible only when {@code allowControl}
+     * is {@code true}, which is reserved for the {@code mov} execution
+     * paths. All other instructions must reject these codes with #UD,
+     * as the ISA restricts control register access to {@code mov}
+     * (docs/ISA.md sections 1.3 and 7.4).
+     */
+    private int readReg32(int code, boolean allowControl) {
         switch (code) {
             case 0: return registers.getEax();
             case 1: return registers.getEbx();
@@ -1385,16 +1397,32 @@ public class T386SxCpu implements Cpu {
             case 3: return registers.getEdx();
             case 4: return registers.getEbp();
             case 5: return registers.getEsp();
-            case 12: requireKernelMode("read of cr0"); return registers.getCr0();
-            case 13: requireKernelMode("read of cr2"); return registers.getCr2();
-            case 14: requireKernelMode("read of cr3"); return registers.getCr3();
-            case 15: requireKernelMode("read of ksp"); return registers.getKsp();
+            case 12:
+                if (!allowControl) throw new InvalidOpcodeFault("control register cr0 only accessible via mov");
+                requireKernelMode("read of cr0"); return registers.getCr0();
+            case 13:
+                if (!allowControl) throw new InvalidOpcodeFault("control register cr2 only accessible via mov");
+                requireKernelMode("read of cr2"); return registers.getCr2();
+            case 14:
+                if (!allowControl) throw new InvalidOpcodeFault("control register cr3 only accessible via mov");
+                requireKernelMode("read of cr3"); return registers.getCr3();
+            case 15:
+                if (!allowControl) throw new InvalidOpcodeFault("control register ksp only accessible via mov");
+                requireKernelMode("read of ksp"); return registers.getKsp();
             default:
                 throw new InvalidOpcodeFault("invalid 32-bit register code: " + code);
         }
     }
 
-    private void writeReg32(int code, int value) {
+    /**
+     * Writes a 32-bit register by code. Control registers (codes 12-15:
+     * cr0, cr2, cr3, ksp) are accessible only when {@code allowControl}
+     * is {@code true}, which is reserved for the {@code mov} execution
+     * paths. All other instructions must reject these codes with #UD,
+     * as the ISA restricts control register access to {@code mov}
+     * (docs/ISA.md sections 1.3 and 7.4).
+     */
+    private void writeReg32(int code, int value, boolean allowControl) {
         switch (code) {
             case 0: writeRegister(RegisterId.EAX, value); break;
             case 1: writeRegister(RegisterId.EBX, value); break;
@@ -1402,10 +1430,18 @@ public class T386SxCpu implements Cpu {
             case 3: writeRegister(RegisterId.EDX, value); break;
             case 4: writeRegister(RegisterId.EBP, value); break;
             case 5: writeRegister(RegisterId.ESP, value); break;
-            case 12: requireKernelMode("write to cr0"); writeRegister(RegisterId.CR0, value); break;
-            case 13: requireKernelMode("write to cr2"); writeRegister(RegisterId.CR2, value); break;
-            case 14: requireKernelMode("write to cr3"); writeRegister(RegisterId.CR3, value); break;
-            case 15: requireKernelMode("write to ksp"); writeRegister(RegisterId.KSP, value); break;
+            case 12:
+                if (!allowControl) throw new InvalidOpcodeFault("control register cr0 only accessible via mov");
+                requireKernelMode("write to cr0"); writeRegister(RegisterId.CR0, value); break;
+            case 13:
+                if (!allowControl) throw new InvalidOpcodeFault("control register cr2 only accessible via mov");
+                requireKernelMode("write to cr2"); writeRegister(RegisterId.CR2, value); break;
+            case 14:
+                if (!allowControl) throw new InvalidOpcodeFault("control register cr3 only accessible via mov");
+                requireKernelMode("write to cr3"); writeRegister(RegisterId.CR3, value); break;
+            case 15:
+                if (!allowControl) throw new InvalidOpcodeFault("control register ksp only accessible via mov");
+                requireKernelMode("write to ksp"); writeRegister(RegisterId.KSP, value); break;
             default:
                 throw new InvalidOpcodeFault("invalid 32-bit register code: " + code);
         }
@@ -1435,10 +1471,14 @@ public class T386SxCpu implements Cpu {
     /**
      * Reads the rm operand (mode REG: base register; memory modes: the
      * operand at the effective address) as a 32-bit value.
+     *
+     * @param allowControl whether control registers (codes 12-15) may
+     *                     be accessed; only {@code mov} passes
+     *                     {@code true}
      */
-    private int readRm(DecodedInstruction ins, int size) {
+    private int readRm(DecodedInstruction ins, int size, boolean allowControl) {
         if (ins.getMode() == DecodedInstruction.MODE_REG) {
-            return readReg32(ins.getBase());
+            return readReg32(ins.getBase(), allowControl);
         }
         return readMem(effectiveAddress(ins), size);
     }
@@ -1446,10 +1486,14 @@ public class T386SxCpu implements Cpu {
     /**
      * Writes the rm operand (mode REG: base register; memory modes: the
      * operand at the effective address).
+     *
+     * @param allowControl whether control registers (codes 12-15) may
+     *                     be accessed; only {@code mov} passes
+     *                     {@code true}
      */
-    private void writeRm(DecodedInstruction ins, int size, int value) {
+    private void writeRm(DecodedInstruction ins, int size, int value, boolean allowControl) {
         if (ins.getMode() == DecodedInstruction.MODE_REG) {
-            writeReg32(ins.getBase(), value);
+            writeReg32(ins.getBase(), value, allowControl);
         } else {
             writeMem(effectiveAddress(ins), size, value);
         }
@@ -1463,7 +1507,7 @@ public class T386SxCpu implements Cpu {
      */
     private int readSingleOperand(DecodedInstruction ins, int size) {
         if (ins.getMode() == DecodedInstruction.MODE_REG) {
-            return readReg32(ins.getReg());
+            return readReg32(ins.getReg(), false);
         }
         return readMem(effectiveAddress(ins), size);
     }
@@ -1474,7 +1518,7 @@ public class T386SxCpu implements Cpu {
      */
     private void writeSingleOperand(DecodedInstruction ins, int size, int value) {
         if (ins.getMode() == DecodedInstruction.MODE_REG) {
-            writeReg32(ins.getReg(), value);
+            writeReg32(ins.getReg(), value, false);
         } else {
             writeMem(effectiveAddress(ins), size, value);
         }
@@ -1486,10 +1530,10 @@ public class T386SxCpu implements Cpu {
                 return ins.getDisp();
             case DecodedInstruction.MODE_BASE:
                 requireAddressBase(ins.getBase());
-                return readReg32(ins.getBase());
+                return readReg32(ins.getBase(), false);
             case DecodedInstruction.MODE_BASE_DISP:
                 requireAddressBase(ins.getBase());
-                return readReg32(ins.getBase()) + ins.getDisp();
+                return readReg32(ins.getBase(), false) + ins.getDisp();
             case DecodedInstruction.MODE_INDEX: {
                 requireAddressBase(ins.getBase());
                 int indexCode = ins.getIndex();
@@ -1499,7 +1543,7 @@ public class T386SxCpu implements Cpu {
                 if (ins.getScale() < 0) {
                     throw new InvalidOpcodeFault("invalid index scale");
                 }
-                return readReg32(ins.getBase()) + readReg32(indexCode) * ins.getScale()
+                return readReg32(ins.getBase(), false) + readReg32(indexCode, false) * ins.getScale()
                         + ins.getDisp();
             }
             default:

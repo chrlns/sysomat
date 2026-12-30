@@ -116,8 +116,8 @@ public class MainWindow extends JFrame {
     private MachineControls controls;
     /** Filterable list of the machine events. */
     private EventPanel eventPanel;
-    /** Swing timer periodically refreshing the machine views. */
-    private Timer refreshTimer;
+    /** Swing timer refreshing views during run batches only. */
+    private Timer runRefreshTimer;
     /** Guard flag making {@link #dispose()} clean up exactly once. */
     private boolean closed;
 
@@ -138,6 +138,7 @@ public class MainWindow extends JFrame {
         this.model = model;
         this.controller = new MachineController(model.getLoader(),
                 model.getEventModel());
+        this.controller.setStateChangeListener(this::onStateChange);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override
@@ -336,9 +337,12 @@ public class MainWindow extends JFrame {
         contentPanel.add(statusLabel, BorderLayout.SOUTH);
         setContentPane(contentPanel);
 
-        refreshTimer = new Timer(100, event -> refreshMachine());
-        refreshTimer.setInitialDelay(100);
-        refreshTimer.start();
+        // Issue #102: the refresh timer only runs while the machine is
+        // running. When paused/idle, views refresh on actual state changes
+        // (Step/Pause/Reset call refreshMachine directly via listeners).
+        runRefreshTimer = new Timer(100, event -> refreshMachine());
+        runRefreshTimer.setInitialDelay(100);
+        // Start paused: timer stays stopped until Run begins.
     }
 
     /** Refreshes machine state under the read lock and Swing state freely. */
@@ -346,6 +350,21 @@ public class MainWindow extends JFrame {
         controller.read(machineViews::refresh);
         controls.refresh();
         eventPanel.refresh();
+    }
+
+    /**
+     * Called on the EDT after every machine state change. Starts or stops
+     * the run refresh timer depending on whether the machine is running
+     * (issue #102: no polling while paused/idle).
+     */
+    private void onStateChange() {
+        boolean running = controller.isRunning();
+        if (running && !runRefreshTimer.isRunning()) {
+            runRefreshTimer.start();
+        } else if (!running && runRefreshTimer.isRunning()) {
+            runRefreshTimer.stop();
+        }
+        refreshMachine();
     }
 
     /**
@@ -808,8 +827,8 @@ public class MainWindow extends JFrame {
         try {
             if (!closed) {
                 closed = true;
-                if (refreshTimer != null) {
-                    refreshTimer.stop();
+                if (runRefreshTimer != null) {
+                    runRefreshTimer.stop();
                 }
                 if (manualDialog != null) {
                     manualDialog.dispose();

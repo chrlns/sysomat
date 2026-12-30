@@ -248,8 +248,11 @@ public class FramePool {
 
     private int indexOf(int frame) {
         int offset = frame - firstFrame;
-        if (offset < 0 || offset >= frameCount * 0x1000
-                || (frame & 0xFFF) != 0) {
+        // Use long arithmetic for the span check to avoid int overflow
+        // when frameCount is large (issue #105). PhysicalMemory#checkRange
+        // uses the same pattern.
+        long span = (long) frameCount * 0x1000;
+        if (offset < 0 || offset >= span || (frame & 0xFFF) != 0) {
             return -1;
         }
         return offset / 0x1000;

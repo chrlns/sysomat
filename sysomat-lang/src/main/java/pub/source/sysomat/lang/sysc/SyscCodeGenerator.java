@@ -502,6 +502,12 @@ public final class SyscCodeGenerator {
     private void emitFor(For loop) {
         String topLabel = newLabel();
         String endLabel = newLabel();
+        // C semantics (issue #110): the for-init declaration is scoped
+        // to the loop, matching SyscAnalyzer.analyzeFor. Without a
+        // dedicated scope, a variable declared in the init would remain
+        // visible to lookupLocal after the loop, diverging from the
+        // analyzer's scoping rules.
+        pushScope();
         if (loop.getInit() != null) {
             emitStatement(loop.getInit());
         }
@@ -521,6 +527,7 @@ public final class SyscCodeGenerator {
         }
         emitStatementInstruction("jmp " + topLabel, loop);
         emitLabel(endLabel, loop);
+        popScope();
     }
 
     private void emitReturn(Return ret) {
@@ -808,20 +815,26 @@ public final class SyscCodeGenerator {
     }
 
     private void emitShift(SyscExpression node, int elementSize, boolean divide) {
-        if (elementSize == 4) {
-            emitExprInstruction(divide ? "sar eax, 2" : "shl ecx, 2", node);
-        } else if (elementSize == 2) {
-            emitExprInstruction(divide ? "sar eax, 1" : "shl ecx, 1", node);
-        } else if (elementSize != 1) {
-            if (divide) {
-                emitExprInstruction("mov ecx, " + elementSize, node);
-                emitExprInstruction("cdq", node);
-                emitExprInstruction("idiv ecx", node);
+        if (elementSize == 1) {
+            return; // scale 1: nothing to do in either direction
+        }
+        if (!divide) {
+            // multiply path: shl/imul are exact, no change needed
+            if (elementSize == 4) {
+                emitExprInstruction("shl ecx, 2", node);
+            } else if (elementSize == 2) {
+                emitExprInstruction("shl ecx, 1", node);
             } else {
                 emitExprInstruction("mov edx, " + elementSize, node);
                 emitExprInstruction("imul ecx, edx", node);
             }
+            return;
         }
+        // divide (pointer difference / element size): truncate toward zero
+        // like C, using idiv (issue #109). sar would floor toward -inf.
+        emitExprInstruction("mov ecx, " + elementSize, node);
+        emitExprInstruction("cdq", node);
+        emitExprInstruction("idiv ecx", node);
     }
 
     private void emitShiftForEax(SyscExpression node, int elementSize) {

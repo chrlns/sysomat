@@ -12,8 +12,6 @@ package pub.source.sysomat.ui;
 
 import java.awt.Container;
 import java.awt.LayoutManager;
-import java.awt.Rectangle;
-import java.util.Objects;
 
 import javax.swing.JTabbedPane;
 import javax.swing.plaf.basic.BasicTabbedPaneUI.TabbedPaneLayout;
@@ -25,14 +23,16 @@ import com.formdev.flatlaf.ui.FlatTabbedPaneUI;
  * leaving the tab headers. FlatLaf clears its rollover tab at the start of
  * every layout; periodic machine refreshes can invalidate tab content and
  * therefore cause a visible hover flicker. The layout-initiated reset is
- * suppressed only while the tab geometry is unchanged. Mouse events, actual
- * tab geometry changes, layout and repainting retain the normal FlatLaf
- * behaviour.
+ * suppressed while the tab count is unchanged. Mouse events and actual tab
+ * count changes (tabs added or removed) retain the normal FlatLaf behaviour.
+ *
+ * <p>Pixel-exact bounds comparison is deliberately avoided: font metrics and
+ * HiDPI scaling differ across environments and can produce different bounds
+ * even when the tab geometry is unchanged, causing spurious hover clears.
  */
 class HoverStableTabbedPaneUI extends FlatTabbedPaneUI {
 
     private boolean layoutInProgress;
-    private Rectangle[] laidOutBounds = new Rectangle[0];
     private int laidOutTabCount = -1;
 
     @Override
@@ -57,25 +57,16 @@ class HoverStableTabbedPaneUI extends FlatTabbedPaneUI {
         super.setRolloverTab(tab);
     }
 
-    private Rectangle[] tabBounds() {
-        Rectangle[] result = new Rectangle[tabPane.getTabCount()];
-        for (int index = 0; index < result.length; index++) {
-            result[index] = getTabBounds(index, new Rectangle());
-        }
-        return result;
-    }
-
     private void finishLayout() {
-        Rectangle[] currentBounds = tabBounds();
-        boolean changed = laidOutTabCount != currentBounds.length;
-        for (int index = 0; !changed && index < laidOutTabCount; index++) {
-            changed = !Objects.equals(laidOutBounds[index], currentBounds[index]);
-        }
-        if (changed) {
+        int currentTabCount = tabPane.getTabCount();
+        // Clear rollover only when the tab count changed (tabs added or
+        // removed). Pixel-exact bounds comparison is unreliable across
+        // environments (font metrics, HiDPI scaling) and can clear hover
+        // even when the tab geometry is unchanged.
+        if (laidOutTabCount != currentTabCount) {
             super.setRolloverTab(-1);
         }
-        laidOutBounds = currentBounds;
-        laidOutTabCount = currentBounds.length;
+        laidOutTabCount = currentTabCount;
     }
 
     private final class StableLayout extends FlatTabbedPaneLayout {

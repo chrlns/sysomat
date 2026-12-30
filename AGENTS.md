@@ -39,7 +39,7 @@ Core packages: `machine`, `machine.cpu`, `machine.mmu`, `machine.devices`, `mach
 - reflection-based runtime magic and logging frameworks with native bindings
 - `sealed`; records in public APIs
 
-Both modules are built with `maven.compiler.release=17`; the runtime is Java 21 LTS. File access and timing belong to the UI module; the core supplies and reads states as `byte[]` and executes instructions on call. Packages whose name contains the component `internal` are off-limits to the UI module.
+Both modules are built with `maven.compiler.release=25`; the runtime is Java 25 LTS. File access and timing belong to the UI module; the core supplies and reads states as `byte[]` and executes instructions on call. Packages whose name contains the component `internal` are off-limits to the UI module.
 
 ### 3.3 Operating system: Java by default, replaceable through SysC
 

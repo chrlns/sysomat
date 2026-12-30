@@ -67,8 +67,7 @@ final class RetroPalette {
     private final Color chartGlobal;
     private final Color chartProcess;
     private final Color chartWorkingSet;
-    private final Font machineFont = new Font(Font.MONOSPACED,
-            Font.PLAIN, 13);
+    private final Font machineFont = UiFonts.mono();
 
     private RetroPalette(Color background, Color panel, Color surface,
             Color panelRecessed, Color ink, Color inkDim, Color inkBright,

@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>pub.source.sysomat</groupId>
+    <artifactId>sysomat-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>sysomat-teavm-bench</artifactId>
+  <name>Sys-O-Mat TeaVM WasmGC Bench</name>
+  <description>
+    Investigative spike for issue #115: TeaVM 0.17.x WEBASSEMBLY_GC vertical
+    slice with a minimal browser demo and JS/WasmGC benchmark. This module is
+    deliberately NOT part of the parent reactor (not listed in the parent
+    pom.xml modules) so the production build stays untouched. Build it
+    standalone after installing core/lang locally; see
+    docs/teavm-wasm-spike.md for exact commands.
+  </description>
+
+  <properties>
+    <!-- Spike pins its own TeaVM version; the production teavm profile in
+         core/lang keeps its own pin (currently 0.14.1). -->
+    <teavm.version>0.17.1</teavm.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>pub.source.sysomat</groupId>
+      <artifactId>sysomat-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>pub.source.sysomat</groupId>
+      <artifactId>sysomat-lang</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-classlib</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-interop</artifactId>
+      <version>${teavm.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-jso</artifactId>
+      <version>${teavm.version}</version>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <compilerArgs>
+            <arg>-Xlint:all</arg>
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>js</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.teavm</groupId>
+            <artifactId>teavm-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>teavm-js</id>
+                <goals>
+                  <goal>compile</goal>
+                </goals>
+                <phase>process-classes</phase>
+                <configuration>
+                  <mainClass>pub.source.sysomat.bench.SpikeFacade</mainClass>
+                  <targetDirectory>${project.build.directory}/teavm-js</targetDirectory>
+                  <targetFileName>sysomat-spike.js</targetFileName>
+                  <targetType>JAVASCRIPT</targetType>
+                  <minifying>false</minifying>
+                  <debugInformationGenerated>false</debugInformationGenerated>
+                  <sourceMapsGenerated>false</sourceMapsGenerated>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>wasm-gc</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.teavm</groupId>
+            <artifactId>teavm-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>teavm-wasm-gc</id>
+                <goals>
+                  <goal>compile</goal>
+                </goals>
+                <phase>process-classes</phase>
+                <configuration>
+                  <mainClass>pub.source.sysomat.bench.SpikeFacade</mainClass>
+                  <targetDirectory>${project.build.directory}/teavm-wasm</targetDirectory>
+                  <targetFileName>sysomat-spike.wasm</targetFileName>
+                  <targetType>WEBASSEMBLY_GC</targetType>
+                  <minifying>false</minifying>
+                  <debugInformationGenerated>false</debugInformationGenerated>
+                  <sourceMapsGenerated>false</sourceMapsGenerated>
+                </configuration>
+              </execution>
+              <execution>
+                <id>teavm-wasm-gc-runtime</id>
+                <goals>
+                  <goal>copy-webassembly-gc-runtime</goal>
+                </goals>
+                <phase>process-classes</phase>
+                <configuration>
+                  <targetDirectory>${project.build.directory}/teavm-wasm</targetDirectory>
+                  <runtimeFileName>sysomat-spike.wasm-runtime.js</runtimeFileName>
+                  <minified>false</minified>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

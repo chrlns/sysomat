@@ -346,4 +346,25 @@ class SyscAnalyzerTest {
     void acceptsKernelFunction() {
         assertDoesNotThrow(() -> check("__kernel int f() { return 1; }"));
     }
+
+    @Test
+    void rejectsForInitVariableAfterLoop() {
+        // C semantics (issue #110): a variable declared in the for-init
+        // is scoped to the loop and must not be visible afterwards.
+        assertError("int main() {\n"
+                + "  for (int i = 0; i < 3; i = i + 1) { }\n"
+                + "  return i;\n"
+                + "}", 3, 10, "undeclared variable 'i'");
+    }
+
+    @Test
+    void acceptsForInitVariableInsideLoop() {
+        assertDoesNotThrow(() -> check("int main() {\n"
+                + "  int sum = 0;\n"
+                + "  for (int i = 0; i < 3; i = i + 1) {\n"
+                + "    sum = sum + i;\n"
+                + "  }\n"
+                + "  return sum;\n"
+                + "}"));
+    }
 }

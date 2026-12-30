@@ -15,7 +15,7 @@
   <description>Simulated machine and default operating system, headless, pure Java</description>
 
   <properties>
-    <maven.compiler.release>17</maven.compiler.release>
+    <!-- Inherits maven.compiler.release from parent (Java 25). -->
   </properties>
 
   <dependencies>

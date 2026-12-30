@@ -43,6 +43,10 @@ class EventPanelTest {
         JList<?> list = SwingTestSupport.find(panel, JList.class).get(0);
         JComboBox<?> kinds = SwingTestSupport.find(panel, JComboBox.class).get(0);
         JTextField text = SwingTestSupport.find(panel, JTextField.class).get(0);
+        // Issue #96: default filter is STATE_CHANGE, so no rows initially.
+        assertEquals(0, list.getModel().getSize());
+        // Switch to "All" to see all events.
+        kinds.setSelectedIndex(0);
         assertEquals(2, list.getModel().getSize());
 
         kinds.setSelectedIndex(1); // registers

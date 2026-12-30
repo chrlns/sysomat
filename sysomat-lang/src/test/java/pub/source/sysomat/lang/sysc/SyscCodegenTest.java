@@ -306,4 +306,21 @@ class SyscCodegenTest {
         assertTrue(error.getMessage().contains("main must not have parameters"),
                 error.getMessage());
     }
+
+    @Test
+    void pointerDifferenceUsesIdivNotSar() throws Exception {
+        // Issue #109: pointer subtraction must use idiv (truncate toward
+        // zero), not sar (floor toward -inf), for element sizes 2 and 4.
+        String source = "int main() {\n"
+                + "  int x;\n"
+                + "  int* p = &x;\n"
+                + "  int* q = &x;\n"
+                + "  int diff = q - p;\n"
+                + "  return diff;\n"
+                + "}";
+        String asm = generate(source);
+        assertTrue(asm.contains("idiv"), "pointer difference must use idiv: " + asm);
+        assertTrue(!asm.contains("sar eax, 2"), "pointer difference must not use sar: " + asm);
+        assertTrue(!asm.contains("sar eax, 1"), "pointer difference must not use sar: " + asm);
+    }
 }

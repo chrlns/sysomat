@@ -28,6 +28,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import javax.swing.SwingUtilities;
 
 /**
  * The execution controller of task T7.3. A single daemon executor in the
@@ -92,6 +93,8 @@ public final class MachineController implements AutoCloseable {
     private volatile RuntimeException lastError;
     /** Optional synchronous guard before Step/Start, usually the editor build. */
     private volatile BooleanSupplier executionGuard = () -> true;
+    /** Called on the EDT after every state change (step, run, pause, reset). */
+    private volatile Runnable stateChangeListener = () -> { };
 
     /**
      * Creates a controller and attaches its event protocol to the
@@ -174,6 +177,17 @@ public final class MachineController implements AutoCloseable {
      */
     public void setExecutionGuard(BooleanSupplier guard) {
         executionGuard = guard == null ? () -> true : guard;
+    }
+
+    /**
+     * Registers a listener invoked on the Swing event dispatch thread after
+     * every machine state change (step, run, pause, reset, tempo change).
+     * Pass {@code null} to clear the listener.
+     *
+     * @param listener the listener to invoke, or {@code null} to clear
+     */
+    public void setStateChangeListener(Runnable listener) {
+        stateChangeListener = listener != null ? listener : () -> { };
     }
 
     /**
@@ -655,6 +669,8 @@ public final class MachineController implements AutoCloseable {
             } finally {
                 lock.writeLock().unlock();
             }
+            // Notify the UI on the EDT after the state change.
+            SwingUtilities.invokeLater(stateChangeListener);
         });
     }
 

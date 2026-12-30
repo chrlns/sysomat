@@ -12,6 +12,7 @@ package pub.source.sysomat.ui;
 
 import pub.source.sysomat.machine.EventLog;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.List;
@@ -22,6 +23,8 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.ListCellRenderer;
+import java.awt.Component;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -117,6 +120,8 @@ public final class EventPanel extends JPanel {
         eventList = new JList<>(listModel);
         eventList.setFont(MONO);
         eventList.setFixedCellHeight(18);
+        // Issue #98: color-code event rows by kind for fast scanning.
+        eventList.setCellRenderer(new EventKindCellRenderer());
         eventList.addListSelectionListener(event -> {
             if (event.getValueIsAdjusting() || updatingSelection) {
                 return;
@@ -167,7 +172,12 @@ public final class EventPanel extends JPanel {
     /** Re-reads all visible filter and status texts. */
     public void applyTexts() {
         Messages messages = model.getMessages();
-        int selected = Math.max(0, kindFilter.getSelectedIndex());
+        int selected = kindFilter.getSelectedIndex();
+        if (selected < 0) {
+            // Issue #96: default to STATE_CHANGE instead of "All" for a
+            // less noisy initial view. User choice persists in session.
+            selected = 4; // STATE_CHANGE
+        }
         kindFilter.removeAllItems();
         for (String key : KIND_KEYS) {
             kindFilter.addItem(messages.get(key));
@@ -349,6 +359,69 @@ public final class EventPanel extends JPanel {
                 }
             }
             return true;
+        }
+    }
+
+    /**
+     * Cell renderer that tints event rows by kind (issue #98). Colors are
+     * subtle and respect both themes; text contrast is preserved.
+     */
+    private final class EventKindCellRenderer implements ListCellRenderer<String> {
+
+        private final javax.swing.JLabel label = new javax.swing.JLabel();
+
+        @Override
+        public Component getListCellRendererComponent(JList<? extends String> list,
+                String value, int index, boolean isSelected, boolean cellHasFocus) {
+            label.setText(value);
+            label.setFont(list.getFont());
+            label.setOpaque(true);
+
+            if (isSelected) {
+                label.setBackground(list.getSelectionBackground());
+                label.setForeground(list.getSelectionForeground());
+            } else {
+                label.setBackground(list.getBackground());
+                label.setForeground(list.getForeground());
+                // Tint the row background by event kind.
+                if (index >= 0 && index < listModel.getSize()) {
+                    EventListModel.Record record = listModel.getRecordAt(index);
+                    Color tint = kindTint(record.getKind());
+                    if (tint != null) {
+                        label.setBackground(tint);
+                    }
+                }
+            }
+            return label;
+        }
+
+        private Color kindTint(EventLog.Entry.Kind kind) {
+            if (kind == null) {
+                return null;
+            }
+            boolean dark = isDarkTheme();
+            return switch (kind) {
+                case REGISTER_WRITE -> dark
+                        ? new Color(40, 60, 100) : new Color(200, 220, 255);
+                case MEMORY_READ -> dark
+                        ? new Color(40, 80, 40) : new Color(220, 255, 220);
+                case MEMORY_WRITE -> dark
+                        ? new Color(80, 70, 40) : new Color(255, 240, 200);
+                case STATE_CHANGE -> dark
+                        ? new Color(70, 40, 80) : new Color(240, 220, 255);
+                case EXCEPTION_DELIVERY -> dark
+                        ? new Color(100, 40, 40) : new Color(255, 220, 220);
+                case EXTERNAL -> dark
+                        ? new Color(60, 60, 60) : new Color(220, 220, 220);
+            };
+        }
+
+        private boolean isDarkTheme() {
+            // Check if the list background is dark.
+            Color bg = eventList.getBackground();
+            int luminance = (bg.getRed() * 299 + bg.getGreen() * 587
+                    + bg.getBlue() * 114) / 1000;
+            return luminance < 128;
         }
     }
 }

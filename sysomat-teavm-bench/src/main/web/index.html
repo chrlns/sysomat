@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<!--
+  Sys-O-Mat TeaVM WasmGC spike demo (issue #115).
+
+  Minimal vertical slice: step/run controls, machine-state view, console
+  output. Vanilla JavaScript only, no external UI libraries, no server
+  component (the page is static; serve the directory with any static file
+  server for local testing, see docs/teavm-wasm-spike.md).
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sys-O-Mat TeaVM WasmGC Spike</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Sys-O-Mat TeaVM WasmGC Spike</h1>
+  <p class="subtitle">Issue #115 vertical slice &mdash; prototype, not a production UI</p>
+
+  <section class="panel">
+    <h2>Backend</h2>
+    <div class="row">
+      <label><input type="radio" name="target" value="wasm" checked> WasmGC (TeaVM 0.17.1)</label>
+      <label><input type="radio" name="target" value="js"> JavaScript (TeaVM 0.17.1)</label>
+      <button id="loadBackend">Load backend</button>
+      <span id="backendStatus" class="status">not loaded</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Program</h2>
+    <textarea id="source" rows="14" spellcheck="false">section .text
+start:
+    mov eax, 2
+    mov ebx, message
+    mov ecx, 12
+    int 0x80
+    mov ecx, 5
+loop:
+    nop
+    dec ecx
+    cmp ecx, 0
+    jg loop
+    mov eax, 1
+    xor ebx, ebx
+    int 0x80
+section .data
+message:
+    db 72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100, 10</textarea>
+    <div class="row">
+      <button id="assembleLoad">Assemble &amp; load</button>
+      <button id="stepBtn">Step</button>
+      <button id="runBtn">Run</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="resetBtn">Reset machine</button>
+      <span id="programStatus" class="status"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Machine state</h2>
+    <table id="registers">
+      <thead>
+        <tr><th>Register</th><th>Value (hex)</th><th>Register</th><th>Value (hex)</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div class="row">
+      <span>CPU state: <strong id="cpuState">-</strong></span>
+      <span>Logical time: <strong id="logicalTime">-</strong></span>
+      <span>Last UI cycle: <strong id="cycleTime">-</strong></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Console</h2>
+    <pre id="console" class="console"></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Latency probe</h2>
+    <div class="row">
+      <button id="probeBtn">Measure state-request latency (75k calls)</button>
+      <span id="probeResult" class="status"></span>
+    </div>
+    <p class="hint">Times <strong>batches</strong> of <code>getMachineView()</code> calls across the
+    JS/Wasm boundary and reports per-request median/p95 in µs. Batch timing is necessary because
+    browsers clamp <code>performance.now()</code> resolution (Spectre mitigations: typically 100 µs
+    in Chrome, 1 ms in Firefox); single microsecond-scale calls always read 0.0 ms, which means
+    "below timer resolution", not "instant". See the spike report, section 7.</p>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
