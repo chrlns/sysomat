@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.lang.Loader;
+import java.awt.BorderLayout;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.util.Locale;
@@ -89,6 +90,34 @@ class MachineControlsTest {
     }
 
     @Test
+    @DisplayName("tempo controls sit beside execution buttons")
+    void tempoControlsSitBesideExecutionButtons() throws Exception {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        try (MachineController controller = new MachineController(
+                model.getLoader())) {
+            MachineControls panel = new MachineControls(model, controller);
+            BorderLayout layout = (BorderLayout) panel.getLayout();
+            JButton step = button(panel, "Schritt");
+            JSlider tempo = SwingTestSupport.find(panel, JSlider.class).get(0);
+
+            assertEquals(BorderLayout.CENTER,
+                    layout.getConstraints(step.getParent()));
+            assertEquals(BorderLayout.EAST,
+                    layout.getConstraints(tempo.getParent()));
+            assertEquals(BorderLayout.SOUTH,
+                    layout.getConstraints(label(panel, "Pausiert").getParent()));
+
+            panel.setSize(1000, 100);
+            panel.doLayout();
+            step.getParent().doLayout();
+            tempo.getParent().doLayout();
+            assertTrue(tempo.getX() > step.getX());
+            assertTrue(tempo.getX() + tempo.getWidth() <= panel.getWidth());
+        }
+    }
+
+    @Test
     @DisplayName("execution shortcuts trigger controls and show localized hints")
     void executionShortcutsTriggerControlsAndShowLocalizedHints() throws Exception {
         AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
@@ -149,7 +178,7 @@ class MachineControlsTest {
             JLabel hint = label(panel,
                     "Klick in die Disassembly schaltet einen Haltepunkt");
             assertTrue(state.getFont().isBold());
-            assertEquals(2,
+            assertEquals(1,
                     SwingTestSupport.find(panel, JSeparator.class).size());
             assertFalse(hint.isVisible());
 

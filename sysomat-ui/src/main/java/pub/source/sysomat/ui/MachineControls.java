@@ -71,9 +71,6 @@ public final class MachineControls extends JPanel {
     private final JLabel tempoCaption = new JLabel();
     /** Label showing the current controller stop state. */
     private final JLabel stateLabel = new JLabel();
-    /** Separator between tempo and machine state. */
-    private final JSeparator statusSeparator = new JSeparator(
-            SwingConstants.VERTICAL);
     /** Separator before the contextual breakpoint hint. */
     private final JSeparator breakpointSeparator = new JSeparator(
             SwingConstants.VERTICAL);
@@ -132,17 +129,19 @@ public final class MachineControls extends JPanel {
         buttons.add(resetButton);
         add(buttons, BorderLayout.CENTER);
 
-        JPanel settings = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        settings.add(tempoCaption);
-        settings.add(tempoSlider);
-        settings.add(tempoLabel);
-        settings.add(statusSeparator);
-        settings.add(stateLabel);
-        settings.add(breakpointSeparator);
-        settings.add(breakpointHint);
+        JPanel tempoPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        tempoPanel.add(tempoCaption);
+        tempoPanel.add(tempoSlider);
+        tempoPanel.add(tempoLabel);
+        add(tempoPanel, BorderLayout.EAST);
+
+        JPanel status = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        status.add(stateLabel);
+        status.add(breakpointSeparator);
+        status.add(breakpointHint);
         breakpointSeparator.setVisible(false);
         breakpointHint.setVisible(false);
-        add(settings, BorderLayout.SOUTH);
+        add(status, BorderLayout.SOUTH);
 
         stepButton.addActionListener(event -> controller.step());
         microStepButton.addActionListener(event -> controller.microStep());
