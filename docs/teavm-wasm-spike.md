@@ -9,10 +9,14 @@ interop findings, limitations, and a recommendation.
 **Result in short:** WasmGC works. The complete core/lang functionality
 used by the vertical slice compiles and runs correctly under
 `WEBASSEMBLY_GC`, the JS/Wasm boundary sustains microsecond-scale state
-requests, and no blocker was found. The recommendation is to **retain the
-JavaScript backend as the default for a future WebUI and keep WasmGC as a
-demonstrated, working alternative** ("support both", default JS); see
-section 8 for the reasoning.
+requests, and no blocker was found. **The recommendation is to retain
+the JavaScript backend and not invest in a WasmGC backend now**: across
+two environments (shared Xeon VM and the requester's Apple M3 Max) plus
+a real browser check, WasmGC's measured advantages sit below the human
+perception threshold or in workloads that are already interactive fast
+on JS, while the UX hot path (startup, interpreter, UI cycle) favors JS
+or ties. WasmGC remains a documented option with explicit revisit
+triggers; see sections 6.7, 6.8, and 8.
 
 ## 1. Questions and answers
 
@@ -29,12 +33,12 @@ section 8 for the reasoning.
    compare with the JS backend?**
    Yes, with large headroom. A coarse-grained state request
    (`getMachineView`, 13 registers + CPU state + logical time as one
-   string) costs 1.7–2.0 µs median on both targets (four-run means); a
-   simulated UI cycle (50 instructions + state + console) costs 68–72 µs
-   median — a statistical tie between the targets, with WasmGC showing
-   consistently lower p95 tail latency (178 vs 298 µs). All values are
-   far below the millisecond scale. Details in sections 6.3 and 6.7;
-   browser timer clamping and rendering are discussed in section 7.
+   string) costs about 0.7–2.0 µs median depending on environment and
+   target; a simulated UI cycle (50 instructions + state + console)
+   costs roughly 39–72 µs median. All values are far below the
+   millisecond scale, in the sandbox as well as on the requester's
+   Apple M3 Max and in a real browser (sections 6.3, 6.7, 6.8). Browser
+   timer clamping and rendering are discussed in section 7.
 
 ## 2. Architecture
 
@@ -158,6 +162,9 @@ assess run-to-run variance on the shared CPU. Sections 6.1–6.6 show one
 representative run (run 1); section 6.7 aggregates all four runs
 (mean/min/max per metric). The complete raw output of every run is
 preserved in `docs/teavm-wasm-spike-runs/run1.md` … `run4.md`.
+Section 6.8 adds a second environment: four runs on the requester's
+Apple M3 Max (`macbook-run1.md` … `macbook-run4.md`) plus a real
+browser check.
 
 No browser was available in the sandbox. Execution was verified in
 Node.js, which uses the same V8 WasmGC implementation as Chromium;
@@ -377,6 +384,59 @@ Key corrections relative to the single run in sections 6.3–6.4:
 - Startup and the compiler-workload advantages replicate cleanly;
   transfer sizes are deterministic and identical across runs.
 
+### 6.8 Second environment: Apple M3 Max, plus a real browser check
+
+The requester repeated the full benchmark four times on their own
+machine and tested the browser demo. Raw outputs:
+`docs/teavm-wasm-spike-runs/macbook-run1.md` … `macbook-run4.md`.
+Correctness checks matched in all four runs; transfer sizes are
+identical to the sandbox (deterministic artifacts).
+
+Environment: Apple M3 Max (14 cores), 96 GiB RAM, macOS (darwin 25.6.0
+arm64), Node.js v26.15.1, 2026-12-30. Table: four-run means with
+min–max ranges, next to the sandbox means from section 6.7.
+
+| Metric | Sandbox JS / WasmGC | MacBook JS | MacBook WasmGC | MacBook winner |
+|---|---|---|---|---|
+| Startup, cold median | 46.7 / 81.1 ms | 23.5 ms (23.0–23.9) | **21.3 ms** (21.1–21.8) | WasmGC, all 4 runs (~9%) |
+| UI cycle median | 67.9 / 71.6 µs (tie) | **38.9 µs** (38.3–40.0) | 43.6 µs (38.0–47.2) | JS in 3 of 4 runs |
+| UI cycle p95 | 297.8 / **178.1 µs** | 142.9 µs (136–147) | **110.5 µs** (109.6–111.6) | WasmGC, all 4 runs |
+| `getMachineView` median | 2.05 / **1.65 µs** | **0.72 µs** (0.71–0.75) | 1.21 µs (1.20–1.22) | JS, all 4 runs |
+| `getMachineView` p95 | 8.3 / **3.5 µs** | 2.18 µs (2.13–2.26) | **1.89 µs** (1.85–1.98) | WasmGC, all 4 runs |
+| CPU interpreter | **2.35** / 2.10 M instr/s | **3.23 M** (2.7–3.4) | 2.93 M (2.9–3.0) | JS on mean; noisy, WasmGC ahead in run 2 |
+| Paging throughput | 1.28 / 1.23 M instr/s | **1.98 M** (1.8–2.1) | 1.78 M (1.7–1.8) | JS slight |
+| Assembler per iteration | 17.1 / **4.3 ms** | 10.3 ms (10.2–10.5) | **2.20 ms** (2.18–2.21) | WasmGC, all 4 runs (~4.7×) |
+| SysC per iteration | 0.256 / **0.079 ms** | 0.116 ms (0.115–0.117) | **0.060 ms** (0.059–0.061) | WasmGC, all 4 runs (~1.9×) |
+| Snapshot save avg | 43.5 / **35.0 ms** | 20.1 ms (20.1–20.2) | **19.5 ms** (19.4–19.7) | WasmGC slight, all 4 runs |
+| Snapshot restore avg | 27.4 / **20.4 ms** | 13.2 ms (13.2–13.2) | **8.8 ms** (8.6–9.1) | WasmGC, all 4 runs (~34%) |
+
+**Browser check (same MacBook, single run each):** the demo's latency
+probe (batch timing, 75,000 state requests) reported p95 ≈ **3 µs on
+WasmGC vs ≈ 6 µs on JS** per state request. The browser name/version
+was not recorded; treat as an indicative single data point. Both values
+are far below any frame budget.
+
+Key observations:
+
+- **Two sandbox conclusions reverse on real hardware.** Startup favored
+  JS strongly in the sandbox (46.7 vs 81.1 ms) but favors WasmGC on the
+  M3 Max (21.3 vs 23.5 ms, all four runs) — the newer Node/V8 compiles
+  Wasm faster, and the sandbox's shared CPU penalized it. The
+  `getMachineView` median favored WasmGC in the sandbox but favors JS
+  on the M3 Max (0.72 vs 1.21 µs, all four runs).
+- **The p95 tail-latency advantage of WasmGC replicates everywhere**:
+  sandbox Node, MacBook Node, and the real browser (3 vs 6 µs). This is
+  the most robust relative finding of the spike.
+- **The interpreter comparison is noisy on the M3 Max**: JS ranges
+  2.7–3.4 M instr/s across runs while WasmGC stays at 2.9–3.0 M; JS wins
+  the mean but WasmGC was ahead in one of four runs.
+- **Compiler and snapshot advantages replicate** (assembler ~4.7×, SysC
+  ~1.9×, restore ~34% faster on WasmGC), with smaller SysC margin than
+  in the sandbox.
+- Absolute levels matter for the decision: on the M3 Max, JS assembles
+  ~1300 lines in ~10 ms and compiles SysC in ~0.12 ms — already
+  interactive without WasmGC.
+
 ## 7. Limitations
 
 - **No real browser run in this environment.** Execution was verified in
@@ -407,54 +467,70 @@ Key corrections relative to the single run in sections 6.3–6.4:
 
 ## 8. Recommendation
 
-**Retain the JavaScript backend as the default for a future WebUI;
-keep WasmGC as a demonstrated, working alternative (support both, default
-JS). Do not stop — no blockers were found.**
+**Retain the JavaScript backend. Do not invest in a WasmGC backend
+now.** WasmGC is technically proven (section 6) and remains a
+documented option, but its measured advantages do not justify the
+integration effort for this application. This is the "retain JS"
+outcome among the options issue #115 offered, based on measurements in
+two environments plus a real browser check (sections 6.7, 6.8) — not on
+a vendor preference.
 
 The decision weighting follows the requester's prioritization: the
 UX-relevant metrics — **UI cycle, startup, and CPU interpreter** — are
 the primary criteria; compiler-workload throughput is secondary for
-interactive simulation. All figures below are four-run means
-(section 6.7).
+interactive simulation.
 
 Reasoning from the measurements:
 
-1. **Feasibility is proven.** The same facade source compiles to both
-   targets with TeaVM 0.17.1; correctness output is identical in all
-   four runs; the `byte[]` boundary works with known copy semantics.
-   Choosing WasmGC later is an option, not a research project.
-2. **Startup favors JS clearly and consistently** (46.7 vs 81.1 ms cold
-   median, JS ahead in all four runs). Startup is the first thing a user
-   experiences.
-3. **The interpreter hot path favors JS** (~12% more instr/s, ahead in
-   all four runs), and the simulator's interactive core is exactly that
-   hot path. JS also wins gzipped transfer size (252 vs 351 KiB) and runs
-   in every browser, including ones without WasmGC.
-4. **The UI cycle is a tie in the median** (67.9 vs 71.6 µs, overlapping
-   ranges, WasmGC ahead in one of four runs) — but **WasmGC delivers
-   consistently better p95 tail latency** (178 vs 298 µs, all four runs).
-   If tail predictability ever becomes the dominant UX concern (e.g.
-   frame-pacing-sensitive visualization), this is WasmGC's strongest UX
-   argument; at the measured absolute scale (sub-100 µs medians) both
-   are far below any frame budget, so it does not change the default.
-5. **WasmGC's compiler advantage is real but secondary for UX**:
-   3.2–4.0× faster assembler/SysC compilation and moderately faster
-   snapshot round trips. Interactive assembly of typical teaching
-   programs stays well within interactive budgets on JS (17 ms mean per
-   ~1300-line assemble); the advantage matters only if large SysC
-   compiles become a routine interactive workload.
-6. **Latency is a non-issue on both**: state requests are µs-scale, so
-   the millisecond-scale UI requirement is met regardless of backend.
-7. **Risk**: WasmGC requires a 2023+ browser baseline and adds a runtime
-   glue file; the JS backend is TeaVM's mature target. For a teaching
-   tool running on arbitrary student hardware, JS is the safer default.
+1. **The UX hot path favors JS or ties.** On the requester's M3 Max,
+   JS leads the UI cycle median (38.9 vs 43.6 µs, 3 of 4 runs), the
+   `getMachineView` median (0.72 vs 1.21 µs, all 4 runs), and the
+   interpreter throughput (3.23 vs 2.93 M instr/s mean, though noisy).
+   In the sandbox the UI cycle was a tie and the interpreter favored JS
+   by ~12%. Nowhere does WasmGC win a UX-hot-path metric clearly and
+   consistently.
+2. **WasmGC's remaining wins sit below the human perception threshold
+   or on rare operations.** Its most robust finding — better p95 tail
+   latency — replicates in all three environments (browser: 3 vs 6 µs),
+   but both values are orders of magnitude below a frame budget.
+   Startup on the M3 Max favors WasmGC by ~2 ms (21.3 vs 23.5 ms),
+   imperceptible; snapshot restore is ~34% faster (8.8 vs 13.2 ms) but
+   is an on-demand operation.
+3. **The compiler advantages are real but not decision-relevant at
+   current workloads.** WasmGC assembles ~4.7× and compiles SysC ~1.9×
+   faster on the M3 Max — but JS already assembles ~1300 lines in
+   ~10 ms and SysC in ~0.12 ms, firmly interactive. A 4.7× speedup of
+   an already-imperceptible wait changes no user experience.
+4. **The costs of adoption are real:** a 2023+ browser baseline
+   (WasmGC), a second build target with runtime glue, a doubled test
+   matrix, and more complex interop (array copies instead of views, no
+   shared references). For a teaching tool on arbitrary student
+   hardware, the universal JS backend is also the safer baseline.
+5. **Feasibility is proven and preserved.** The same facade source
+   compiles to both targets with TeaVM 0.17.1, correctness output is
+   identical in every run, and the `byte[]` boundary semantics are
+   documented. Should the revisit triggers below ever fire, adopting
+   WasmGC is an engineering task, not a research project — the spike
+   module and this report are the starting point.
 
-Suggested follow-up (not part of this spike): re-run the benchmark with
-full optimization/minification and in a real browser on the requester's
-machine (the harness prints environment info for comparability); if
-compiler latency or tail latency then matters, prototype a dual-backend
-WebUI behind the facade shown here. Any production WebUI remains a
-separate implementation decision (issues #101, #115 non-goals).
+**Revisit triggers** (when to re-open the WasmGC question):
+
+- Large SysC projects become a routine *interactive* compile workload
+  (e.g. students compiling multi-thousand-line units in a future
+  WebUI), where JS compile times actually become perceptible.
+- Snapshot save/restore becomes a hot, frequent workflow rather than an
+  on-demand feature.
+- The target audience is restricted to WasmGC-capable browsers, removing
+  the baseline concern.
+- A visualization need emerges where p95 tail latency (not median)
+  drives perceived smoothness at scales above the current µs measurements.
+
+Suggested follow-up (not part of this spike): none required for the
+backend decision. If a future WebUI (issue #101) materializes, re-run
+this benchmark on the actual target devices with full optimization and
+minification before finalizing the backend choice. Any production WebUI
+remains a separate implementation decision (issues #101, #115
+non-goals).
 
 ## 9. Verification instructions (for the requester)
 
@@ -494,9 +570,11 @@ next to this report:
 | `docs/teavm-wasm-spike-runs/run2.md` | Full raw output, run 2 |
 | `docs/teavm-wasm-spike-runs/run3.md` | Full raw output, run 3 |
 | `docs/teavm-wasm-spike-runs/run4.md` | Full raw output, run 4 |
+| `docs/teavm-wasm-spike-runs/macbook-run1.md` … `macbook-run4.md` | Full raw outputs of the four runs on the requester's Apple M3 Max (section 6.8), supplied by the requester |
 
 Each file contains the environment header, transfer sizes, startup,
 the correctness comparison (all checks matched in every run), call
 latencies, and all throughput tables exactly as printed by
-`benchmark.mjs`. Section 6.7 aggregates the four runs into mean/min/max
-statistics.
+`benchmark.mjs`. Section 6.7 aggregates the four sandbox runs into
+mean/min/max statistics; section 6.8 does the same for the MacBook runs
+and records the browser data point.
