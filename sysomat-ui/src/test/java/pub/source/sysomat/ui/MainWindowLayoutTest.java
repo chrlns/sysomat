@@ -14,23 +14,28 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
 import javax.swing.JPanel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import pub.source.sysomat.machine.EventLog;
 
 /** Headless layout tests for the main window split pane. */
 class MainWindowLayoutTest {
 
     @Test
-    @DisplayName("empty event log starts compact and divider stays resizable")
-    void emptyEventLogStartsCompactAndDividerStaysResizable() {
+    @DisplayName("empty event log starts closed and divider stays resizable")
+    void emptyEventLogStartsClosedAndDividerStaysResizable() {
         MainWindow.MainSplitPane split = new MainWindow.MainSplitPane(
                 new JPanel(), new JPanel(), 0);
         split.setSize(800, 600);
         split.doLayout();
 
-        assertEquals(600 - 60 - split.getDividerSize(),
+        assertFalse(split.isEventLogVisible());
+        assertEquals(600 - split.getDividerSize(),
                 split.getDividerLocation());
+        split.toggleEventLog();
         split.setDividerLocation(300);
         split.doLayout();
         assertEquals(300, split.getDividerLocation());
@@ -54,7 +59,7 @@ class MainWindowLayoutTest {
     }
 
     @Test
-    @DisplayName("first event expands compact log and toggle hides and restores it")
+    @DisplayName("first event opens closed log without resizing and toggle restores it")
     void firstEventExpandsAndToggleHidesEventLog() {
         MainWindow.MainSplitPane split = new MainWindow.MainSplitPane(
                 new JPanel(), new JPanel(), 0);
@@ -62,6 +67,9 @@ class MainWindowLayoutTest {
         split.doLayout();
 
         split.updateEventCount(1);
+        assertTrue(split.isEventLogVisible());
+        assertEquals(800, split.getWidth());
+        assertEquals(600, split.getHeight());
         assertEquals(600 - 160 - split.getDividerSize(),
                 split.getDividerLocation());
 
@@ -85,6 +93,7 @@ class MainWindowLayoutTest {
         split.setSize(800, 600);
         split.doLayout();
         split.toggleEventLog();
+        split.toggleEventLog();
 
         split.updateEventCount(1);
         assertFalse(split.isEventLogVisible());
@@ -102,6 +111,7 @@ class MainWindowLayoutTest {
                 new JPanel(), new JPanel(), 0);
         split.setSize(800, 600);
         split.doLayout();
+        split.toggleEventLog();
         split.setDividerLocation(300);
 
         split.updateEventCount(1);
@@ -111,5 +121,29 @@ class MainWindowLayoutTest {
         split.toggleEventLog();
         split.toggleEventLog();
         assertEquals(300, split.getDividerLocation());
+    }
+
+    @Test
+    @DisplayName("event rows do not change split pane preferred or minimum height")
+    void eventRowsDoNotChangeSplitPaneSizeHints() {
+        AppModel model = new AppModel(Locale.ENGLISH, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        EventListModel events = new EventListModel();
+        EventPanel eventPanel = new EventPanel(model, events);
+        MainWindow.MainSplitPane split = new MainWindow.MainSplitPane(
+                new JPanel(), eventPanel, 0);
+        split.setSize(800, 600);
+        split.doLayout();
+        int preferredHeight = split.getPreferredSize().height;
+        int minimumHeight = split.getMinimumSize().height;
+
+        events.append(0, EventLog.Entry.Kind.STATE_CHANGE, "state");
+        eventPanel.refresh();
+        split.updateEventCount(1);
+        split.doLayout();
+
+        assertEquals(preferredHeight, split.getPreferredSize().height);
+        assertEquals(minimumHeight, split.getMinimumSize().height);
+        assertEquals(600, split.getHeight());
     }
 }

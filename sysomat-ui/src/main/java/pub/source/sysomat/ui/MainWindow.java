@@ -273,9 +273,9 @@ public class MainWindow extends JFrame {
     }
 
     /**
-     * Reserves an initial height for the event log and gives the rest to the views.
-     * The first event expands a compact log once; an explicit toggle remains in
-     * effect until the user shows it again.
+     * Controls the event area without letting its content resize a windowed
+     * frame. The empty log starts collapsed; the first event opens it unless
+     * the user explicitly hid it.
      */
     static final class MainSplitPane extends JSplitPane {
         private static final long serialVersionUID = 1L;
@@ -285,16 +285,23 @@ public class MainWindow extends JFrame {
         private int eventCount;
         private int eventLogHeight;
         private int savedEventLogHeight;
-        private boolean eventLogVisible = true;
+        private boolean eventLogVisible;
+        private boolean manuallyHidden;
         private boolean initialLayout = true;
 
         MainSplitPane(JComponent machineViews, JComponent eventPanel,
                 int eventCount) {
             super(VERTICAL_SPLIT, machineViews, eventPanel);
             this.eventCount = eventCount;
+            eventLogVisible = eventCount > 0;
             eventLogHeight = eventCount == 0
                     ? EMPTY_EVENT_LOG_HEIGHT : POPULATED_EVENT_LOG_HEIGHT;
             savedEventLogHeight = eventLogHeight;
+            // Event rows must not change the split pane's preferred or minimum
+            // height: that would make a windowed frame grow instead of moving
+            // its divider. Explicit divider locations still control the height.
+            eventPanel.setMinimumSize(new Dimension(0, 0));
+            eventPanel.setPreferredSize(new Dimension(0, 0));
         }
 
         @Override
@@ -306,27 +313,35 @@ public class MainWindow extends JFrame {
             super.doLayout();
         }
 
-        /** Expands the compact log when the first event arrives on the EDT. */
+        /** Opens or expands the log when the first event arrives on the EDT. */
         void updateEventCount(int newEventCount) {
             boolean firstEvent = eventCount == 0 && newEventCount > 0;
             eventCount = newEventCount;
-            if (firstEvent) {
-                if (eventLogVisible) {
-                    int currentHeight = currentEventLogHeight();
-                    if (currentHeight < POPULATED_EVENT_LOG_HEIGHT) {
-                        eventLogHeight = POPULATED_EVENT_LOG_HEIGHT;
-                        savedEventLogHeight = eventLogHeight;
-                        if (!initialLayout) {
-                            applyEventLogHeight();
-                        }
-                    } else {
-                        eventLogHeight = currentHeight;
-                        savedEventLogHeight = currentHeight;
-                    }
-                } else {
+            if (!firstEvent) {
+                return;
+            }
+            if (!eventLogVisible && !manuallyHidden) {
+                eventLogVisible = true;
+                eventLogHeight = POPULATED_EVENT_LOG_HEIGHT;
+                savedEventLogHeight = eventLogHeight;
+                if (!initialLayout) {
+                    applyEventLogHeight();
+                }
+            } else if (eventLogVisible) {
+                int currentHeight = currentEventLogHeight();
+                if (currentHeight < POPULATED_EVENT_LOG_HEIGHT) {
                     eventLogHeight = POPULATED_EVENT_LOG_HEIGHT;
                     savedEventLogHeight = eventLogHeight;
+                    if (!initialLayout) {
+                        applyEventLogHeight();
+                    }
+                } else {
+                    eventLogHeight = currentHeight;
+                    savedEventLogHeight = currentHeight;
                 }
+            } else {
+                eventLogHeight = POPULATED_EVENT_LOG_HEIGHT;
+                savedEventLogHeight = eventLogHeight;
             }
         }
 
@@ -337,8 +352,10 @@ public class MainWindow extends JFrame {
                 savedEventLogHeight = currentHeight > 0
                         ? currentHeight : eventLogHeight;
                 eventLogVisible = false;
+                manuallyHidden = true;
             } else {
                 eventLogVisible = true;
+                manuallyHidden = false;
                 eventLogHeight = savedEventLogHeight;
             }
             if (!initialLayout) {
