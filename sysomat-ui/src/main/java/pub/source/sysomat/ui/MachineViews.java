@@ -82,22 +82,20 @@ public final class MachineViews extends JPanel {
     /** Initial width of the project tree beside the source editor. */
     private static final int EDITOR_TREE_WIDTH = 280;
 
-    private static final int GROUP_OVERVIEW = 0;
-    private static final int GROUP_PROGRAM = 1;
-    private static final int GROUP_MACHINE = 2;
+    private static final int TAB_OVERVIEW = 0;
+    private static final int TAB_EDITOR = 1;
+    private static final int GROUP_CPU = 2;
     private static final int GROUP_MEMORY = 3;
+    private static final int TAB_SYNCHRONIZATION = 4;
+    private static final int TAB_CONSOLE = 5;
 
-    private static final int PROGRAM_EDITOR = 0;
-    private static final int PROGRAM_CONSOLE = 1;
+    private static final int CPU_REGISTER = 0;
+    private static final int CPU_DISASSEMBLY = 1;
+    private static final int CPU_STACK = 2;
 
-    private static final int MACHINE_REGISTER = 0;
-    private static final int MACHINE_HEXDUMP = 1;
-    private static final int MACHINE_DISASSEMBLY = 2;
-    private static final int MACHINE_STACK = 3;
-
-    private static final int MEMORY_LAB = 0;
-    private static final int MEMORY_PAGE_FAULT = 1;
-    private static final int MEMORY_SYNCHRONIZATION = 2;
+    private static final int MEMORY_HEXDUMP = 0;
+    private static final int MEMORY_LAB = 1;
+    private static final int MEMORY_PAGE_FAULT = 2;
 
     private static final RegisterId[] REGISTERS = {
             RegisterId.EAX, RegisterId.EBX, RegisterId.ECX, RegisterId.EDX,
@@ -171,7 +169,7 @@ public final class MachineViews extends JPanel {
     /** Panel of the Assembler/SysC source editor. */
     private ProgramEditorPanel editorPanel;
 
-    /** Tabbed pane holding the overview and the three view groups. */
+    /** Top-level tabs for the workflow views and the CPU and memory groups. */
     private JTabbedPane tabs;
     /** Table showing the registers in hex and decimal. */
     private JTable registerTable;
@@ -452,13 +450,11 @@ public final class MachineViews extends JPanel {
 
     private void buildTabs() {
         tabs = new HoverStableTabbedPane();
-        JTabbedPane programTabs = new HoverStableTabbedPane();
-        JTabbedPane machineTabs = new HoverStableTabbedPane();
+        JTabbedPane cpuTabs = new HoverStableTabbedPane();
         JTabbedPane memoryTabs = new HoverStableTabbedPane();
         overviewPanel = new SystemOverviewPanel(model, overviewModel,
                 consoleModel, eventModel);
         overviewPanel.setDetailHandler(this::openDetail);
-        tabs.addTab(null, overviewPanel);
         editorPanel = new ProgramEditorPanel(model,
                 projectModel.getSelected().getModel());
         editorPanel.setModuleActionsVisible(false);
@@ -473,11 +469,10 @@ public final class MachineViews extends JPanel {
         editorSplit.setContinuousLayout(true);
         JPanel editorTab = new JPanel(new BorderLayout());
         editorTab.add(editorSplit, BorderLayout.CENTER);
-        programTabs.addTab(null, editorTab);
-        machineTabs.addTab(null, buildRegisterTab());
-        machineTabs.addTab(null, buildHexdumpTab());
-        machineTabs.addTab(null, buildDisassemblyTab());
-        machineTabs.addTab(null, buildStackTab());
+        cpuTabs.addTab(null, buildRegisterTab());
+        cpuTabs.addTab(null, buildDisassemblyTab());
+        cpuTabs.addTab(null, buildStackTab());
+        memoryTabs.addTab(null, buildHexdumpTab());
         memoryPanel = new MemoryLabPanel(model, memoryLab);
         memoryPanel.setActionHandler(memoryLabActionHandler);
         memoryTabs.addTab(null, memoryPanel);
@@ -485,13 +480,14 @@ public final class MachineViews extends JPanel {
         memoryTabs.addTab(null, pageFaultPanel);
         synchronizationPanel = new SynchronizationPanel(model,
                 synchronizationModel);
-        memoryTabs.addTab(null, synchronizationPanel);
         consolePanel = new ConsolePanel(model, consoleModel);
         consolePanel.setKeyboardInputHandler(keyboardInputHandler);
-        programTabs.addTab(null, consolePanel);
-        tabs.addTab(null, programTabs);
-        tabs.addTab(null, machineTabs);
+        tabs.addTab(null, overviewPanel);
+        tabs.addTab(null, editorTab);
+        tabs.addTab(null, cpuTabs);
         tabs.addTab(null, memoryTabs);
+        tabs.addTab(null, synchronizationPanel);
+        tabs.addTab(null, consolePanel);
         add(tabs, BorderLayout.CENTER);
     }
 
@@ -508,21 +504,21 @@ public final class MachineViews extends JPanel {
     /** Opens the existing detail view requested by an overview card. */
     private void openDetail(SystemOverviewPanel.Detail detail) {
         switch (detail) {
-            case CPU -> selectTab(GROUP_MACHINE, MACHINE_REGISTER);
+            case CPU -> selectTab(GROUP_CPU, CPU_REGISTER);
             case MEMORY, PROCESSES -> selectTab(GROUP_MEMORY, MEMORY_LAB);
             case OPERATING_SYSTEM -> selectTab(GROUP_MEMORY,
                     MEMORY_PAGE_FAULT);
             case DEVICES, TIMER -> openDeviceHexdump(0xF0000000);
             case SWAP -> openDeviceHexdump(0xF0002000);
-            case CONSOLE -> selectTab(GROUP_PROGRAM, PROGRAM_CONSOLE);
+            case CONSOLE -> tabs.setSelectedIndex(TAB_CONSOLE);
             case RAM, TLB -> selectTab(GROUP_MEMORY, MEMORY_LAB);
-            case BUS -> tabs.setSelectedIndex(GROUP_OVERVIEW);
+            case BUS -> tabs.setSelectedIndex(TAB_OVERVIEW);
         }
     }
 
     private void openDeviceHexdump(int address) {
         hexNavigation.showAddress(address, MemoryReader.AddressSpace.VIRTUAL);
-        selectTab(GROUP_MACHINE, MACHINE_HEXDUMP);
+        selectTab(GROUP_MEMORY, MEMORY_HEXDUMP);
         refresh();
     }
 
@@ -806,29 +802,24 @@ public final class MachineViews extends JPanel {
         disasm.setMessages(messages);
         stack.setMessages(messages);
         updateSystemDocuments(model.getLoader());
-        tabs.setTitleAt(GROUP_OVERVIEW, messages.get("view.tab.overview"));
-        tabs.setTitleAt(GROUP_PROGRAM, messages.get("view.group.program"));
-        tabs.setTitleAt(GROUP_MACHINE, messages.get("view.group.machine"));
+        tabs.setTitleAt(TAB_OVERVIEW, messages.get("view.tab.overview"));
+        tabs.setTitleAt(TAB_EDITOR, messages.get("view.tab.editor"));
+        tabs.setTitleAt(GROUP_CPU, messages.get("view.group.cpu"));
         tabs.setTitleAt(GROUP_MEMORY, messages.get("view.group.memory"));
-        JTabbedPane programTabs = groupAt(GROUP_PROGRAM);
-        programTabs.setTitleAt(PROGRAM_EDITOR,
-                messages.get("view.tab.editor"));
-        programTabs.setTitleAt(PROGRAM_CONSOLE,
-                messages.get("view.tab.console"));
-        JTabbedPane machineTabs = groupAt(GROUP_MACHINE);
-        machineTabs.setTitleAt(MACHINE_REGISTER,
-                messages.get("view.tab.register"));
-        machineTabs.setTitleAt(MACHINE_HEXDUMP,
-                messages.get("view.tab.hexdump"));
-        machineTabs.setTitleAt(MACHINE_DISASSEMBLY,
+        tabs.setTitleAt(TAB_SYNCHRONIZATION,
+                messages.get("view.tab.synchronization"));
+        tabs.setTitleAt(TAB_CONSOLE, messages.get("view.tab.console"));
+        JTabbedPane cpuTabs = groupAt(GROUP_CPU);
+        cpuTabs.setTitleAt(CPU_REGISTER, messages.get("view.tab.register"));
+        cpuTabs.setTitleAt(CPU_DISASSEMBLY,
                 messages.get("view.tab.disassembly"));
-        machineTabs.setTitleAt(MACHINE_STACK, messages.get("view.tab.stack"));
+        cpuTabs.setTitleAt(CPU_STACK, messages.get("view.tab.stack"));
         JTabbedPane memoryTabs = groupAt(GROUP_MEMORY);
+        memoryTabs.setTitleAt(MEMORY_HEXDUMP,
+                messages.get("view.tab.hexdump"));
         memoryTabs.setTitleAt(MEMORY_LAB, messages.get("view.tab.memory"));
         memoryTabs.setTitleAt(MEMORY_PAGE_FAULT,
                 messages.get("view.tab.pagefault"));
-        memoryTabs.setTitleAt(MEMORY_SYNCHRONIZATION,
-                messages.get("view.tab.synchronization"));
         overviewPanel.applyTexts();
         projectTreePanel.applyTexts();
         editorPanel.applyTexts();
