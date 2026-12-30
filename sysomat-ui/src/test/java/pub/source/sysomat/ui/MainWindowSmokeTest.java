@@ -158,14 +158,17 @@ class MainWindowSmokeTest {
                 MachineViews views = SwingTestSupport.find(main,
                         MachineViews.class).get(0);
                 JTabbedPane tabs = (JTabbedPane) views.getComponent(0);
-                assertEquals(3, tabs.getTabCount());
-                assertEquals("Programm", tabs.getTitleAt(0));
-                assertEquals("Maschine", tabs.getTitleAt(1));
-                assertEquals("Speicher", tabs.getTitleAt(2));
-                JTabbedPane memory = groupOf(tabs, 2);
+                assertEquals(4, tabs.getTabCount());
+                assertTrue(tabs.getComponentAt(0)
+                        instanceof SystemOverviewPanel);
+                assertEquals("Systemübersicht", tabs.getTitleAt(0));
+                assertEquals("Programm", tabs.getTitleAt(1));
+                assertEquals("Maschine", tabs.getTitleAt(2));
+                assertEquals("Speicher", tabs.getTitleAt(3));
+                JTabbedPane memory = groupOf(tabs, 3);
                 assertEquals("Synchronisation", memory.getTitleAt(2));
-                selectTab(tabs, 2, 2);
-                assertEquals(2, tabs.getSelectedIndex());
+                selectTab(tabs, 3, 2);
+                assertEquals(3, tabs.getSelectedIndex());
                 assertEquals(2, memory.getSelectedIndex());
             });
         } finally {
@@ -196,7 +199,7 @@ class MainWindowSmokeTest {
                 MachineViews views = SwingTestSupport.find(main,
                         MachineViews.class).get(0);
                 JTabbedPane tabs = (JTabbedPane) views.getComponent(0);
-                selectTab(tabs, 0, 2);
+                selectTab(tabs, 1, 1);
                 input[0] = named(main, JTextField.class, "keyboard.input");
                 named(main, JButton.class, "keyboard.touch.A").doClick();
             });

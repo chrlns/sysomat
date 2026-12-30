@@ -69,6 +69,10 @@ import pub.source.sysomat.machine.cpu.Decoder;
  */
 class MachineViewsTest {
 
+    private static final int PROGRAM_GROUP = 1;
+    private static final int MACHINE_GROUP = 2;
+    private static final int MEMORY_GROUP = 3;
+
     private static MachineViews germanViews() {
         AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
@@ -94,14 +98,19 @@ class MachineViewsTest {
     }
 
     @Test
-    @DisplayName("the views build three groups containing ten tabs")
+    @DisplayName("the overview is a top-level tab beside three groups")
     void buildsGroupedTabs() {
         JTabbedPane tabs = tabsOf(germanViews());
         assertAll(
-                () -> assertEquals(3, tabs.getTabCount()),
-                () -> assertEquals(3, groupOf(tabs, 0).getTabCount()),
-                () -> assertEquals(4, groupOf(tabs, 1).getTabCount()),
-                () -> assertEquals(3, groupOf(tabs, 2).getTabCount()));
+                () -> assertEquals(4, tabs.getTabCount()),
+                () -> assertTrue(tabs.getComponentAt(0)
+                        instanceof SystemOverviewPanel),
+                () -> assertEquals(2,
+                        groupOf(tabs, PROGRAM_GROUP).getTabCount()),
+                () -> assertEquals(4,
+                        groupOf(tabs, MACHINE_GROUP).getTabCount()),
+                () -> assertEquals(3,
+                        groupOf(tabs, MEMORY_GROUP).getTabCount()));
     }
 
     @Test
@@ -110,11 +119,11 @@ class MachineViewsTest {
         JTabbedPane tabs = tabsOf(germanViews());
         assertAll(
                 () -> assertTrue(tabs instanceof HoverStableTabbedPane),
-                () -> assertTrue(groupOf(tabs, 0)
+                () -> assertTrue(groupOf(tabs, PROGRAM_GROUP)
                         instanceof HoverStableTabbedPane),
-                () -> assertTrue(groupOf(tabs, 1)
+                () -> assertTrue(groupOf(tabs, MACHINE_GROUP)
                         instanceof HoverStableTabbedPane),
-                () -> assertTrue(groupOf(tabs, 2)
+                () -> assertTrue(groupOf(tabs, MEMORY_GROUP)
                         instanceof HoverStableTabbedPane));
     }
 
@@ -124,16 +133,18 @@ class MachineViewsTest {
         MachineViews views = germanViews();
         views.applyTexts();
         JTabbedPane tabs = tabsOf(views);
-        JTabbedPane program = groupOf(tabs, 0);
-        JTabbedPane machine = groupOf(tabs, 1);
-        JTabbedPane memory = groupOf(tabs, 2);
+        JTabbedPane program = groupOf(tabs, PROGRAM_GROUP);
+        JTabbedPane machine = groupOf(tabs, MACHINE_GROUP);
+        JTabbedPane memory = groupOf(tabs, MEMORY_GROUP);
         assertAll(
-                () -> assertEquals("Programm", tabs.getTitleAt(0)),
-                () -> assertEquals("Maschine", tabs.getTitleAt(1)),
-                () -> assertEquals("Speicher", tabs.getTitleAt(2)),
-                () -> assertEquals("Systemübersicht", program.getTitleAt(0)),
-                () -> assertEquals("Editor", program.getTitleAt(1)),
-                () -> assertEquals("Konsole", program.getTitleAt(2)),
+                () -> assertEquals("Systemübersicht", tabs.getTitleAt(0)),
+                () -> assertEquals("Programm",
+                        tabs.getTitleAt(PROGRAM_GROUP)),
+                () -> assertEquals("Maschine",
+                        tabs.getTitleAt(MACHINE_GROUP)),
+                () -> assertEquals("Speicher", tabs.getTitleAt(MEMORY_GROUP)),
+                () -> assertEquals("Editor", program.getTitleAt(0)),
+                () -> assertEquals("Konsole", program.getTitleAt(1)),
                 () -> assertEquals("Register", machine.getTitleAt(0)),
                 () -> assertEquals("Hexdump", machine.getTitleAt(1)),
                 () -> assertEquals("Disassembly", machine.getTitleAt(2)),
@@ -150,29 +161,32 @@ class MachineViewsTest {
                 TestMachines.sampleLoader());
         MachineViews views = new MachineViews(model);
         JTabbedPane tabs = tabsOf(views);
-        JTabbedPane machine = groupOf(tabs, 1);
-        tabs.setSelectedIndex(1);
+        JTabbedPane machine = groupOf(tabs, MACHINE_GROUP);
+        tabs.setSelectedIndex(MACHINE_GROUP);
         machine.setSelectedIndex(2);
         Component disassembly = machine.getSelectedComponent();
 
-        tabs.setSelectedIndex(0);
-        groupOf(tabs, 0).setSelectedIndex(1);
-        tabs.setSelectedIndex(1);
+        tabs.setSelectedIndex(PROGRAM_GROUP);
+        groupOf(tabs, PROGRAM_GROUP).setSelectedIndex(1);
+        tabs.setSelectedIndex(MACHINE_GROUP);
         assertEquals(2, machine.getSelectedIndex());
         assertSame(disassembly, machine.getSelectedComponent());
-        tabs.setSelectedIndex(0);
-        assertEquals(1, groupOf(tabs, 0).getSelectedIndex());
-        tabs.setSelectedIndex(1);
+        tabs.setSelectedIndex(PROGRAM_GROUP);
+        assertEquals(1, groupOf(tabs, PROGRAM_GROUP).getSelectedIndex());
+        tabs.setSelectedIndex(MACHINE_GROUP);
 
         model.setLocale(Locale.ENGLISH);
         views.applyTexts();
 
         assertAll(
-                () -> assertEquals("Program", tabs.getTitleAt(0)),
-                () -> assertEquals("Machine", tabs.getTitleAt(1)),
-                () -> assertEquals("Memory", tabs.getTitleAt(2)),
+                () -> assertEquals("System overview", tabs.getTitleAt(0)),
+                () -> assertEquals("Program",
+                        tabs.getTitleAt(PROGRAM_GROUP)),
+                () -> assertEquals("Machine",
+                        tabs.getTitleAt(MACHINE_GROUP)),
+                () -> assertEquals("Memory", tabs.getTitleAt(MEMORY_GROUP)),
                 () -> assertEquals("Disassembly", machine.getTitleAt(2)),
-                () -> assertEquals(1, tabs.getSelectedIndex()),
+                () -> assertEquals(MACHINE_GROUP, tabs.getSelectedIndex()),
                 () -> assertEquals(2, machine.getSelectedIndex()),
                 () -> assertSame(disassembly, machine.getSelectedComponent()));
     }
@@ -186,15 +200,15 @@ class MachineViewsTest {
                 SystemOverviewPanel.class).get(0);
 
         overviewButton(overview, "CPU-Details").doClick();
-        assertSelectedTab(tabs, 1, 0);
+        assertSelectedTab(tabs, MACHINE_GROUP, 0);
         overviewButton(overview, "Speicher-Details").doClick();
-        assertSelectedTab(tabs, 2, 0);
+        assertSelectedTab(tabs, MEMORY_GROUP, 0);
         overviewButton(overview, "Prozess-Details").doClick();
-        assertSelectedTab(tabs, 2, 0);
+        assertSelectedTab(tabs, MEMORY_GROUP, 0);
         overviewButton(overview, "Seitenfehler-Details").doClick();
-        assertSelectedTab(tabs, 2, 1);
+        assertSelectedTab(tabs, MEMORY_GROUP, 1);
         overviewButton(overview, "Geräte-Hexdump").doClick();
-        assertSelectedTab(tabs, 1, 1);
+        assertSelectedTab(tabs, MACHINE_GROUP, 1);
         assertEquals(0xF0000000, views.getHexdumpModel().getBaseAddress());
         JList<?> hexList = SwingTestSupport.find(views, JList.class).get(0);
         assertTrue(hexList.getModel().getElementAt(0).toString()
@@ -210,35 +224,36 @@ class MachineViewsTest {
         CpuHardwarePanel cpu = SwingTestSupport.find(views,
                 CpuHardwarePanel.class).get(0);
         clickComponent(cpu, new Point(1, 1));
-        assertSelectedTab(tabs, 1, 0);
+        assertSelectedTab(tabs, MACHINE_GROUP, 0);
 
         MemoryHardwarePanel memory = SwingTestSupport.find(views,
                 MemoryHardwarePanel.class).get(0);
         memory.setSize(420, 360);
         Rectangle ram = memory.ramBounds();
         clickComponent(memory, new Point(ram.x + 2, ram.y + 2));
-        assertSelectedTab(tabs, 2, 0);
+        assertSelectedTab(tabs, MEMORY_GROUP, 0);
 
         DeviceCardPanel devices = SwingTestSupport.find(views,
                 DeviceCardPanel.class).get(0);
         clickComponent(devices.getCardPanel(DeviceCardPanel.DeviceKind.TIMER),
                 new Point(1, 1));
-        assertSelectedTab(tabs, 1, 1);
+        assertSelectedTab(tabs, MACHINE_GROUP, 1);
         assertEquals(0xF0000000, views.getHexdumpModel().getBaseAddress());
 
         clickComponent(devices.getCardPanel(DeviceCardPanel.DeviceKind.SWAP),
                 new Point(1, 1));
-        assertSelectedTab(tabs, 1, 1);
+        assertSelectedTab(tabs, MACHINE_GROUP, 1);
         assertEquals(0xF0002000, views.getHexdumpModel().getBaseAddress());
 
         clickComponent(devices.getCardPanel(DeviceCardPanel.DeviceKind.CONSOLE),
                 new Point(1, 1));
-        assertSelectedTab(tabs, 0, 2);
+        assertSelectedTab(tabs, PROGRAM_GROUP, 1);
 
         BusStripPanel bus = SwingTestSupport.find(views,
                 BusStripPanel.class).get(0);
         clickComponent(bus, new Point(1, 1));
-        assertSelectedTab(tabs, 0, 0);
+        assertEquals(0, tabs.getSelectedIndex());
+        assertTrue(tabs.getSelectedComponent() instanceof SystemOverviewPanel);
     }
 
     @Test

@@ -82,13 +82,13 @@ public final class MachineViews extends JPanel {
     /** Initial width of the project tree beside the source editor. */
     private static final int EDITOR_TREE_WIDTH = 280;
 
-    private static final int GROUP_PROGRAM = 0;
-    private static final int GROUP_MACHINE = 1;
-    private static final int GROUP_MEMORY = 2;
+    private static final int GROUP_OVERVIEW = 0;
+    private static final int GROUP_PROGRAM = 1;
+    private static final int GROUP_MACHINE = 2;
+    private static final int GROUP_MEMORY = 3;
 
-    private static final int PROGRAM_OVERVIEW = 0;
-    private static final int PROGRAM_EDITOR = 1;
-    private static final int PROGRAM_CONSOLE = 2;
+    private static final int PROGRAM_EDITOR = 0;
+    private static final int PROGRAM_CONSOLE = 1;
 
     private static final int MACHINE_REGISTER = 0;
     private static final int MACHINE_HEXDUMP = 1;
@@ -171,7 +171,7 @@ public final class MachineViews extends JPanel {
     /** Panel of the Assembler/SysC source editor. */
     private ProgramEditorPanel editorPanel;
 
-    /** Tabbed pane holding the program, machine and memory groups. */
+    /** Tabbed pane holding the overview and the three view groups. */
     private JTabbedPane tabs;
     /** Table showing the registers in hex and decimal. */
     private JTable registerTable;
@@ -458,7 +458,7 @@ public final class MachineViews extends JPanel {
         overviewPanel = new SystemOverviewPanel(model, overviewModel,
                 consoleModel, eventModel);
         overviewPanel.setDetailHandler(this::openDetail);
-        programTabs.addTab(null, overviewPanel);
+        tabs.addTab(null, overviewPanel);
         editorPanel = new ProgramEditorPanel(model,
                 projectModel.getSelected().getModel());
         editorPanel.setModuleActionsVisible(false);
@@ -516,7 +516,7 @@ public final class MachineViews extends JPanel {
             case SWAP -> openDeviceHexdump(0xF0002000);
             case CONSOLE -> selectTab(GROUP_PROGRAM, PROGRAM_CONSOLE);
             case RAM, TLB -> selectTab(GROUP_MEMORY, MEMORY_LAB);
-            case BUS -> selectTab(GROUP_PROGRAM, PROGRAM_OVERVIEW);
+            case BUS -> tabs.setSelectedIndex(GROUP_OVERVIEW);
         }
     }
 
@@ -806,12 +806,11 @@ public final class MachineViews extends JPanel {
         disasm.setMessages(messages);
         stack.setMessages(messages);
         updateSystemDocuments(model.getLoader());
+        tabs.setTitleAt(GROUP_OVERVIEW, messages.get("view.tab.overview"));
         tabs.setTitleAt(GROUP_PROGRAM, messages.get("view.group.program"));
         tabs.setTitleAt(GROUP_MACHINE, messages.get("view.group.machine"));
         tabs.setTitleAt(GROUP_MEMORY, messages.get("view.group.memory"));
         JTabbedPane programTabs = groupAt(GROUP_PROGRAM);
-        programTabs.setTitleAt(PROGRAM_OVERVIEW,
-                messages.get("view.tab.overview"));
         programTabs.setTitleAt(PROGRAM_EDITOR,
                 messages.get("view.tab.editor"));
         programTabs.setTitleAt(PROGRAM_CONSOLE,
