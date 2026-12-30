@@ -12,6 +12,7 @@ package pub.source.sysomat.ui;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -21,7 +22,9 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
+import javax.swing.JSeparator;
 import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
 
 /**
  * The thin Swing control bar of task T7.3. All execution behavior lives
@@ -68,6 +71,12 @@ public final class MachineControls extends JPanel {
     private final JLabel tempoCaption = new JLabel();
     /** Label showing the current controller stop state. */
     private final JLabel stateLabel = new JLabel();
+    /** Separator between tempo and machine state. */
+    private final JSeparator statusSeparator = new JSeparator(
+            SwingConstants.VERTICAL);
+    /** Separator before the contextual breakpoint hint. */
+    private final JSeparator breakpointSeparator = new JSeparator(
+            SwingConstants.VERTICAL);
     /** Label hinting at breakpoint handling. */
     private final JLabel breakpointHint = new JLabel();
 
@@ -127,8 +136,12 @@ public final class MachineControls extends JPanel {
         settings.add(tempoCaption);
         settings.add(tempoSlider);
         settings.add(tempoLabel);
+        settings.add(statusSeparator);
         settings.add(stateLabel);
+        settings.add(breakpointSeparator);
         settings.add(breakpointHint);
+        breakpointSeparator.setVisible(false);
+        breakpointHint.setVisible(false);
         add(settings, BorderLayout.SOUTH);
 
         stepButton.addActionListener(event -> controller.step());
@@ -194,8 +207,17 @@ public final class MachineControls extends JPanel {
         resetButton.setToolTipText(messages.get("control.reset.tip"));
         tempoCaption.setText(messages.get("control.tempo"));
         tempoSlider.setToolTipText(messages.get("control.tempo.tip"));
+        stateLabel.setFont(stateLabel.getFont().deriveFont(Font.BOLD));
         breakpointHint.setText(messages.get("control.breakpoint.hint"));
         updateTempoLabel();
+    }
+
+    /** Shows the breakpoint hint only while the disassembly tab is active. */
+    void setBreakpointHintVisible(boolean visible) {
+        breakpointHint.setVisible(visible);
+        breakpointSeparator.setVisible(visible);
+        revalidate();
+        repaint();
     }
 
     private void updateTempoLabel() {

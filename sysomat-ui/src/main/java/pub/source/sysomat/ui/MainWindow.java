@@ -266,22 +266,29 @@ public class MainWindow extends JFrame {
         item.setDisplayedMnemonicIndex(index);
     }
 
-    /** Reserves initial height for the event log and gives the rest to the views. */
-    private static final class MainSplitPane extends JSplitPane {
+    /**
+     * Reserves an initial height for the event log and gives the rest to the views.
+     */
+    static final class MainSplitPane extends JSplitPane {
         private static final long serialVersionUID = 1L;
-        private static final int EVENT_LOG_HEIGHT = 160;
+        private static final int EMPTY_EVENT_LOG_HEIGHT = 60;
+        private static final int POPULATED_EVENT_LOG_HEIGHT = 160;
 
+        private final int initialEventLogHeight;
         private boolean initialLayout = true;
 
-        MainSplitPane(JComponent machineViews, JComponent eventPanel) {
+        MainSplitPane(JComponent machineViews, JComponent eventPanel,
+                int eventCount) {
             super(VERTICAL_SPLIT, machineViews, eventPanel);
+            initialEventLogHeight = eventCount == 0
+                    ? EMPTY_EVENT_LOG_HEIGHT : POPULATED_EVENT_LOG_HEIGHT;
         }
 
         @Override
         public void doLayout() {
             if (initialLayout && getHeight() > 0) {
-                setDividerLocation(Math.max(0, getHeight() - EVENT_LOG_HEIGHT
-                        - getDividerSize()));
+                setDividerLocation(Math.max(0, getHeight()
+                        - initialEventLogHeight - getDividerSize()));
                 initialLayout = false;
             }
             super.doLayout();
@@ -291,6 +298,11 @@ public class MainWindow extends JFrame {
     private void buildContent() {
         controls = new MachineControls(model, controller);
         machineViews = new MachineViews(model, controller.getEventModel());
+        machineViews.addTabSelectionListener(event ->
+                controls.setBreakpointHintVisible(
+                        machineViews.isDisassemblyTabSelected()));
+        controls.setBreakpointHintVisible(
+                machineViews.isDisassemblyTabSelected());
         machineViews.setBreakpointHandler(controller::toggleBreakpoint);
         machineViews.setKeyboardInputHandler(controller::injectKeyboardInput);
         machineViews.setMemoryLabActionHandler(
@@ -311,7 +323,8 @@ public class MainWindow extends JFrame {
         controller.setExecutionGuard(this::prepareEditorProgram);
         eventPanel = new EventPanel(model, controller.getEventModel());
 
-        JSplitPane split = new MainSplitPane(machineViews, eventPanel);
+        JSplitPane split = new MainSplitPane(machineViews, eventPanel,
+                controller.getEventModel().size());
         split.setResizeWeight(0.75);
         split.setContinuousLayout(true);
 

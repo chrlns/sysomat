@@ -23,6 +23,8 @@ import java.util.Locale;
 import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JSeparator;
 import javax.swing.JSlider;
 import javax.swing.KeyStroke;
 import org.junit.jupiter.api.DisplayName;
@@ -136,6 +138,34 @@ class MachineControlsTest {
     }
 
     @Test
+    @DisplayName("status facts are separated and breakpoint hint is contextual")
+    void statusFactsAreSeparatedAndHintIsContextual() throws Exception {
+        AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
+                TestMachines.sampleLoader());
+        try (MachineController controller = new MachineController(
+                model.getLoader())) {
+            MachineControls panel = new MachineControls(model, controller);
+            JLabel state = label(panel, "Pausiert");
+            JLabel hint = label(panel,
+                    "Klick in die Disassembly schaltet einen Haltepunkt");
+            assertTrue(state.getFont().isBold());
+            assertEquals(2,
+                    SwingTestSupport.find(panel, JSeparator.class).size());
+            assertFalse(hint.isVisible());
+
+            panel.setBreakpointHintVisible(true);
+            assertTrue(hint.isVisible());
+            panel.setBreakpointHintVisible(false);
+            assertFalse(hint.isVisible());
+
+            model.setLocale(Locale.ENGLISH);
+            panel.applyTexts();
+            assertEquals("Click the disassembly to toggle a breakpoint",
+                    hint.getText());
+        }
+    }
+
+    @Test
     @DisplayName("tempo slider uses a logarithmic scale with exact endpoints")
     void tempoMappingIsLogarithmic() {
         assertEquals(0, MachineControls.sliderValue(1));
@@ -214,6 +244,13 @@ class MachineControlsTest {
         Action action = panel.getActionMap().get(actionKey);
         assertNotNull(action, "missing keyboard action " + keyStroke);
         action.actionPerformed(null);
+    }
+
+    private static JLabel label(MachineControls panel, String text) {
+        return SwingTestSupport.find(panel, JLabel.class).stream()
+                .filter(label -> text.equals(label.getText()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("missing label " + text));
     }
 
     private static JButton button(MachineControls panel, String text) {

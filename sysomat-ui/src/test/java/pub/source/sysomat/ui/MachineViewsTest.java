@@ -88,6 +88,23 @@ class MachineViewsTest {
     }
 
     @Test
+    @DisplayName("disassembly selection is observable for contextual controls")
+    void disassemblySelectionIsObservable() {
+        MachineViews views = germanViews();
+        int[] changes = {0};
+        views.addTabSelectionListener(event -> changes[0]++);
+        assertFalse(views.isDisassemblyTabSelected());
+
+        tabsOf(views).setSelectedIndex(4);
+        assertTrue(views.isDisassemblyTabSelected());
+        assertEquals(1, changes[0]);
+
+        tabsOf(views).setSelectedIndex(0);
+        assertFalse(views.isDisassemblyTabSelected());
+        assertEquals(2, changes[0]);
+    }
+
+    @Test
     @DisplayName("machine tabs use the hover-stable delegate")
     void machineTabsUseStableHoverDelegate() {
         assertTrue(tabsOf(germanViews()) instanceof HoverStableTabbedPane);
