@@ -1,6 +1,6 @@
 // Benchmark harness for the TeaVM WasmGC spike (issue #115).
 //
-// Compares the JAVASCRIPT and WEBASSEMBLY_GC targets of sysomat-teavm-spike,
+// Compares the JAVASCRIPT and WEBASSEMBLY_GC targets of sysomat-teavm-bench,
 // both compiled with the same TeaVM version, in the same Node.js process
 // (startup is measured in fresh child processes). Node.js 22+ is required
 // for WebAssembly GC support.

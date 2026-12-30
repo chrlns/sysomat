@@ -8,7 +8,7 @@
  *
  * SPDX-License-Identifier: EUPL-1.2
  */
-package pub.source.sysomat.spike;
+package pub.source.sysomat.bench;
 
 import org.teavm.jso.JSExport;
 import pub.source.sysomat.lang.Assembler;

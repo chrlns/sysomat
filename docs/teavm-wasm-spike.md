@@ -42,13 +42,13 @@ triggers; see sections 6.7, 6.8, and 8.
 
 ## 2. Architecture
 
-The spike adds one new module, `sysomat-teavm-spike`, which is
+The spike adds one new module, `sysomat-teavm-bench`, which is
 **deliberately not listed in the parent `pom.xml` `<modules>`**: the
 production build (`mvn -q verify`) is untouched, and the prototype cannot
 leak into the fat JAR or the Swing UI. The module contains:
 
 ```
-sysomat-teavm-spike/
+sysomat-teavm-bench/
   pom.xml                         pins TeaVM 0.17.1, profiles js + wasm-gc
   src/main/java/pub/source/sysomat/spike/SpikeFacade.java
   src/main/web/index.html         minimal demo UI (vanilla JS, no libraries)
@@ -85,7 +85,7 @@ independent TeaVM 0.14.1 pin; nothing existing was modified.
 </properties>
 <!-- profile wasm-gc, teavm-maven-plugin: -->
 <configuration>
-  <mainClass>pub.source.sysomat.spike.SpikeFacade</mainClass>
+  <mainClass>pub.source.sysomat.bench.SpikeFacade</mainClass>
   <targetDirectory>${project.build.directory}/teavm-wasm</targetDirectory>
   <targetFileName>sysomat-spike.wasm</targetFileName>
   <targetType>WEBASSEMBLY_GC</targetType>
@@ -100,7 +100,7 @@ independent TeaVM 0.14.1 pin; nothing existing was modified.
 
 The JS target uses the same plugin with `<targetType>JAVASCRIPT</targetType>`
 and `<targetFileName>sysomat-spike.js</targetFileName>`. Both profiles are
-in `sysomat-teavm-spike/pom.xml`.
+in `sysomat-teavm-bench/pom.xml`.
 
 ## 3. Build and run (exact commands)
 
@@ -112,26 +112,26 @@ ships V8 with WasmGC enabled).
 mvn -q install -DskipTests
 
 # 2. Build both spike targets with TeaVM 0.17.1:
-mvn -f sysomat-teavm-spike/pom.xml -q process-classes -Pjs,wasm-gc
+mvn -f sysomat-teavm-bench/pom.xml -q process-classes -Pjs,wasm-gc
 
 # Artifacts:
-#   sysomat-teavm-spike/target/teavm-js/sysomat-spike.js
-#   sysomat-teavm-spike/target/teavm-wasm/sysomat-spike.wasm
-#   sysomat-teavm-spike/target/teavm-wasm/sysomat-spike.wasm-runtime.js
+#   sysomat-teavm-bench/target/teavm-js/sysomat-spike.js
+#   sysomat-teavm-bench/target/teavm-wasm/sysomat-spike.wasm
+#   sysomat-teavm-bench/target/teavm-wasm/sysomat-spike.wasm-runtime.js
 
 # 3. Run the benchmark (correctness check + all workloads, Markdown to stdout):
-node sysomat-teavm-spike/src/main/web/benchmark.mjs \
-  sysomat-teavm-spike/target/teavm-js \
-  sysomat-teavm-spike/target/teavm-wasm
+node sysomat-teavm-bench/src/main/web/benchmark.mjs \
+  sysomat-teavm-bench/target/teavm-js \
+  sysomat-teavm-bench/target/teavm-wasm
 
 # 4. Probe JS/Wasm boundary behavior (copies, conversions, error cases):
-node sysomat-teavm-spike/src/main/web/interop-probe.mjs \
-  sysomat-teavm-spike/target/teavm-js \
-  sysomat-teavm-spike/target/teavm-wasm
+node sysomat-teavm-bench/src/main/web/interop-probe.mjs \
+  sysomat-teavm-bench/target/teavm-js \
+  sysomat-teavm-bench/target/teavm-wasm
 
 # 5. Assemble and run the browser demo:
-sysomat-teavm-spike/scripts/run-demo.sh
-cd sysomat-teavm-spike/target/demo
+sysomat-teavm-bench/scripts/run-demo.sh
+cd sysomat-teavm-bench/target/demo
 python3 -m http.server 8080
 # open http://localhost:8080/ in a WasmGC-capable browser
 # (Chrome/Edge 119+, Firefox 120+, Safari 18+)
@@ -538,23 +538,23 @@ non-goals).
    module is not in the reactor). Note: in a font-less environment the
    pre-existing Swing UI tests fail with "Fontconfig head is null";
    that is unrelated to this spike (no existing file was modified).
-2. `mvn -q install -DskipTests && mvn -f sysomat-teavm-spike/pom.xml -q process-classes -Pjs,wasm-gc`
+2. `mvn -q install -DskipTests && mvn -f sysomat-teavm-bench/pom.xml -q process-classes -Pjs,wasm-gc`
    — both targets build; artifacts listed in section 3 appear.
-3. `node sysomat-teavm-spike/src/main/web/benchmark.mjs sysomat-teavm-spike/target/teavm-js sysomat-teavm-spike/target/teavm-wasm`
+3. `node sysomat-teavm-bench/src/main/web/benchmark.mjs sysomat-teavm-bench/target/teavm-js sysomat-teavm-bench/target/teavm-wasm`
    — prints the correctness table (all "yes") and all benchmark tables.
    For variance-aware numbers, repeat four times and compare means:
    ```sh
    for i in 1 2 3 4; do
-     node sysomat-teavm-spike/src/main/web/benchmark.mjs \
-       sysomat-teavm-spike/target/teavm-js \
-       sysomat-teavm-spike/target/teavm-wasm > bench-run$i.md
+     node sysomat-teavm-bench/src/main/web/benchmark.mjs \
+       sysomat-teavm-bench/target/teavm-js \
+       sysomat-teavm-bench/target/teavm-wasm > bench-run$i.md
    done
    ```
    The harness prints CPU/Node/environment info in the report header;
    compare primarily the relative JS-vs-WasmGC values measured on your
    own machine, not the absolute sandbox figures in this report.
-4. `sysomat-teavm-spike/scripts/run-demo.sh`, then serve
-   `sysomat-teavm-spike/target/demo` with any static file server and open
+4. `sysomat-teavm-bench/scripts/run-demo.sh`, then serve
+   `sysomat-teavm-bench/target/demo` with any static file server and open
    it in a browser: load each backend, assemble & load the default
    program, run it, watch "Hello World" appear in the console panel and
    the register view change; try the latency probe on both backends.

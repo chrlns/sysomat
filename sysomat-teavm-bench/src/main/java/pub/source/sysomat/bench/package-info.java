@@ -15,4 +15,4 @@
  * demo and a Node benchmark harness. Prototype code, deliberately not
  * part of the parent reactor; see docs/teavm-wasm-spike.md.
  */
-package pub.source.sysomat.spike;
+package pub.source.sysomat.bench;

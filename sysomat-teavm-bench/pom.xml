@@ -10,8 +10,8 @@
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
-  <artifactId>sysomat-teavm-spike</artifactId>
-  <name>Sys-O-Mat TeaVM WasmGC Spike</name>
+  <artifactId>sysomat-teavm-bench</artifactId>
+  <name>Sys-O-Mat TeaVM WasmGC Bench</name>
   <description>
     Investigative spike for issue #115: TeaVM 0.17.x WEBASSEMBLY_GC vertical
     slice with a minimal browser demo and JS/WasmGC benchmark. This module is
@@ -86,7 +86,7 @@
                 </goals>
                 <phase>process-classes</phase>
                 <configuration>
-                  <mainClass>pub.source.sysomat.spike.SpikeFacade</mainClass>
+                  <mainClass>pub.source.sysomat.bench.SpikeFacade</mainClass>
                   <targetDirectory>${project.build.directory}/teavm-js</targetDirectory>
                   <targetFileName>sysomat-spike.js</targetFileName>
                   <targetType>JAVASCRIPT</targetType>
@@ -115,7 +115,7 @@
                 </goals>
                 <phase>process-classes</phase>
                 <configuration>
-                  <mainClass>pub.source.sysomat.spike.SpikeFacade</mainClass>
+                  <mainClass>pub.source.sysomat.bench.SpikeFacade</mainClass>
                   <targetDirectory>${project.build.directory}/teavm-wasm</targetDirectory>
                   <targetFileName>sysomat-spike.wasm</targetFileName>
                   <targetType>WEBASSEMBLY_GC</targetType>
