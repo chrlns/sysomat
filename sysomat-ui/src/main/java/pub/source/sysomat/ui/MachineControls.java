@@ -121,22 +121,20 @@ public final class MachineControls extends JPanel {
         this.controller = controller;
         setLayout(new BorderLayout());
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        buttons.add(stepButton);
-        buttons.add(microStepButton);
-        buttons.add(runButton);
-        buttons.add(pauseButton);
-        buttons.add(resetButton);
-        add(buttons, BorderLayout.CENTER);
-
-        JPanel tempoPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        tempoPanel.add(tempoCaption);
-        tempoPanel.add(tempoSlider);
-        tempoPanel.add(tempoLabel);
-        add(tempoPanel, BorderLayout.EAST);
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        controls.add(stepButton);
+        controls.add(microStepButton);
+        controls.add(runButton);
+        controls.add(pauseButton);
+        controls.add(resetButton);
+        controls.add(new JSeparator(SwingConstants.VERTICAL));
+        controls.add(tempoCaption);
+        controls.add(tempoSlider);
+        controls.add(tempoLabel);
+        controls.add(stateLabel);
+        add(controls, BorderLayout.NORTH);
 
         JPanel status = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        status.add(stateLabel);
         status.add(breakpointSeparator);
         status.add(breakpointHint);
         breakpointSeparator.setVisible(false);

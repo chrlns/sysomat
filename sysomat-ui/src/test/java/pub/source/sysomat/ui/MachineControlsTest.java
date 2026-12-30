@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import pub.source.sysomat.lang.Loader;
 import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.util.Locale;
@@ -90,8 +91,8 @@ class MachineControlsTest {
     }
 
     @Test
-    @DisplayName("tempo controls sit beside execution buttons")
-    void tempoControlsSitBesideExecutionButtons() throws Exception {
+    @DisplayName("execution, tempo and state controls are grouped on the left")
+    void executionTempoAndStateControlsAreGroupedOnTheLeft() throws Exception {
         AppModel model = new AppModel(Locale.GERMAN, Theme.WORKBENCH,
                 TestMachines.sampleLoader());
         try (MachineController controller = new MachineController(
@@ -100,19 +101,20 @@ class MachineControlsTest {
             BorderLayout layout = (BorderLayout) panel.getLayout();
             JButton step = button(panel, "Schritt");
             JSlider tempo = SwingTestSupport.find(panel, JSlider.class).get(0);
+            JLabel state = label(panel, "Pausiert");
 
-            assertEquals(BorderLayout.CENTER,
+            assertEquals(BorderLayout.NORTH,
                     layout.getConstraints(step.getParent()));
-            assertEquals(BorderLayout.EAST,
-                    layout.getConstraints(tempo.getParent()));
-            assertEquals(BorderLayout.SOUTH,
-                    layout.getConstraints(label(panel, "Pausiert").getParent()));
+            assertEquals(step.getParent(), tempo.getParent());
+            assertEquals(step.getParent(), state.getParent());
+            FlowLayout controlsLayout = (FlowLayout) step.getParent().getLayout();
+            assertEquals(FlowLayout.LEFT, controlsLayout.getAlignment());
 
             panel.setSize(1000, 100);
             panel.doLayout();
             step.getParent().doLayout();
-            tempo.getParent().doLayout();
             assertTrue(tempo.getX() > step.getX());
+            assertTrue(state.getX() > tempo.getX());
             assertTrue(tempo.getX() + tempo.getWidth() <= panel.getWidth());
         }
     }
@@ -178,7 +180,7 @@ class MachineControlsTest {
             JLabel hint = label(panel,
                     "Klick in die Disassembly schaltet einen Haltepunkt");
             assertTrue(state.getFont().isBold());
-            assertEquals(1,
+            assertEquals(2,
                     SwingTestSupport.find(panel, JSeparator.class).size());
             assertFalse(hint.isVisible());
 
