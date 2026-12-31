@@ -314,6 +314,14 @@ public final class SessionStore {
         if (length < 0 || length > maximum) {
             throw new IllegalArgumentException("implausible byte array length");
         }
+        // Reject before allocating: a length prefix larger than the
+        // remaining input would force a huge allocation followed by EOF
+        // (mirror MachineSnapshot.readByteArray hardening, issue #11).
+        if (length > in.available()) {
+            throw new IllegalArgumentException(
+                    "truncated byte array: length " + length
+                            + " exceeds remaining " + in.available());
+        }
         byte[] value = new byte[length];
         in.readFully(value);
         return value;

@@ -27,6 +27,11 @@ import java.util.List;
  *
  * <p>Because the console sits behind MMIO, ring-3 code can write it with
  * ordinary stores even though {@code out} is privileged.</p>
+ *
+ * <p>The output buffer is a bounded ring buffer ({@link #MAX_OUTPUT_CHARS}
+ * entries). When full, the oldest characters are dropped and {@link
+ * #getOverflowCount()} increases, preventing unbounded heap growth from
+ * a guest that spins on console output (AGENTS.md section 3.3).</p>
  */
 public class ConsoleDevice implements Device {
 
@@ -38,10 +43,20 @@ public class ConsoleDevice implements Device {
     /** The status value meaning "ready". */
     public static final int STATUS_READY = 1;
 
+    /**
+     * Maximum number of characters retained in the output buffer.
+     * 64K characters is far beyond typical console output for teaching
+     * exercises while bounding heap growth.
+     */
+    public static final int MAX_OUTPUT_CHARS = 65536;
+
     private static final int PORT_BASE = 0x60;
     private static final int MMIO_BASE = 0xF0001000;
 
-    private final List<Integer> output = new ArrayList<>();
+    private final int[] buffer = new int[MAX_OUTPUT_CHARS];
+    private int head = 0;
+    private int size = 0;
+    private long overflowCount = 0;
 
     /**
      * Creates a console with an empty output buffer.
@@ -104,7 +119,16 @@ public class ConsoleDevice implements Device {
     public void writeRegister(int index, int value) {
         switch (index) {
             case REG_DATA:
-                output.add(value & 0xFF);
+                if (size < MAX_OUTPUT_CHARS) {
+                    buffer[(head + size) % MAX_OUTPUT_CHARS] = value & 0xFF;
+                    size++;
+                } else {
+                    // Buffer full: drop oldest (ring buffer) and count
+                    // the overflow so the loss is visible.
+                    buffer[head] = value & 0xFF;
+                    head = (head + 1) % MAX_OUTPUT_CHARS;
+                    overflowCount++;
+                }
                 break;
             case REG_STATUS:
                 // read-only
@@ -122,38 +146,68 @@ public class ConsoleDevice implements Device {
     }
 
     /**
-     * The characters written to the console so far.
+     * The characters currently retained in the output buffer.
      *
-     * @return an unmodifiable view of the output buffer: the written
-     *         characters, each 0..255, in write order
+     * <p>When the buffer has overflowed, this returns the most recent
+     * {@link #MAX_OUTPUT_CHARS} characters; earlier characters were
+     * dropped. Use {@link #getOverflowCount()} to detect loss.</p>
+     *
+     * @return an unmodifiable list of the retained characters, each
+     *         0..255, in write order
      */
     public List<Integer> getOutput() {
-        return Collections.unmodifiableList(output);
+        List<Integer> result = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            result.add(buffer[(head + i) % MAX_OUTPUT_CHARS]);
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    /**
+     * The number of characters dropped because the buffer was full.
+     *
+     * @return the overflow counter (0 when no characters were dropped)
+     */
+    public long getOverflowCount() {
+        return overflowCount;
     }
 
     /**
      * Replaces the output buffer (snapshot restore, task T5.4).
      *
+     * <p>If {@code values} exceeds {@link #MAX_OUTPUT_CHARS}, only the
+     * most recent characters are retained and the overflow counter is
+     * increased accordingly.</p>
+     *
      * @param values the characters written so far, in order;
      *               {@code null} clears the buffer
      */
     public void restoreOutput(List<Integer> values) {
-        output.clear();
-        if (values != null) {
-            output.addAll(values);
+        head = 0;
+        size = 0;
+        overflowCount = 0;
+        if (values == null) {
+            return;
+        }
+        int start = Math.max(0, values.size() - MAX_OUTPUT_CHARS);
+        if (start > 0) {
+            overflowCount = start;
+        }
+        for (int i = start; i < values.size(); i++) {
+            buffer[size++] = values.get(i) & 0xFF;
         }
     }
 
     /**
-     * The output buffer as text, one Latin-1 character per byte. Useful
-     * for assertions and for the UI later.
+     * The retained output buffer as text, one Latin-1 character per
+     * byte. Useful for assertions and for the UI later.
      *
-     * @return the written characters as a string
+     * @return the retained characters as a string
      */
     public String getOutputText() {
-        StringBuilder text = new StringBuilder(output.size());
-        for (int character : output) {
-            text.append((char) character);
+        StringBuilder text = new StringBuilder(size);
+        for (int i = 0; i < size; i++) {
+            text.append((char) buffer[(head + i) % MAX_OUTPUT_CHARS]);
         }
         return text.toString();
     }

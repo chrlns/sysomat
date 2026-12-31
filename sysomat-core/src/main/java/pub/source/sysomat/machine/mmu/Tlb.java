@@ -497,6 +497,10 @@ public class Tlb {
      */
     public void restoreEntry(int index, int vpn, int frame, int leafEntry,
             int leafAddress, boolean valid) {
+        if (index < 0 || index >= entries.length) {
+            throw new IllegalArgumentException(
+                    "TLB entry index out of range: " + index);
+        }
         entries[index].load(vpn, frame, leafEntry, leafAddress);
         entries[index].valid = valid;
     }
@@ -517,6 +521,11 @@ public class Tlb {
     public void restoreCounters(int restoredNextInsert, int restoredCr3,
             boolean restoredCr3Loaded, long restoredHits, long restoredMisses,
             long restoredFlushes, long restoredEvictions) {
+        if (restoredNextInsert < 0 || restoredNextInsert >= entries.length) {
+            throw new IllegalArgumentException(
+                    "TLB nextInsert out of range: " + restoredNextInsert
+                            + " (capacity " + entries.length + ")");
+        }
         nextInsert = restoredNextInsert;
         currentCr3 = restoredCr3;
         cr3Loaded = restoredCr3Loaded;

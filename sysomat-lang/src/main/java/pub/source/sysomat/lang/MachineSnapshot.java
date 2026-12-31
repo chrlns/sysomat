@@ -468,6 +468,11 @@ public final class MachineSnapshot {
                                 + ", machine " + tlb.getCapacity());
             }
             int nextInsert = in.readInt();
+            if (nextInsert < 0 || nextInsert >= capacity) {
+                throw new IllegalArgumentException(
+                        "TLB nextInsert out of range: " + nextInsert
+                                + " (capacity " + capacity + ")");
+            }
             int currentCr3 = in.readInt();
             boolean cr3Loaded = in.readBoolean();
             long hits = in.readLong();
