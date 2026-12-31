@@ -386,6 +386,9 @@ public class MainWindow extends JFrame {
     private void buildContent() {
         controls = new MachineControls(model, controller);
         machineViews = new MachineViews(model, controller.getEventModel());
+        // Route all internal refresh() calls through the controller read
+        // lock so machine reads never race run batches (issue #159).
+        machineViews.setRefreshWrapper(() -> controller.read(machineViews::refresh));
         machineViews.addTabSelectionListener(event ->
                 controls.setBreakpointHintVisible(
                         machineViews.isDisassemblyTabSelected()));

@@ -119,6 +119,11 @@ public final class MachineViews extends JPanel {
      *  row is clicked; defaults to a no-op. */
     private IntConsumer breakpointHandler = address -> { };
 
+    /** Wrapper for internal refresh() calls; defaults to direct refresh.
+     *  MainWindow sets this to run under the controller read lock
+     *  (issue #159: machine reads must not race run batches). */
+    private Runnable refreshWrapper = this::refresh;
+
     /** Shared recipient for physical keyboard and touch input. */
     private BiConsumer<Integer, Integer> keyboardInputHandler =
             (keyCode, character) -> { };
@@ -253,6 +258,18 @@ public final class MachineViews extends JPanel {
         applyTexts();
         refresh();
         applyCrtTheme();
+    }
+
+    /**
+     * Sets the wrapper used for all internal {@link #refresh()} calls.
+     * The main window installs a wrapper that runs under the controller
+     * read lock so machine reads never race run batches (issue #159).
+     *
+     * @param wrapper the refresh wrapper, or {@code null} to restore the
+     *        default direct refresh
+     */
+    public void setRefreshWrapper(Runnable wrapper) {
+        this.refreshWrapper = wrapper != null ? wrapper : this::refresh;
     }
 
     /**
@@ -537,7 +554,7 @@ public final class MachineViews extends JPanel {
     private void openDeviceHexdump(int address) {
         hexNavigation.showAddress(address, MemoryReader.AddressSpace.VIRTUAL);
         selectTab(GROUP_MEMORY, MEMORY_HEXDUMP);
-        refresh();
+        refreshWrapper.run();
     }
 
     private JPanel buildRegisterTab() {
@@ -704,7 +721,7 @@ public final class MachineViews extends JPanel {
         }
         rebindProject(loader);
         updateSystemDocuments(loader);
-        refresh();
+        refreshWrapper.run();
     }
 
     /** Rebinds tree, editor and system nodes after New or Load. */
@@ -997,7 +1014,7 @@ public final class MachineViews extends JPanel {
             follow.addActionListener(event -> {
                 if (follow.isSelected()) {
                     setAddressSpace(MemoryReader.AddressSpace.VIRTUAL);
-                    refresh();
+                    refreshWrapper.run();
                 }
             });
         }
@@ -1076,7 +1093,7 @@ public final class MachineViews extends JPanel {
             invalid = false;
             error.setText(" ");
             showAddress(value, selectedSpace);
-            refresh();
+            refreshWrapper.run();
         }
 
         private static Integer parseAddress(String text) {
