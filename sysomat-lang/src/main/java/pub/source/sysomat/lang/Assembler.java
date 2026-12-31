@@ -189,6 +189,11 @@ public final class Assembler {
                         AssemblerException.Reason.UNEXPECTED_TOKEN,
                         "a line must start with a label or a mnemonic");
             }
+            if (first.text.equalsIgnoreCase("equ")) {
+                throw new AssemblerException(i + 1,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        "equ requires a label: 'name: equ expression'");
+            }
             if (pos + 1 < tokens.size() && tokens.get(pos + 1).kind == KIND_IDENT
                     && tokens.get(pos + 1).text.equalsIgnoreCase("equ")) {
                 line.keyword = "equ";
@@ -270,6 +275,12 @@ public final class Assembler {
                                 AssemblerException.Reason.INVALID_EXPRESSION,
                                 "hex number without digits");
                     }
+                    if (digits.length() > 8) {
+                        throw new AssemblerException(lineNumber,
+                                AssemblerException.Reason.VALUE_OUT_OF_RANGE,
+                                "hex literal exceeds 32 bits: " + digits.length()
+                                        + " digits");
+                    }
                     tokens.add(new Token(KIND_NUMBER, line.substring(start, pos),
                             (int) Long.parseLong(digits, 16), lineNumber));
                 } else {
@@ -277,8 +288,16 @@ public final class Assembler {
                     while (pos < line.length() && Character.isDigit(line.charAt(pos))) {
                         pos++;
                     }
-                    tokens.add(new Token(KIND_NUMBER, line.substring(start, pos),
-                            Integer.parseInt(line.substring(start, pos)), lineNumber));
+                    String digits = line.substring(start, pos);
+                    int value;
+                    try {
+                        value = Integer.parseInt(digits);
+                    } catch (NumberFormatException e) {
+                        throw new AssemblerException(lineNumber,
+                                AssemblerException.Reason.VALUE_OUT_OF_RANGE,
+                                "decimal literal out of 32-bit range: " + digits);
+                    }
+                    tokens.add(new Token(KIND_NUMBER, digits, value, lineNumber));
                 }
             } else if (",+-*/():[]".indexOf(c) >= 0) {
                 tokens.add(new Token(KIND_PUNCT, String.valueOf(c), 0, lineNumber));
@@ -470,6 +489,11 @@ public final class Assembler {
     private void advance(RawLine line, Layout layout, String section)
             throws AssemblerException {
         if (line.keyword.equals("org")) {
+            if (line.operands.size() != 1) {
+                throw new AssemblerException(line.number,
+                        AssemblerException.Reason.INVALID_DIRECTIVE,
+                        "org expects exactly one operand");
+            }
             List<Token> operand = line.operands.get(0);
             // Every int bit pattern names an unsigned 32-bit address. This
             // also permits symbolic kernel addresses such as base+16.
@@ -966,6 +990,11 @@ public final class Assembler {
             ByteSegment target = section.equals(".text") ? text
                     : section.equals(".data") ? data : shared;
             if (line.keyword.equals("org")) {
+                if (line.operands.size() != 1) {
+                    throw new AssemblerException(line.number,
+                            AssemblerException.Reason.INVALID_DIRECTIVE,
+                            "org expects exactly one operand");
+                }
                 int value = evalTokens(line.operands.get(0), layout, false);
                 if (section.equals(".text")) {
                     textCounter = value;
