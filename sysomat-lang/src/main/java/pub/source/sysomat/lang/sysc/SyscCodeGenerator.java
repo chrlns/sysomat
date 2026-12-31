@@ -717,6 +717,19 @@ public final class SyscCodeGenerator {
             return;
         }
 
+        // Logical operators short-circuit: emitLogic evaluates each
+        // operand at most once. Dispatch before the eager two-operand
+        // prelude below, which would otherwise evaluate both sides
+        // twice (issue #146).
+        if (op == BinaryOp.LOGIC_AND) {
+            emitLogic(binary, true);
+            return;
+        }
+        if (op == BinaryOp.LOGIC_OR) {
+            emitLogic(binary, false);
+            return;
+        }
+
         emitExpression(left);
         emitExprInstruction("push eax", binary);
         emitExpression(right);
@@ -770,13 +783,8 @@ public final class SyscCodeGenerator {
                 emitComparison(binary, op, leftPointer,
                         isU32(leftType) || isU32(rightType));
                 break;
-            case LOGIC_AND:
-                emitLogic(binary, true);
-                break;
-            case LOGIC_OR:
             default:
-                emitLogic(binary, false);
-                break;
+                throw new IllegalStateException("unhandled binary op: " + op);
         }
     }
 
