@@ -669,7 +669,17 @@ public class Kernel implements UpcallGateway {
         }
         Process current = table.getRunning();
         if (current != null) {
-            int cause = frame.hasErrorCode() ? frame.getErrorCode() : vector;
+            int cause;
+            if (frame.hasErrorCode()) {
+                cause = frame.getErrorCode();
+            } else if (vector == 0) {
+                // #DE has vector 0 and no error code; without a sentinel
+                // the termination is indistinguishable from exit(0)
+                // (AGENTS.md section 4.6 requires a visible cause).
+                cause = -1;
+            } else {
+                cause = vector;
+            }
             terminate(current, cause, vector);
         }
         dispatchNext(frame);

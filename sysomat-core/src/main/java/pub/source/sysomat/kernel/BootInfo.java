@@ -174,6 +174,9 @@ public class BootInfo {
      * @return the page-directory base, 0 when the process does not exist
      */
     public int getCr3(int pid) {
+        if (pid < 1 || pid > getMaxProcesses()) {
+            throw new IllegalArgumentException("pid out of range: " + pid);
+        }
         return memory.readWord(FRAME + CR3_TABLE + pid * 4);
     }
 }

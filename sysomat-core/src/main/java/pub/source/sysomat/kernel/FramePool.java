@@ -59,7 +59,9 @@ public class FramePool {
         this.frameCount = frameCount;
         this.allocated = new boolean[frameCount];
         for (int i = 0; i < frameCount; i++) {
-            freeFrames.addLast(firstFrame + i * 0x1000);
+            // Long arithmetic avoids int overflow for large pools
+            // (same pattern as indexOf, issue #105).
+            freeFrames.addLast((int) (firstFrame + (long) i * 0x1000));
         }
     }
 
@@ -120,7 +122,7 @@ public class FramePool {
         if (index < 0 || index >= frameCount) {
             throw new IllegalArgumentException("frame index out of range: " + index);
         }
-        return firstFrame + index * 0x1000;
+        return (int) (firstFrame + (long) index * 0x1000);
     }
 
     /**
