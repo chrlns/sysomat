@@ -323,4 +323,13 @@ class SyscCodegenTest {
         assertTrue(!asm.contains("sar eax, 2"), "pointer difference must not use sar: " + asm);
         assertTrue(!asm.contains("sar eax, 1"), "pointer difference must not use sar: " + asm);
     }
+
+    @Test
+    void generateWithoutAnalyzeThrows() throws Exception {
+        // Issue #208: generate() must enforce the documented contract that
+        // the unit was analyzed first.
+        SyscUnit unit = new SyscParser("int main() { return 0; }").parseUnit();
+        assertThrows(SyscException.class, () -> SyscCodeGenerator.generate(unit));
+        assertThrows(SyscException.class, () -> SyscCodeGenerator.generate(unit, false));
+    }
 }

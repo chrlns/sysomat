@@ -22,6 +22,7 @@ public final class SyscUnit {
     private final List<SyscGlobal> globals;
     private final List<SyscFunction> functions;
     private final List<SyscStruct> structs;
+    private boolean analyzed;
 
     /**
      * Creates a compilation unit without struct declarations.
@@ -72,5 +73,26 @@ public final class SyscUnit {
      */
     public List<SyscStruct> getStructs() {
         return structs;
+    }
+
+    /**
+     * Whether {@link SyscAnalyzer} has analyzed this unit. Code generation
+     * requires an analyzed unit because it reads analysis types from the
+     * expression nodes.
+     *
+     * @return {@code true} if the unit has been analyzed
+     */
+    public boolean isAnalyzed() {
+        return analyzed;
+    }
+
+    /**
+     * Marks this unit as analyzed. Called by {@link SyscAnalyzer} after a
+     * successful analysis pass.
+     *
+     * @param analyzed whether the unit has been analyzed
+     */
+    public void setAnalyzed(boolean analyzed) {
+        this.analyzed = analyzed;
     }
 }

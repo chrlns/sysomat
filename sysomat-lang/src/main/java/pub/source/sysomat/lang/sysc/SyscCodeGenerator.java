@@ -110,6 +110,9 @@ public final class SyscCodeGenerator {
      *         {@code __shared} global
      */
     public static String generate(SyscUnit unit, boolean emitStart) throws SyscException {
+        if (!unit.isAnalyzed()) {
+            throw new SyscException("Unit was not analyzed; call SyscAnalyzer.analyze() first", 0, 0);
+        }
         SyscCodeGenerator generator = new SyscCodeGenerator();
         for (SyscGlobal global : unit.getGlobals()) {
             generator.globals.put(global.getName(), global);
