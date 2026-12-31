@@ -184,8 +184,7 @@ class MachineSnapshotModuleValidationTest {
         int processes = cursor.readInt();
         cursor.skip(processes * 15 * Integer.BYTES);
         int timings = cursor.readInt();
-        cursor.skip(timings * (4 * Integer.BYTES + 3 * Long.BYTES
-                + 2 * Integer.BYTES));
+        cursor.skip(timings * (2 * Integer.BYTES + 7 * Long.BYTES));
         cursor.skip(4 * Integer.BYTES);
 
         layout.sharedCountOffset = cursor.position();

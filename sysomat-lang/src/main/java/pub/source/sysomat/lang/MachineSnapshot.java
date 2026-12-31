@@ -95,8 +95,8 @@ public final class MachineSnapshot {
     private static final int MIN_RAM_SIZE = 1024 * 1024;
     /** Bytes in one serialized process record (15 integers). */
     private static final int PROCESS_RECORD_BYTES = 15 * 4;
-    /** Bytes in one serialized timing record. */
-    private static final int TIMING_RECORD_BYTES = 3 * 4 + 3 * 8 + 2 * 4;
+    /** Bytes in one serialized timing record (pid, 6 longs, dispatchCount, sinceMark). */
+    private static final int TIMING_RECORD_BYTES = 2 * 4 + 7 * 8;
 
     private static boolean isSessionVersion(int version) {
         return version == LEGACY_SESSION_VERSION
@@ -270,14 +270,14 @@ public final class MachineSnapshot {
             out.writeInt(timings.size());
             for (ProcessTiming timing : timings) {
                 out.writeInt(timing.getPid());
-                out.writeInt(timing.getSubmittedAt());
-                out.writeInt(timing.getFirstDispatchAt());
-                out.writeInt(timing.getFinishedAt());
+                out.writeLong(timing.getSubmittedAt());
+                out.writeLong(timing.getFirstDispatchAt());
+                out.writeLong(timing.getFinishedAt());
                 out.writeLong(timing.getRunTicks());
                 out.writeLong(timing.getWaitTicks());
                 out.writeLong(timing.getBlockedTicks());
                 out.writeInt(timing.getDispatchCount());
-                out.writeInt(timing.getSinceMark());
+                out.writeLong(timing.getSinceMark());
             }
             // scheduler rotation (round robin only). For a session with a
             // guest scheduler, retain the fallback's rotation as well.
@@ -533,9 +533,9 @@ public final class MachineSnapshot {
             for (int i = 0; i < timingCount; i++) {
                 int pid = in.readInt();
                 loader.getKernel().getTimingTracker().restoreTiming(pid,
-                        in.readInt(), in.readInt(), in.readInt(),
                         in.readLong(), in.readLong(), in.readLong(),
-                        in.readInt(), in.readInt());
+                        in.readLong(), in.readLong(), in.readLong(),
+                        in.readInt(), in.readLong());
             }
 
             int lastPicked = in.readInt();

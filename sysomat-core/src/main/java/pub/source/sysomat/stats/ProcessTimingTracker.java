@@ -55,7 +55,7 @@ public class ProcessTimingTracker {
      * @param pid         the process identifier
      * @param logicalTime the current logical time
      */
-    public void submitted(int pid, int logicalTime) {
+    public void submitted(int pid, long logicalTime) {
         timingFor(pid).submitted(logicalTime);
     }
 
@@ -69,7 +69,7 @@ public class ProcessTimingTracker {
      * @param wasReady    whether the process waited in the ready state
      *                    before this dispatch
      */
-    public void dispatched(int pid, int logicalTime, boolean wasReady) {
+    public void dispatched(int pid, long logicalTime, boolean wasReady) {
         timingFor(pid).dispatched(logicalTime, wasReady);
     }
 
@@ -79,7 +79,7 @@ public class ProcessTimingTracker {
      * @param pid         the process identifier
      * @param logicalTime the current logical time
      */
-    public void leftRunning(int pid, int logicalTime) {
+    public void leftRunning(int pid, long logicalTime) {
         timingFor(pid).leftRunning(logicalTime);
     }
 
@@ -89,7 +89,7 @@ public class ProcessTimingTracker {
      * @param pid         the process identifier
      * @param logicalTime the current logical time
      */
-    public void becameReady(int pid, int logicalTime) {
+    public void becameReady(int pid, long logicalTime) {
         timingFor(pid).becameReady(logicalTime);
     }
 
@@ -99,7 +99,7 @@ public class ProcessTimingTracker {
      * @param pid         the process identifier
      * @param logicalTime the current logical time
      */
-    public void finished(int pid, int logicalTime) {
+    public void finished(int pid, long logicalTime) {
         timingFor(pid).finished(logicalTime);
     }
 
@@ -116,9 +116,9 @@ public class ProcessTimingTracker {
      * @param dispatchCount   number of dispatches
      * @param sinceMark       logical time of the last state change
      */
-    public void restoreTiming(int pid, int submittedAt, int firstDispatchAt,
-            int finishedAt, long runTicks, long waitTicks, long blockedTicks,
-            int dispatchCount, int sinceMark) {
+    public void restoreTiming(int pid, long submittedAt, long firstDispatchAt,
+            long finishedAt, long runTicks, long waitTicks, long blockedTicks,
+            int dispatchCount, long sinceMark) {
         timingFor(pid).restoreAll(submittedAt, firstDispatchAt, finishedAt,
                 runTicks, waitTicks, blockedTicks, dispatchCount, sinceMark);
     }

@@ -210,7 +210,7 @@ public class Kernel implements UpcallGateway {
     public Process addProcess(ProcessContext context) {
         Process process = table.add(context);
         bootInfo.setCr3(process.getPid(), context.getCr3());
-        timing.submitted(process.getPid(), (int) cpu.getLogicalTime());
+        timing.submitted(process.getPid(), cpu.getLogicalTime());
         return process;
     }
 
@@ -252,7 +252,7 @@ public class Kernel implements UpcallGateway {
                 && current.getState() != ProcessState.TERMINATED) {
             captureInto(current, frame);
             current.setState(ProcessState.READY);
-            timing.leftRunning(current.getPid(), (int) cpu.getLogicalTime());
+            timing.leftRunning(current.getPid(), cpu.getLogicalTime());
         }
         int oldCr3 = registers.getCr3();
         target.getContext().applyTo(registers);
@@ -268,7 +268,7 @@ public class Kernel implements UpcallGateway {
         // timer can wake sleeping processes (section 4.6).
         int resumedEflags = target.getContext().getEflags() | Registers.FLAG_IF;
         registers.setEflags(resumedEflags);
-        timing.dispatched(target.getPid(), (int) cpu.getLogicalTime(),
+        timing.dispatched(target.getPid(), cpu.getLogicalTime(),
                 target.getState() == ProcessState.READY);
         target.setState(ProcessState.RUNNING);
         table.setRunning(target);
@@ -306,12 +306,12 @@ public class Kernel implements UpcallGateway {
             throw new IllegalArgumentException("process must not be null");
         }
         if (process.getState() == ProcessState.RUNNING) {
-            timing.leftRunning(process.getPid(), (int) cpu.getLogicalTime());
+            timing.leftRunning(process.getPid(), cpu.getLogicalTime());
         }
         process.setState(ProcessState.TERMINATED);
         process.setExitCode(exitCode);
         process.setFaultVector(faultVector);
-        timing.finished(process.getPid(), (int) cpu.getLogicalTime());
+        timing.finished(process.getPid(), cpu.getLogicalTime());
         if (table.getRunning() == process) {
             table.setRunning(null);
         }
@@ -583,7 +583,7 @@ public class Kernel implements UpcallGateway {
         captureInto(current, frame);
         current.setState(ProcessState.BLOCKED);
         current.setSleepTicks(ticks);
-        timing.leftRunning(current.getPid(), (int) cpu.getLogicalTime());
+        timing.leftRunning(current.getPid(), cpu.getLogicalTime());
         table.setRunning(null);
         dispatchNext(frame);
     }
@@ -597,7 +597,7 @@ public class Kernel implements UpcallGateway {
                 process.setSleepTicks(process.getSleepTicks() - 1);
                 if (process.getSleepTicks() == 0) {
                     process.setState(ProcessState.READY);
-                    timing.becameReady(process.getPid(), (int) cpu.getLogicalTime());
+                    timing.becameReady(process.getPid(), cpu.getLogicalTime());
                 }
             }
         }

@@ -30,15 +30,15 @@ package pub.source.sysomat.stats;
 public class ProcessTiming {
 
     private final int pid;
-    private int submittedAt = -1;
-    private int firstDispatchAt = -1;
-    private int finishedAt = -1;
+    private long submittedAt = -1;
+    private long firstDispatchAt = -1;
+    private long finishedAt = -1;
     private long runTicks;
     private long waitTicks;
     private long blockedTicks;
     private int dispatchCount;
     /** Logical time the process last became RUNNING or READY. */
-    private int sinceMark = -1;
+    private long sinceMark = -1;
 
     /**
      * Creates the timing record of one process. Package-private: records
@@ -58,7 +58,7 @@ public class ProcessTiming {
      *
      * @param logicalTime the current logical time
      */
-    void submitted(int logicalTime) {
+    void submitted(long logicalTime) {
         submittedAt = logicalTime;
         sinceMark = logicalTime;
     }
@@ -72,7 +72,7 @@ public class ProcessTiming {
      * @param wasReady    whether the process waited in the ready state
      *                    before this dispatch
      */
-    void dispatched(int logicalTime, boolean wasReady) {
+    void dispatched(long logicalTime, boolean wasReady) {
         if (wasReady) {
             waitTicks += logicalTime - sinceMark;
         }
@@ -89,7 +89,7 @@ public class ProcessTiming {
      *
      * @param logicalTime the current logical time
      */
-    void leftRunning(int logicalTime) {
+    void leftRunning(long logicalTime) {
         runTicks += logicalTime - sinceMark;
         sinceMark = logicalTime;
     }
@@ -101,7 +101,7 @@ public class ProcessTiming {
      *
      * @param logicalTime the current logical time
      */
-    void becameReady(int logicalTime) {
+    void becameReady(long logicalTime) {
         // The blocked period ends here: it counts as blocked, neither
         // as waiting nor as running; the mark restarts at wake-up.
         blockedTicks += logicalTime - sinceMark;
@@ -114,7 +114,7 @@ public class ProcessTiming {
      *
      * @param logicalTime the current logical time
      */
-    void finished(int logicalTime) {
+    void finished(long logicalTime) {
         if (finishedAt == -1) {
             finishedAt = logicalTime;
         }
@@ -132,10 +132,10 @@ public class ProcessTiming {
      * @param restoredDispatchCount   number of dispatches
      * @param restoredSinceMark       logical time of the last state change
      */
-    void restoreAll(int restoredSubmittedAt, int restoredFirstDispatchAt,
-            int restoredFinishedAt, long restoredRunTicks,
+    void restoreAll(long restoredSubmittedAt, long restoredFirstDispatchAt,
+            long restoredFinishedAt, long restoredRunTicks,
             long restoredWaitTicks, long restoredBlockedTicks,
-            int restoredDispatchCount, int restoredSinceMark) {
+            int restoredDispatchCount, long restoredSinceMark) {
         submittedAt = restoredSubmittedAt;
         firstDispatchAt = restoredFirstDispatchAt;
         finishedAt = restoredFinishedAt;
@@ -162,7 +162,7 @@ public class ProcessTiming {
      *
      * @return the logical time of submission, {@code -1} if unknown
      */
-    public int getSubmittedAt() {
+    public long getSubmittedAt() {
         return submittedAt;
     }
 
@@ -172,7 +172,7 @@ public class ProcessTiming {
      * @return the logical time of the first dispatch, {@code -1} if the
      *         process never ran
      */
-    public int getFirstDispatchAt() {
+    public long getFirstDispatchAt() {
         return firstDispatchAt;
     }
 
@@ -182,7 +182,7 @@ public class ProcessTiming {
      * @return the logical time of termination, {@code -1} while the
      *         process is alive
      */
-    public int getFinishedAt() {
+    public long getFinishedAt() {
         return finishedAt;
     }
 
@@ -200,7 +200,7 @@ public class ProcessTiming {
      *
      * @return the logical time the process last changed state
      */
-    public int getSinceMark() {
+    public long getSinceMark() {
         return sinceMark;
     }
 
