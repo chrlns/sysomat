@@ -37,7 +37,7 @@ full/realistic variant for future models.
 
 ### Build and run
 
-Requirements: JDK 21 or newer, Maven 3.9 or newer.
+Requirements: JDK 25 or newer, Maven 3.9 or newer.
 
 ```sh
 mvn -q verify                                # full build
