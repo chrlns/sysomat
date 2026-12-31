@@ -1777,6 +1777,12 @@ public class Loader {
         long regionBase = KERNEL_MODULE_VA & 0xFFFFFFFFL;
         long regionEnd = MMIO_BASE & 0xFFFFFFFFL;
         int sharedDirectoryIndex = (SHARED_VA >>> 22) & 0x3FF;
+        // Collect all pages claimed by private segments to detect
+        // segment-vs-segment and segment-vs-stack overlap (issue #153).
+        java.util.Set<Long> claimedPages = new java.util.HashSet<>();
+        long stackBottom = (STACK_TOP_VA - (long) stackPages * Mmu.PAGE_SIZE)
+                & 0xFFFFFFFFL;
+        long stackTop = STACK_TOP_VA & 0xFFFFFFFFL;
         Segment sharedDeclaration = null;
         for (Segment segment : program.getSegments()) {
             if ((segment.getFlags() & Segment.FLAG_SHARED) != 0) {
@@ -1806,6 +1812,12 @@ public class Loader {
                 throw new IllegalArgumentException(
                         "process segment overlaps the reserved kernel module region");
             }
+            // Segment-vs-stack overlap: the stack is mapped after the
+            // segments and would silently overwrite segment PTEs.
+            if (start < stackTop && stackBottom < end) {
+                throw new IllegalArgumentException(
+                        "process segment overlaps the user stack range");
+            }
             long pageStart = start & ~Mmu.OFFSET_MASK;
             long pageEnd = (end + Mmu.OFFSET_MASK) & ~Mmu.OFFSET_MASK;
             for (long page = pageStart; page < pageEnd; page += Mmu.PAGE_SIZE) {
@@ -1815,6 +1827,13 @@ public class Loader {
                                 && directoryIndex == sharedDirectoryIndex)) {
                     throw new IllegalArgumentException(
                             "process segment overlaps a shared page table");
+                }
+                // Segment-vs-segment overlap: a later mapSegment would
+                // silently overwrite an earlier PTE, leaking frames.
+                if (!claimedPages.add(page)) {
+                    throw new IllegalArgumentException(
+                            "process segments overlap at page 0x"
+                                    + Long.toHexString(page));
                 }
             }
         }
