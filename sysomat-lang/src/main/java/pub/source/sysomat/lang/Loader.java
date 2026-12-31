@@ -1391,13 +1391,31 @@ public class Loader {
 
     /**
      * Restores the shared IDT and park page frames (snapshot restore).
+     * Each frame is validated for basic sanity: {@code -1} is allowed for
+     * legacy snapshots where the machine was not loaded; otherwise the
+     * frame must be page-aligned and within the physical RAM range.
+     * Allocator-based validation is deliberately omitted because the
+     * allocator state is restored after this call (issue #194).
      *
      * @param restoredIdtFrame  the IDT page frame
      * @param restoredParkFrame the park page frame
      */
     public void restoreSharedPages(int restoredIdtFrame, int restoredParkFrame) {
+        validateSharedFrame(restoredIdtFrame, "IDT page");
+        validateSharedFrame(restoredParkFrame, "park page");
         idtFrame = restoredIdtFrame;
         parkFrame = restoredParkFrame;
+    }
+
+    private void validateSharedFrame(int frame, String description) {
+        if (frame == -1) {
+            return; // legacy snapshot: machine was not loaded
+        }
+        if (frame < FIRST_FRAME || frame >= allocator.limit
+                || (frame & Mmu.OFFSET_MASK) != 0) {
+            throw new IllegalArgumentException(
+                    "invalid restored " + description + ": " + frame);
+        }
     }
 
     /** Restores and validates the optional user-shared page after a snapshot. */

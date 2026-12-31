@@ -364,6 +364,7 @@ public class T386SxCpu implements Cpu {
         pendingInterrupts.clear();
         if (vectors != null) {
             for (int vector : vectors) {
+                requireVector(vector);
                 pendingInterrupts.add(vector);
             }
         }

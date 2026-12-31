@@ -948,6 +948,20 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
                 info.swapSlot = in.readInt();
                 info.permissions = in.readInt();
                 info.pinned = in.readBoolean();
+                // Issue #194: validate restored frame/swapSlot semantically.
+                // frame must be -1 (swapped) or a non-negative page-aligned
+                // address; swapSlot must be -1 (not swapped) or within the
+                // swap device slot range.
+                if (info.frame < -1 || (info.frame >= 0
+                        && (info.frame & Mmu.OFFSET_MASK) != 0)) {
+                    throw new IllegalArgumentException(
+                            "invalid restored frame: " + info.frame);
+                }
+                if (info.swapSlot < -1
+                        || info.swapSlot >= swap.getSlotCount()) {
+                    throw new IllegalArgumentException(
+                            "invalid restored swap slot: " + info.swapSlot);
+                }
                 restoredPages.put(key, info);
             }
             ArrayDeque<PageKey> restoredOrder = new ArrayDeque<>();
