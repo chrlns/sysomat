@@ -24,10 +24,14 @@ A simulated computer (processor with MMU, memory, and devices) is the common fou
 sysomat-core : machine and default operating system, headless, pure Java
 sysomat-lang : assembler, loader, SysC compiler (depends only on core)
 sysomat-ui   : Swing user interface, thin layer over core and lang
+sysomat-web  : browser adapter (TeaVM 0.17.1 WasmGC, issue #101)
 sysomat-dist : fat JAR and start scripts
 ```
 
-Core packages: `machine`, `machine.cpu`, `machine.mmu`, `machine.devices`, `machine.interrupts`, `kernel`, `scheduler`, `stats`; in `sysomat-lang`: `lang`, `lang.sysc`.
+`sysomat-teavm-bench` is a standalone benchmark spike, excluded from
+the Maven reactor and CI (see `docs/teavm.md`).
+
+Core packages: `machine`, `machine.cpu`, `machine.mmu`, `machine.devices`, `machine.interrupts`, `kernel`, `scheduler`, `stats`; in `sysomat-lang`: `lang`, `lang.sysc`, `lang.teavm`; in `sysomat-web`: `web`, `web.teavm`.
 
 ### 3.2 Strict layers
 

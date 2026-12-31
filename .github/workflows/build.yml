@@ -28,3 +28,7 @@ jobs:
         run: mvn -q -DskipTests install
       - name: Check Javadoc with warnings as errors
         run: mvn clean javadoc:javadoc -Dmaven.javadoc.failOnWarnings=true
+      - name: Install xvfb for display-backed smoke tests
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Run GUI smoke test
+        run: ./scripts/smoke-gui.sh
