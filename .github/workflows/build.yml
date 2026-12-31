@@ -22,6 +22,8 @@ jobs:
           cache: maven
       - name: Verify project
         run: mvn -q verify
+      - name: Verify core/lang TeaVM translation
+        run: mvn -q -pl sysomat-core,sysomat-lang -am verify -Pteavm
       - name: Verify browser TeaVM translation
         run: mvn -q -pl sysomat-web -am -DskipTests package -Pweb-js
       - name: Install reactor artifacts for Javadoc
