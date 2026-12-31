@@ -156,6 +156,8 @@ public class Kernel implements UpcallGateway {
     /** The scratch page the upcall arrays live on; {@code -1} when unset. */
     private int upcallScratchVa = -1;
     private int upcallScratchPhys = -1;
+    /** Re-entrancy guard: true while a guest upcall is running (issue #162). */
+    private boolean upcallActive = false;
 
     /**
      * Creates the kernel, writes the boot-info header and clears the
@@ -953,7 +955,17 @@ public class Kernel implements UpcallGateway {
     private int runUpcall(int functionAddress, int[] argValues,
             int[] argArrayRefs, int[][] arrays, int budget)
             throws UpcallFailedException {
+        // Re-entrancy guard (issue #162): a setup page fault during an
+        // active upcall can trigger another upcall through the eviction
+        // path (page_victim guest module). Fail cleanly instead of
+        // recursing and corrupting the scratch page.
+        if (upcallActive) {
+            throw new UpcallFailedException(
+                    UpcallFailedException.Reason.RE_ENTRANT);
+        }
+        upcallActive = true;
         if (upcallScratchPhys < 0) {
+            upcallActive = false;
             throw new UpcallFailedException(
                     UpcallFailedException.Reason.NO_SCRATCH);
         }
@@ -962,10 +974,17 @@ public class Kernel implements UpcallGateway {
             arrayInts += array.length;
         }
         if (4 * arrayInts > Mmu.PAGE_SIZE) {
+            upcallActive = false;
             throw new UpcallFailedException(
                     UpcallFailedException.Reason.STACK_SPACE);
         }
-        UpcallMask mask = maskFaultVectors();
+        UpcallMask mask;
+        try {
+            mask = maskFaultVectors();
+        } catch (UpcallFailedException e) {
+            upcallActive = false;
+            throw e;
+        }
         int savedEax = registers.getEax();
         int savedEbx = registers.getEbx();
         int savedEcx = registers.getEcx();
@@ -1054,6 +1073,7 @@ public class Kernel implements UpcallGateway {
             registers.setIdtr(savedIdtr);
             registers.setCpl(savedCpl);
             unmaskFaultVectors(mask);
+            upcallActive = false;
         }
     }
 

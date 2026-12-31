@@ -721,11 +721,16 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             return -1;
         }
         int chosen = selectVictim(candidates);
-        for (int i = chosen; i < candidates.size(); i++) {
+        // Try all candidates with wrap-around starting at the chosen
+        // index (issue #161). Remove from loadedOrder only after
+        // evictPage succeeds, so a failed eviction does not leak the
+        // frame out of the FIFO order.
+        for (int k = 0; k < candidates.size(); k++) {
+            int i = (chosen + k) % candidates.size();
             PageKey victim = candidates.get(i);
-            loadedOrder.remove(victim);
             int freed = evictPage(victim, faultAddress, errorCode);
             if (freed >= 0) {
+                loadedOrder.remove(victim);
                 return pool.acquire();
             }
         }

@@ -37,7 +37,9 @@ public class UpcallFailedException extends RuntimeException {
         /** The argument arrays do not fit the scratch page. */
         STACK_SPACE,
         /** The interrupted kernel stack could not be translated. */
-        KERNEL_STACK
+        KERNEL_STACK,
+        /** A nested upcall was attempted while one was already active. */
+        RE_ENTRANT
     }
 
     /** Serial version identifier for serialization. */
