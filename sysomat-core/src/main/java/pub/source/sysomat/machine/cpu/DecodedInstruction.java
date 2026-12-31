@@ -254,7 +254,7 @@ public final class DecodedInstruction {
             case OpCodes.JB:
             case OpCodes.JBE:
             case OpCodes.CALL:
-                return mnemonic + " " + (immFlag ? "rel " + hex(disp) : rmText());
+                return mnemonic + " " + (immFlag ? "rel " + hex(imm) : rmText());
             case OpCodes.RET:
                 return "ret";
             case OpCodes.INT:
@@ -270,9 +270,9 @@ public final class DecodedInstruction {
             case OpCodes.LIDT:
                 return mnemonic + " " + memText();
             case OpCodes.IN:
-                return "in eax, " + (countFromCl ? "dx" : hex(imm & 0xFF));
+                return "in eax, " + (immFlag ? hex(imm & 0xFF) : "dx");
             case OpCodes.OUT:
-                return "out " + (countFromCl ? "dx" : hex(imm & 0xFF)) + ", eax";
+                return "out " + (immFlag ? hex(imm & 0xFF) : "dx") + ", eax";
             default:
                 return "db 0x" + Integer.toHexString(opcode);
         }

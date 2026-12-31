@@ -1121,12 +1121,14 @@ public class T386SxCpu implements Cpu {
                     "invalid code selector in iret frame: 0x"
                             + Integer.toHexString(cs));
         }
+        // Read all frame values before mutating any register: a fault
+        // during the read must leave the machine in the pre-iret state
+        // (precise exception semantics, AGENTS.md section 4.3).
+        int savedUserEsp = newCpl == 3 ? readMem(esp + 12, 4) : 0;
         writeRegister(RegisterId.EFLAGS, eflags);
         if (newCpl == 3) {
-            // Read the saved user stack before the ring switch: the
-            // frame lives on the kernel stack, which ring 3 cannot
+            // The frame lives on the kernel stack, which ring 3 cannot
             // access (task T6.5 exposed this ordering).
-            int savedUserEsp = readMem(esp + 12, 4);
             registers.setCpl(newCpl);
             writeRegister(RegisterId.ESP, savedUserEsp);
         } else {
@@ -1270,7 +1272,11 @@ public class T386SxCpu implements Cpu {
     private void deliverWithCascade(int vector, int errorCode, int returnEip,
             InterruptHandler syntheticHandler) {
         if (!deliver(vector, errorCode, returnEip, syntheticHandler)) {
-            if (!deliver(DF_VECTOR, 0, registers.getEip())) {
+            if (vector == DF_VECTOR) {
+                // A failed #DF delivery leaves the machine crashed
+                // (AGENTS.md section 4.3); do not retry #DF.
+                setState(CpuState.CRASHED);
+            } else if (!deliver(DF_VECTOR, 0, registers.getEip())) {
                 setState(CpuState.CRASHED);
             }
         }

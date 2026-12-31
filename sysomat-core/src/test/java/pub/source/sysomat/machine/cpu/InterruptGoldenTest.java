@@ -86,8 +86,8 @@ class InterruptGoldenTest extends GoldenTestBase {
                 "read [00003EEC] size=4 value=00001010",
                 "read [00003EF0] size=4 value=0000001B",
                 "read [00003EF4] size=4 value=00000202",
-                "reg EFLAGS 00000002 -> 00000202",
                 "read [00003EF8] size=4 value=00002F00",
+                "reg EFLAGS 00000002 -> 00000202",
                 "reg ESP 00003EEC -> 00002F00",
                 "reg EIP 00005000 -> 00001010");
         assertEquals(3, cpu.getRegisters().getCpl());
