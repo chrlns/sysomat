@@ -415,4 +415,11 @@ class SyscCodegenTest {
         assertEquals(1, runForExitCode(source),
                 "LHS of || must be evaluated exactly once, not twice");
     }
+
+    @Test
+    void generateWithoutAnalyzeThrows() throws Exception {
+        SyscUnit unit = new SyscParser("int main() { return 0; }").parseUnit();
+        assertThrows(SyscException.class, () -> SyscCodeGenerator.generate(unit));
+        assertThrows(SyscException.class, () -> SyscCodeGenerator.generate(unit, false));
+    }
 }
