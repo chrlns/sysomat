@@ -115,7 +115,7 @@ public final class SyscAnalyzer {
         if (type.getKind() == SyscType.Kind.VOID) {
             throw error("variable cannot be void", global.getLine(), global.getColumn());
         }
-        checkStructArrayStorage(type, global.getLine(), global.getColumn());
+        checkArrayStorage(type, global.getLine(), global.getColumn());
         SyscExpression initializer = global.getInitializer();
         if (initializer != null && type.isArray()) {
             throw error("arrays cannot be initialized in this language stage",
@@ -320,7 +320,7 @@ public final class SyscAnalyzer {
             throw error("variable cannot be void",
                     declaration.getLine(), declaration.getColumn());
         }
-        checkStructArrayStorage(type, declaration.getLine(), declaration.getColumn());
+        checkArrayStorage(type, declaration.getLine(), declaration.getColumn());
         SyscExpression initializer = declaration.getInitializer();
         if (initializer != null && type.getKind() == SyscType.Kind.STRUCT) {
             throw error("whole-struct initializers are not supported",
@@ -814,16 +814,32 @@ public final class SyscAnalyzer {
         }
     }
 
-    /** Rejects struct array sizes that overflow the generator's byte/slot math. */
-    private void checkStructArrayStorage(SyscType type, int line, int column)
+    /**
+     * Maximum number of elements in a single array declaration.
+     * Bounds both the generator's slot/byte math (int overflow at
+     * 4 * count) and the zero-data emission loop (OOM from a giant
+     * StringBuilder). 1M elements = 4 MiB for int arrays, far beyond
+     * typical teaching-exercise needs.
+     */
+    private static final int MAX_ARRAY_ELEMENTS = 1_000_000;
+
+    /** Rejects array sizes that overflow the generator's math or OOM the emitter. */
+    private void checkArrayStorage(SyscType type, int line, int column)
             throws SyscException {
-        if (!type.isArray() || type.arrayElement().getKind() != SyscType.Kind.STRUCT) {
+        if (!type.isArray()) {
             return;
         }
-        long bytes = (long) type.getArraySize() * type.arrayElement().byteSize();
-        if (bytes > Integer.MAX_VALUE - 3L) {
-            throw error("struct array byte size exceeds the supported storage range",
+        if (type.getArraySize() > MAX_ARRAY_ELEMENTS) {
+            throw error("array size " + type.getArraySize()
+                    + " exceeds the maximum of " + MAX_ARRAY_ELEMENTS + " elements",
                     line, column);
+        }
+        if (type.arrayElement().getKind() == SyscType.Kind.STRUCT) {
+            long bytes = (long) type.getArraySize() * type.arrayElement().byteSize();
+            if (bytes > Integer.MAX_VALUE - 3L) {
+                throw error("struct array byte size exceeds the supported storage range",
+                        line, column);
+            }
         }
     }
 
