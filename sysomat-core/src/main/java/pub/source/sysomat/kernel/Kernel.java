@@ -367,7 +367,11 @@ public class Kernel implements UpcallGateway {
     private void dispatchSyscall(TrapFrame frame, Registers regs) {
         Process current = table.getRunning();
         if (current == null) {
-            throw new IllegalStateException("syscall without a running process");
+            // A syscall without a running process is a kernel logic
+            // error. Signal it as a double fault so the CPU delivery
+            // cascade handles it (issue #157).
+            throw new DoubleFaultException(
+                    "syscall without a running process");
         }
         switch (regs.getEax()) {
             case SYS_EXIT:
@@ -664,7 +668,10 @@ public class Kernel implements UpcallGateway {
     private void onFault(int vector, TrapFrame frame) {
         if (!frame.isRingSwitch()) {
             // A fault in ring 0 is a kernel bug, not a process fault.
-            throw new IllegalStateException(
+            // Signal it as a double fault so the CPU delivery cascade
+            // handles it (issue #157: no RuntimeException may escape
+            // cpu.step(); AGENTS.md section 3.3).
+            throw new DoubleFaultException(
                     "exception " + vector + " in kernel mode");
         }
         Process current = table.getRunning();

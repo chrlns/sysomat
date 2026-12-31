@@ -35,7 +35,9 @@ public class UnservedPageFaultException extends RuntimeException {
         /** The page tables disagree with the handler's bookkeeping. */
         STATE_INCONSISTENT,
         /** The pool is empty and no loaded page can be evicted. */
-        NO_FREE_FRAMES
+        NO_FREE_FRAMES,
+        /** The swap device reported a failed page-in or page-out. */
+        SWAP_FAILURE
     }
 
     /** The typed reason why the fault could not be served. */

@@ -664,7 +664,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         int targetFrame = pool.acquire();
         boolean evicted = false;
         if (targetFrame < 0) {
-            targetFrame = evict();
+            targetFrame = evict(faultAddress, errorCode);
             if (targetFrame < 0) {
                 unserved(UnservedPageFaultException.Cause.NO_FREE_FRAMES,
                         faultAddress, errorCode);
@@ -674,8 +674,9 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         }
         int status = swap.pageIn(slot, targetFrame);
         if (status != SwapDevice.STATUS_OK) {
-            throw new IllegalStateException(
-                    "page in failed with swap status " + status);
+            unserved(UnservedPageFaultException.Cause.SWAP_FAILURE,
+                    faultAddress, errorCode);
+            return;
         }
         int newLeaf = (targetFrame & Mmu.FRAME_MASK)
                 | Mmu.ENTRY_PRESENT | Mmu.ENTRY_ACCESSED
@@ -714,7 +715,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
     }
 
     /** Evicts through the guest selector or the FIFO fallback. */
-    private int evict() {
+    private int evict(int faultAddress, int errorCode) {
         List<PageKey> candidates = collectCandidates();
         if (candidates.isEmpty()) {
             return -1;
@@ -723,7 +724,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         for (int i = chosen; i < candidates.size(); i++) {
             PageKey victim = candidates.get(i);
             loadedOrder.remove(victim);
-            int freed = evictPage(victim);
+            int freed = evictPage(victim, faultAddress, errorCode);
             if (freed >= 0) {
                 return pool.acquire();
             }
@@ -789,7 +790,7 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         }
     }
 
-    private int evictPage(PageKey key) {
+    private int evictPage(PageKey key, int faultAddress, int errorCode) {
         PageInfo victim = pages.get(key);
         if (victim == null || victim.pinned || victim.frame < 0) {
             return -1;
@@ -810,8 +811,9 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
         if ((victimLeaf & Mmu.ENTRY_DIRTY) != 0) {
             int status = swap.pageOut(victim.swapSlot, victim.frame);
             if (status != SwapDevice.STATUS_OK) {
-                throw new IllegalStateException(
-                        "page out failed with swap status " + status);
+                unserved(UnservedPageFaultException.Cause.SWAP_FAILURE,
+                        faultAddress, errorCode);
+                return -1;
             }
         }
         int swappedLeaf = (victim.swapSlot << 12) | Mmu.ENTRY_SWAPPED
