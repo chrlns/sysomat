@@ -76,6 +76,9 @@ public final class SyscCodeGenerator {
     private int stringCounter;
     private boolean currentFunctionIsHandler;
     private int currentInterruptVector = -1;
+    /** Maximum AST depth for code generation (issue #152). */
+    private static final int MAX_EMIT_DEPTH = 1000;
+    private int emitDepth;
 
     private SyscCodeGenerator() {
     }
@@ -609,6 +612,19 @@ public final class SyscCodeGenerator {
 
     /** Emits an expression; the result arrives in {@code eax}. */
     private void emitExpression(SyscExpression expression) {
+        if (++emitDepth > MAX_EMIT_DEPTH) {
+            emitDepth--;
+            throw new IllegalStateException("expression tree too deep (maximum "
+                    + MAX_EMIT_DEPTH + ") at line " + expression.getLine());
+        }
+        try {
+            emitExpressionInner(expression);
+        } finally {
+            emitDepth--;
+        }
+    }
+
+    private void emitExpressionInner(SyscExpression expression) {
         if (expression instanceof NumberLiteral) {
             NumberLiteral literal = (NumberLiteral) expression;
             emitExprInstruction("mov eax, " + formatConstant(literal.getValue()),

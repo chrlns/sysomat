@@ -63,6 +63,10 @@ public final class SyscParser {
     private final int[] lineStarts;
     private final Map<String, SyscStruct> structDefinitions = new LinkedHashMap<>();
     private int pos;
+    /** Maximum expression nesting depth (issue #152: prevents StackOverflowError). */
+    private static final int MAX_PARSE_DEPTH = 1000;
+    /** Current expression nesting depth for recursion guard. */
+    private int parseDepth;
 
     /**
      * Creates a parser for the given source. The source is tokenized
@@ -639,7 +643,17 @@ public final class SyscParser {
     // ------------------------------------------------------------------
 
     private SyscExpression parseExpression() throws SyscException {
-        return parseAssignment();
+        if (++parseDepth > MAX_PARSE_DEPTH) {
+            parseDepth--;
+            SyscToken t = peek();
+            throw error("expression nesting too deep (maximum "
+                    + MAX_PARSE_DEPTH + ")", t);
+        }
+        try {
+            return parseAssignment();
+        } finally {
+            parseDepth--;
+        }
     }
 
     private SyscExpression parseAssignment() throws SyscException {
@@ -758,25 +772,35 @@ public final class SyscParser {
     }
 
     private SyscExpression parseUnary() throws SyscException {
-        SyscToken start = peek();
-        UnaryOp op;
-        if (check(SyscToken.Kind.BANG)) {
-            op = UnaryOp.NOT;
-        } else if (check(SyscToken.Kind.MINUS)) {
-            op = UnaryOp.NEG;
-        } else if (check(SyscToken.Kind.TILDE)) {
-            op = UnaryOp.COMPLEMENT;
-        } else if (check(SyscToken.Kind.STAR)) {
-            op = UnaryOp.DEREF;
-        } else if (check(SyscToken.Kind.AMP)) {
-            op = UnaryOp.ADDRESS;
-        } else {
-            return parsePostfix();
+        if (++parseDepth > MAX_PARSE_DEPTH) {
+            parseDepth--;
+            SyscToken t = peek();
+            throw error("expression nesting too deep (maximum "
+                    + MAX_PARSE_DEPTH + ")", t);
         }
-        Unary unary = new Unary(op, parseUnary());
-        unary.setLine(start.getLine());
-        unary.setColumn(start.getColumn());
-        return unary;
+        try {
+            SyscToken start = peek();
+            UnaryOp op;
+            if (check(SyscToken.Kind.BANG)) {
+                op = UnaryOp.NOT;
+            } else if (check(SyscToken.Kind.MINUS)) {
+                op = UnaryOp.NEG;
+            } else if (check(SyscToken.Kind.TILDE)) {
+                op = UnaryOp.COMPLEMENT;
+            } else if (check(SyscToken.Kind.STAR)) {
+                op = UnaryOp.DEREF;
+            } else if (check(SyscToken.Kind.AMP)) {
+                op = UnaryOp.ADDRESS;
+            } else {
+                return parsePostfix();
+            }
+            Unary unary = new Unary(op, parseUnary());
+            unary.setLine(start.getLine());
+            unary.setColumn(start.getColumn());
+            return unary;
+        } finally {
+            parseDepth--;
+        }
     }
 
     private SyscExpression parsePostfix() throws SyscException {

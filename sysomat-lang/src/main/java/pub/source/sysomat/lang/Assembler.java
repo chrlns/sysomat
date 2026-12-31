@@ -55,6 +55,8 @@ public final class Assembler {
     private static final int KIND_IDENT = 0;
     private static final int KIND_NUMBER = 1;
     private static final int KIND_PUNCT = 2;
+    /** Maximum nesting depth for constant expressions (issue #152). */
+    private static final int MAX_EXPR_DEPTH = 1000;
 
     // Operand kinds of the parser.
     private static final int OP_REG = 0;
@@ -589,7 +591,7 @@ public final class Assembler {
                     "empty expression");
         }
         int[] pos = {0};
-        int value = evalExpr(tokens, pos, layout, partial);
+        int value = evalExpr(tokens, pos, layout, partial, 0);
         if (pos[0] != tokens.size()) {
             throw new AssemblerException(tokens.get(0).line,
                     AssemblerException.Reason.INVALID_EXPRESSION,
@@ -598,27 +600,33 @@ public final class Assembler {
         return value;
     }
 
-    private int evalExpr(List<Token> tokens, int[] pos, Layout layout, boolean partial)
-            throws AssemblerException {
-        int value = evalTerm(tokens, pos, layout, partial);
+    private int evalExpr(List<Token> tokens, int[] pos, Layout layout, boolean partial,
+            int depth) throws AssemblerException {
+        if (depth > MAX_EXPR_DEPTH) {
+            int line = pos[0] < tokens.size() ? tokens.get(pos[0]).line : 0;
+            throw new AssemblerException(line,
+                    AssemblerException.Reason.INVALID_EXPRESSION,
+                    "expression nesting too deep (maximum " + MAX_EXPR_DEPTH + ")");
+        }
+        int value = evalTerm(tokens, pos, layout, partial, depth);
         while (pos[0] < tokens.size()
                 && (tokens.get(pos[0]).isPunct("+") || tokens.get(pos[0]).isPunct("-"))) {
             boolean subtract = tokens.get(pos[0]).isPunct("-");
             pos[0]++;
-            int term = evalTerm(tokens, pos, layout, partial);
+            int term = evalTerm(tokens, pos, layout, partial, depth);
             value = subtract ? value - term : value + term;
         }
         return value;
     }
 
-    private int evalTerm(List<Token> tokens, int[] pos, Layout layout, boolean partial)
-            throws AssemblerException {
-        int value = evalFactor(tokens, pos, layout, partial);
+    private int evalTerm(List<Token> tokens, int[] pos, Layout layout, boolean partial,
+            int depth) throws AssemblerException {
+        int value = evalFactor(tokens, pos, layout, partial, depth);
         while (pos[0] < tokens.size()
                 && (tokens.get(pos[0]).isPunct("*") || tokens.get(pos[0]).isPunct("/"))) {
             boolean divide = tokens.get(pos[0]).isPunct("/");
             pos[0]++;
-            int factor = evalFactor(tokens, pos, layout, partial);
+            int factor = evalFactor(tokens, pos, layout, partial, depth);
             if (divide) {
                 if (factor == 0) {
                     throw new AssemblerException(tokens.get(0).line,
@@ -633,8 +641,14 @@ public final class Assembler {
         return value;
     }
 
-    private int evalFactor(List<Token> tokens, int[] pos, Layout layout, boolean partial)
-            throws AssemblerException {
+    private int evalFactor(List<Token> tokens, int[] pos, Layout layout, boolean partial,
+            int depth) throws AssemblerException {
+        if (depth > MAX_EXPR_DEPTH) {
+            int line = pos[0] < tokens.size() ? tokens.get(pos[0]).line : 0;
+            throw new AssemblerException(line,
+                    AssemblerException.Reason.INVALID_EXPRESSION,
+                    "expression nesting too deep (maximum " + MAX_EXPR_DEPTH + ")");
+        }
         if (pos[0] >= tokens.size()) {
             throw new AssemblerException(tokens.get(tokens.size() - 1).line,
                     AssemblerException.Reason.INVALID_EXPRESSION,
@@ -643,15 +657,15 @@ public final class Assembler {
         Token token = tokens.get(pos[0]);
         if (token.isPunct("+")) {
             pos[0]++;
-            return evalFactor(tokens, pos, layout, partial);
+            return evalFactor(tokens, pos, layout, partial, depth + 1);
         }
         if (token.isPunct("-")) {
             pos[0]++;
-            return -evalFactor(tokens, pos, layout, partial);
+            return -evalFactor(tokens, pos, layout, partial, depth + 1);
         }
         if (token.isPunct("(")) {
             pos[0]++;
-            int value = evalExpr(tokens, pos, layout, partial);
+            int value = evalExpr(tokens, pos, layout, partial, depth + 1);
             if (pos[0] >= tokens.size() || !tokens.get(pos[0]).isPunct(")")) {
                 throw new AssemblerException(token.line,
                         AssemblerException.Reason.INVALID_EXPRESSION,

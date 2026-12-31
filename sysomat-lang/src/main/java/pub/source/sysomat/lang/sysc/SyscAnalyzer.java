@@ -59,6 +59,9 @@ public final class SyscAnalyzer {
     private final Set<Integer> usedVectors = new HashSet<>();
     private SyscFunction currentFunction;
     private boolean currentFunctionHasValue;
+    /** Maximum AST depth for expression analysis (issue #152). */
+    private static final int MAX_ANALYZE_DEPTH = 1000;
+    private int analyzeDepth;
 
     private SyscAnalyzer() {
     }
@@ -357,9 +360,19 @@ public final class SyscAnalyzer {
      * @return the type of the expression, possibly {@code void}
      */
     private SyscType expressionType(SyscExpression expression) throws SyscException {
-        SyscType type = computeExpressionType(expression);
-        expression.setAnalysisType(type);
-        return type;
+        if (++analyzeDepth > MAX_ANALYZE_DEPTH) {
+            analyzeDepth--;
+            throw new SyscException("expression tree too deep (maximum "
+                    + MAX_ANALYZE_DEPTH + ")",
+                    expression.getLine(), expression.getColumn());
+        }
+        try {
+            SyscType type = computeExpressionType(expression);
+            expression.setAnalysisType(type);
+            return type;
+        } finally {
+            analyzeDepth--;
+        }
     }
 
     private SyscType computeExpressionType(SyscExpression expression)
