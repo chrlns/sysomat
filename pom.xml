@@ -22,6 +22,7 @@
   <modules>
     <module>sysomat-core</module>
     <module>sysomat-lang</module>
+    <module>sysomat-web</module>
     <module>sysomat-ui</module>
     <module>sysomat-dist</module>
   </modules>

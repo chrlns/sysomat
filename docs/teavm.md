@@ -92,3 +92,20 @@ utilities — but they pin the minimum TeaVM version.
 and binary-format serialization. These are in-memory streams without
 native bindings and are supported by TeaVM. Only `java.io.File` and
 `java.nio.file` are forbidden.
+
+## Production browser adapter (issue #101)
+
+The entries above remain translation smoke tests. The first production
+browser slice keeps its JavaScript-facing adapter in `sysomat-web`, rather
+than changing the core/lang APIs. `WebFacade` uses TeaVM 0.17.1 and the
+`web-js` profile in `sysomat-web/pom.xml`:
+
+```sh
+mvn -q -pl sysomat-web -am -DskipTests package -Pweb-js
+```
+
+This produces `sysomat-web/target/teavm-js/sysomat-web.js` and copies it
+into the static `target/classes/web/js/` directory during packaging. See
+[`web-ui.md`](web-ui.md) for the API contract, Swing parity scope, static
+demo commands, internationalization, and persistence plan. The existing
+core/lang `teavm` profile and its pinned version are unchanged.

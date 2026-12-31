@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!--
+  Sys-O-Mat browser UI, first slice for issue #101.
+  Static HTML/CSS/JavaScript only; the TeaVM adapter is loaded from js/.
+-->
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sys-O-Mat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>Sys-O-Mat</h1>
+      <p class="subtitle" data-i18n="app.subtitle"></p>
+    </div>
+    <label class="language-picker">
+      <span data-i18n="app.language"></span>
+      <select id="language" data-i18n-aria="app.language">
+        <option value="de">Deutsch</option>
+        <option value="en">English</option>
+      </select>
+    </label>
+  </header>
+
+  <main>
+    <section class="control-bar" data-i18n-aria="app.executionControls">
+      <div class="control-group execution-controls">
+        <button id="step" type="button" data-i18n="control.step" data-i18n-title="control.step.tip"></button>
+        <button id="run" type="button" data-i18n="control.run" data-i18n-title="control.run.tip"></button>
+        <button id="pause" type="button" data-i18n="control.pause" data-i18n-title="control.pause.tip"></button>
+        <button id="reset" type="button" data-i18n="control.reset" data-i18n-title="control.reset.tip"></button>
+      </div>
+      <div class="vertical-separator" aria-hidden="true"></div>
+      <div class="control-group tempo-controls">
+        <label for="tempo" data-i18n="control.tempo"></label>
+        <input id="tempo" type="range" min="0" max="1000" step="1" value="500"
+               data-i18n-title="control.tempo.tip">
+        <output id="tempoValue" for="tempo"></output>
+      </div>
+      <strong id="stateLabel" class="state-label"></strong>
+    </section>
+
+    <div id="backendStatus" class="status-line" role="status"></div>
+
+    <nav class="tabs" role="tablist" data-i18n-aria="app.views">
+      <button id="tab-editor" class="tab active" type="button" role="tab"
+              aria-selected="true" aria-controls="panel-editor" data-tab="editor"
+              data-i18n="tab.editor"></button>
+      <button id="tab-cpu" class="tab" type="button" role="tab"
+              aria-selected="false" aria-controls="panel-cpu" data-tab="cpu"
+              data-i18n="tab.cpu"></button>
+      <button id="tab-console" class="tab" type="button" role="tab"
+              aria-selected="false" aria-controls="panel-console" data-tab="console"
+              data-i18n="tab.console"></button>
+    </nav>
+
+    <section id="panel-editor" class="tab-panel active" role="tabpanel"
+             aria-labelledby="tab-editor">
+      <div class="editor-toolbar">
+        <label for="sourceLanguage">
+          <span data-i18n="editor.language"></span>
+          <select id="sourceLanguage">
+            <option value="assembler" data-i18n="editor.assembler"></option>
+            <option value="sysc" data-i18n="editor.sysc"></option>
+          </select>
+        </label>
+        <button id="check" type="button" data-i18n="editor.check"
+                data-i18n-title="editor.check.tip"></button>
+      </div>
+      <textarea id="source" spellcheck="false" data-i18n-aria="app.sourceCode"></textarea>
+      <div class="editor-meta">
+        <span id="sourceStatus"></span>
+      </div>
+      <div id="editorMessage" class="message" role="status" hidden></div>
+    </section>
+
+    <section id="panel-cpu" class="tab-panel" role="tabpanel"
+             aria-labelledby="tab-cpu" hidden>
+      <div class="cpu-meta">
+        <span><span data-i18n="cpu.cpuState"></span>: <strong id="cpuState"></strong></span>
+        <span><span data-i18n="cpu.logicalTime"></span>: <strong id="logicalTime"></strong></span>
+      </div>
+      <div class="table-scroll">
+        <table id="registers">
+          <thead>
+            <tr>
+              <th data-i18n="cpu.register"></th>
+              <th data-i18n="cpu.hex"></th>
+              <th data-i18n="cpu.decimal"></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="flags" data-i18n-aria="app.flags">
+        <span data-i18n="cpu.flags"></span>
+        <label><input id="flag-cf" type="checkbox" disabled> CF</label>
+        <label><input id="flag-zf" type="checkbox" disabled> ZF</label>
+        <label><input id="flag-sf" type="checkbox" disabled> SF</label>
+        <label><input id="flag-if" type="checkbox" disabled> IF</label>
+        <label><input id="flag-of" type="checkbox" disabled> OF</label>
+        <label><input id="flag-pg" type="checkbox" disabled> CR0.PG</label>
+      </div>
+    </section>
+
+    <section id="panel-console" class="tab-panel" role="tabpanel"
+             aria-labelledby="tab-console" hidden>
+      <div class="console-heading">
+        <span data-i18n="console.output"></span>
+        <span id="consoleStatus" class="console-status"></span>
+      </div>
+      <pre id="console" class="console" aria-live="polite"></pre>
+    </section>
+  </main>
+
+  <footer class="status-bar">
+    <span id="footerStatus" role="status"></span>
+  </footer>
+
+  <script src="js/sysomat-web.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>pub.source.sysomat</groupId>
+    <artifactId>sysomat-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>sysomat-web</artifactId>
+  <name>Sys-O-Mat Web UI</name>
+  <description>Client-side HTML/CSS/JavaScript UI and TeaVM adapter</description>
+
+  <properties>
+    <!-- The production adapter uses the Java 25-compatible TeaVM line.
+         Core/lang retain their own existing translation profile. -->
+    <teavm.web.version>0.17.1</teavm.web.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>pub.source.sysomat</groupId>
+      <artifactId>sysomat-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>pub.source.sysomat</groupId>
+      <artifactId>sysomat-lang</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-classlib</artifactId>
+      <version>${teavm.web.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-interop</artifactId>
+      <version>${teavm.web.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.teavm</groupId>
+      <artifactId>teavm-jso</artifactId>
+      <version>${teavm.web.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/web</directory>
+        <targetPath>web</targetPath>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <targetPath>web</targetPath>
+        <includes>
+          <include>i18n/web_messages_*.properties</include>
+        </includes>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <compilerArgs>
+            <arg>-Xlint:all</arg>
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>web-js</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.teavm</groupId>
+            <artifactId>teavm-maven-plugin</artifactId>
+            <version>${teavm.web.version}</version>
+            <executions>
+              <execution>
+                <id>teavm-web-js</id>
+                <phase>process-classes</phase>
+                <goals>
+                  <goal>compile</goal>
+                </goals>
+                <configuration>
+                  <mainClass>pub.source.sysomat.web.WebFacade</mainClass>
+                  <targetDirectory>${project.build.directory}/teavm-js</targetDirectory>
+                  <targetFileName>sysomat-web.js</targetFileName>
+                  <targetType>JAVASCRIPT</targetType>
+                  <minifying>false</minifying>
+                  <debugInformationGenerated>false</debugInformationGenerated>
+                  <sourceMapsGenerated>false</sourceMapsGenerated>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-resources-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution>
+                <id>copy-web-js</id>
+                <phase>prepare-package</phase>
+                <goals>
+                  <goal>copy-resources</goal>
+                </goals>
+                <configuration>
+                  <outputDirectory>${project.build.outputDirectory}/web/js</outputDirectory>
+                  <resources>
+                    <resource>
+                      <directory>${project.build.directory}/teavm-js</directory>
+                    </resource>
+                  </resources>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

@@ -31,6 +31,7 @@ full/realistic variant for future models.
 |---|---|
 | `sysomat-core` | Machine and default operating system, headless, pure Java |
 | `sysomat-lang` | Assembler, loader, SysC compiler |
+| `sysomat-web` | Static browser UI and TeaVM JavaScript adapter (issue #101, staged) |
 | `sysomat-ui` | Swing user interface, thin layer over core and lang |
 | `sysomat-dist` | Fat JAR and start scripts |
 
@@ -42,7 +43,8 @@ Requirements: JDK 21 or newer, Maven 3.9 or newer.
 mvn -q verify                                # full build
 mvn -q verify -Pteavm                        # full build + TeaVM translation check (core/lang)
 mvn -q -pl sysomat-core -am test             # test the kernel
-java -jar sysomat-dist/target/sysomat.jar    # start the application
+sysomat-web/scripts/run-demo.sh              # assemble the browser demo
+java -jar sysomat-dist/target/sysomat.jar    # start the Swing application
 ```
 
 ### Examples

@@ -1,0 +1,344 @@
+/* Sys-O-Mat browser UI: a small, dependency-free Swing-inspired theme. */
+
+:root {
+  color-scheme: light;
+  --background: #ececec;
+  --panel: #f7f7f7;
+  --foreground: #202020;
+  --muted: #626262;
+  --border: #b8b8b8;
+  --button: #f4f4f4;
+  --button-hover: #e4e4e4;
+  --accent: #315f85;
+  --error: #a32020;
+  --crt-background: #101b17;
+  --crt-foreground: #b8e6c1;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 1rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.language-picker,
+.editor-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--muted);
+}
+
+select,
+button,
+input {
+  font: inherit;
+}
+
+select {
+  padding: 0.25rem 0.4rem;
+  color: var(--foreground);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.8rem 1rem 1rem;
+}
+
+.control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.55rem;
+  padding: 0.45rem 0.55rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.vertical-separator {
+  align-self: stretch;
+  width: 1px;
+  min-height: 1.8rem;
+  margin: 0 0.2rem;
+  background: var(--border);
+}
+
+button {
+  min-height: 1.8rem;
+  padding: 0.25rem 0.65rem;
+  color: var(--foreground);
+  background: var(--button);
+  border: 1px solid #969696;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+button:disabled {
+  color: #888;
+  cursor: default;
+  opacity: 0.65;
+}
+
+.tempo-controls label {
+  color: var(--foreground);
+}
+
+#tempo {
+  width: 12rem;
+  accent-color: var(--accent);
+}
+
+#tempoValue {
+  min-width: 6.5rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.state-label {
+  margin-left: 0.25rem;
+  font-weight: 700;
+}
+
+.status-line {
+  min-height: 1.5rem;
+  padding: 0.35rem 0.2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.status-line.error,
+.message.error,
+.status-bar.error {
+  color: var(--error);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.15rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  min-height: 2rem;
+  padding: 0.35rem 0.8rem;
+  background: #e2e2e2;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+
+.tab.active {
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.tab-panel {
+  min-height: 24rem;
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-top: 0;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.55rem;
+}
+
+#source {
+  display: block;
+  width: 100%;
+  min-height: 22rem;
+  resize: vertical;
+  padding: 0.65rem;
+  color: #e6e6e6;
+  background: var(--crt-background);
+  border: 1px solid #26372f;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  tab-size: 4;
+}
+
+.editor-meta {
+  min-height: 1.5rem;
+  padding-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.message {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.cpu-meta,
+.flags,
+.console-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 0.65rem;
+  color: var(--muted);
+}
+
+.table-scroll {
+  overflow: auto;
+  border: 1px solid var(--border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.88rem;
+}
+
+th,
+td {
+  padding: 0.28rem 0.65rem;
+  border-bottom: 1px solid #dedede;
+  text-align: left;
+}
+
+th {
+  color: var(--muted);
+  background: #e8e8e8;
+  font-weight: 600;
+}
+
+td:nth-child(2),
+td:nth-child(3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.flags {
+  margin-top: 0.75rem;
+  color: var(--foreground);
+}
+
+.flags label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.flags input {
+  accent-color: var(--accent);
+}
+
+.console-heading {
+  justify-content: space-between;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.console-status {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.console {
+  min-height: 20rem;
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  color: var(--crt-foreground);
+  background: var(--crt-background);
+  border: 1px solid #26372f;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.status-bar {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.45rem 1rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 700px) {
+  .app-header,
+  .editor-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  #tempo {
+    width: 9rem;
+  }
+
+  main {
+    padding: 0.5rem;
+  }
+}
