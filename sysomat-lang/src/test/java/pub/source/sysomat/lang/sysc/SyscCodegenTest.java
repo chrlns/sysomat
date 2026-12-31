@@ -323,4 +323,96 @@ class SyscCodegenTest {
         assertTrue(!asm.contains("sar eax, 2"), "pointer difference must not use sar: " + asm);
         assertTrue(!asm.contains("sar eax, 1"), "pointer difference must not use sar: " + asm);
     }
+
+    // --- Issue #195: &&/|| short-circuit with side-effecting operands ---
+
+    @Test
+    void logicAndShortCircuitsWhenLeftIsFalse() throws Exception {
+        // Issue #195: && must skip the RHS when the LHS is false.
+        // f() increments the global counter; if it is called, the test fails.
+        String source = String.join("\n",
+                "int counter;",
+                "int f() { counter = counter + 1; return 1; }",
+                "int main() {",
+                "  int x = 0;",
+                "  if (x && f()) { return 9; }",
+                "  return counter;",
+                "}");
+        assertEquals(0, runForExitCode(source),
+                "f() must not be called when LHS of && is false");
+    }
+
+    @Test
+    void logicOrShortCircuitsWhenLeftIsTrue() throws Exception {
+        // Issue #195: || must skip the RHS when the LHS is true.
+        String source = String.join("\n",
+                "int counter;",
+                "int f() { counter = counter + 1; return 0; }",
+                "int main() {",
+                "  int x = 1;",
+                "  if (x || f()) { return counter; }",
+                "  return 9;",
+                "}");
+        assertEquals(0, runForExitCode(source),
+                "f() must not be called when LHS of || is true");
+    }
+
+    @Test
+    void logicAndEvaluatesRightOnceWhenLeftIsTrue() throws Exception {
+        // Issue #195: && must evaluate the RHS exactly once when LHS is true.
+        String source = String.join("\n",
+                "int counter;",
+                "int f() { counter = counter + 1; return 1; }",
+                "int main() {",
+                "  int x = 1;",
+                "  if (x && f()) { return counter; }",
+                "  return 9;",
+                "}");
+        assertEquals(1, runForExitCode(source),
+                "f() must be called exactly once when LHS of && is true");
+    }
+
+    @Test
+    void logicOrEvaluatesRightOnceWhenLeftIsFalse() throws Exception {
+        // Issue #195: || must evaluate the RHS exactly once when LHS is false.
+        String source = String.join("\n",
+                "int counter;",
+                "int f() { counter = counter + 1; return 1; }",
+                "int main() {",
+                "  int x = 0;",
+                "  if (x || f()) { return counter; }",
+                "  return 9;",
+                "}");
+        assertEquals(1, runForExitCode(source),
+                "f() must be called exactly once when LHS of || is false");
+    }
+
+    @Test
+    void logicAndDoesNotDoubleEvaluateOperands() throws Exception {
+        // Issue #146/#195: each operand of && is evaluated at most once.
+        // The LHS has a side effect; it must be evaluated exactly once.
+        String source = String.join("\n",
+                "int counter;",
+                "int g() { counter = counter + 1; return 1; }",
+                "int main() {",
+                "  if (g() && 1) { return counter; }",
+                "  return 9;",
+                "}");
+        assertEquals(1, runForExitCode(source),
+                "LHS of && must be evaluated exactly once, not twice");
+    }
+
+    @Test
+    void logicOrDoesNotDoubleEvaluateOperands() throws Exception {
+        // Issue #146/#195: each operand of || is evaluated at most once.
+        String source = String.join("\n",
+                "int counter;",
+                "int g() { counter = counter + 1; return 0; }",
+                "int main() {",
+                "  if (g() || 1) { return counter; }",
+                "  return 9;",
+                "}");
+        assertEquals(1, runForExitCode(source),
+                "LHS of || must be evaluated exactly once, not twice");
+    }
 }
