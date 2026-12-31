@@ -81,6 +81,7 @@ public final class SyscAnalyzer {
         for (SyscFunction function : unit.getFunctions()) {
             analyzer.analyzeFunction(function);
         }
+        unit.setAnalyzed(true);
     }
 
     // ------------------------------------------------------------------
