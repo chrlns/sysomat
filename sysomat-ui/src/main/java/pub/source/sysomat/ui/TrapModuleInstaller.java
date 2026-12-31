@@ -292,6 +292,7 @@ final class TrapModuleInstaller {
             String label) {
         boolean textSection = false;
         boolean inHandler = false;
+        boolean hasErrorCodeDiscard = false;
         for (ListingLine line : program.getListing().getLines()) {
             String text = line.getText();
             if ("section .text".equals(text)) {
@@ -329,12 +330,18 @@ final class TrapModuleInstaller {
                 continue;
             }
             String instruction = text.trim().toLowerCase(Locale.ROOT);
-            if (!instruction.equals("iret") && !instruction.equals("nop")
-                    && !instruction.equals("add esp, 4")) {
+            if (instruction.equals("add esp, 4")) {
+                hasErrorCodeDiscard = true;
+                continue;
+            }
+            if (!instruction.equals("iret") && !instruction.equals("nop")) {
                 return false;
             }
         }
-        return inHandler;
+        // A handler is "empty" only if it returns without discarding the
+        // error code. Vectors 8, 13, 14 push an error code that iret does
+        // not remove; add esp, 4 before iret is the correct minimal handler.
+        return inHandler && !hasErrorCodeDiscard;
     }
 
     private static int parseVector(String text) {

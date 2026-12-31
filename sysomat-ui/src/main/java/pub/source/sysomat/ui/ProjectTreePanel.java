@@ -423,7 +423,7 @@ final class ProjectTreePanel extends JPanel {
                             + "int* loaded_at, int* last_access, int* accessed) {\n"
                             + "    return 0;\n}\n";
                 case TRAP_HANDLER:
-                    return "__interrupt(14) void onFault() {\n}\n";
+                    return "__interrupt(14) void onFault() {\n    return;\n}\n";
                 case PROGRAM:
                     break;
                 default:
@@ -433,7 +433,7 @@ final class ProjectTreePanel extends JPanel {
         if (kind == ProjectModel.Kind.TRAP_HANDLER) {
             return "section .text\norg 0xE0000000\n"
                     + TrapModuleInstaller.ASSEMBLER_PREFIX
-                    + "14:\n    iret\n";
+                    + "14:\n    add esp, 4\n    iret\n";
         }
         ProgramEditorModel template = new ProgramEditorModel();
         template.newProgram(language);
