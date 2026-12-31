@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Sys-O-Mat browser UI, first slice for issue #101.
+  Sys-O-Mat browser UI, staged slices for issue #101.
   Static HTML/CSS/JavaScript only; the TeaVM adapter is loaded from js/.
 -->
 <html lang="de">
@@ -52,6 +52,9 @@
       <button id="tab-cpu" class="tab" type="button" role="tab"
               aria-selected="false" aria-controls="panel-cpu" data-tab="cpu"
               data-i18n="tab.cpu"></button>
+      <button id="tab-memory" class="tab" type="button" role="tab"
+              aria-selected="false" aria-controls="panel-memory" data-tab="memory"
+              data-i18n="tab.memory"></button>
       <button id="tab-console" class="tab" type="button" role="tab"
               aria-selected="false" aria-controls="panel-console" data-tab="console"
               data-i18n="tab.console"></button>
@@ -104,6 +107,27 @@
         <label><input id="flag-of" type="checkbox" disabled> OF</label>
         <label><input id="flag-pg" type="checkbox" disabled> CR0.PG</label>
       </div>
+    </section>
+
+    <section id="panel-memory" class="tab-panel" role="tabpanel"
+             aria-labelledby="tab-memory" hidden>
+      <div class="memory-toolbar">
+        <label class="memory-follow">
+          <input id="memoryFollow" type="checkbox">
+          <span data-i18n="memory.followEip"></span>
+        </label>
+        <label for="memorySpace" data-i18n="memory.addressSpace"></label>
+        <select id="memorySpace">
+          <option value="virtual" data-i18n="memory.virtual"></option>
+          <option value="physical" data-i18n="memory.physical"></option>
+        </select>
+        <label for="memoryAddress" data-i18n="memory.address"></label>
+        <input id="memoryAddress" type="text" value="0x00400000"
+               spellcheck="false" data-i18n-title="memory.address.tip">
+        <button id="memoryGo" type="button" data-i18n="memory.go"></button>
+        <span id="memoryError" class="message error" role="status" hidden></span>
+      </div>
+      <pre id="memoryRows" class="memory-rows" aria-live="polite"></pre>
     </section>
 
     <section id="panel-console" class="tab-panel" role="tabpanel"

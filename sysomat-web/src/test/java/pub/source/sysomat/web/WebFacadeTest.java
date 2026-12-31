@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import pub.source.sysomat.lang.Loader;
+
 /** Unit tests for the JavaScript-facing {@link WebFacade} adapter. */
 class WebFacadeTest {
 
@@ -82,5 +84,19 @@ class WebFacadeTest {
         String stoppedView = WebFacade.getMachineView();
         WebFacade.step();
         assertEquals(stoppedView, WebFacade.getMachineView());
+    }
+
+    @Test
+    void exposesReadOnlyMemoryRows() {
+        byte[] image = WebFacade.assemble(
+                "section .text\nstart:\n    db 1, 2, 3, 4\n");
+        assertTrue(WebFacade.loadProgram(image));
+
+        String row = WebFacade.getMemoryRows(Loader.TEXT_VA, 1,
+                WebFacade.ADDRESS_SPACE_VIRTUAL);
+
+        assertEquals("", WebFacade.getLastError());
+        assertTrue(row.startsWith("00400000  "), row);
+        assertTrue(row.contains("01 02 03 04"), row);
     }
 }

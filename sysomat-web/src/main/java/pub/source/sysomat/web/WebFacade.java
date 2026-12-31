@@ -27,7 +27,7 @@ import pub.source.sysomat.machine.cpu.Registers;
 import pub.source.sysomat.machine.cpu.T386SxCpu;
 
 /**
- * JavaScript-facing adapter for the first {@code sysomat-web} slice.
+ * JavaScript-facing adapter for the staged {@code sysomat-web} slices.
  *
  * <p>The adapter owns the machine lifecycle but contains no DOM or Swing
  * code. It exposes only primitives, strings, and byte arrays so the same
@@ -69,6 +69,10 @@ public final class WebFacade {
     public static final int REG_CPL = 13;
     /** Number of registers exposed by {@link #getMachineView()}. */
     public static final int REG_COUNT = 14;
+    /** Address-space selector for virtual memory observations. */
+    public static final int ADDRESS_SPACE_VIRTUAL = WebMemory.VIRTUAL;
+    /** Address-space selector for physical memory observations. */
+    public static final int ADDRESS_SPACE_PHYSICAL = WebMemory.PHYSICAL;
 
     private static Loader loader;
     private static String lastError = "";
@@ -295,6 +299,35 @@ public final class WebFacade {
     @JSExport
     public static String getConsoleText() {
         return loader == null ? "" : loader.getConsole().getOutputText();
+    }
+
+    /**
+     * Returns a read-only hexdump for the selected address space.
+     *
+     * <p>Each row contains the selected address, translated physical
+     * address, sixteen bytes and their ASCII rendering, separated by
+     * newlines. Unmapped bytes and invalid MMIO accesses are shown as
+     * dashes. Observation does not perform a guest memory access or update
+     * paging A/D bits.</p>
+     *
+     * @param baseAddress first address as a 32-bit pattern
+     * @param rowCount number of rows, from zero through 4096
+     * @param addressSpace {@link #ADDRESS_SPACE_VIRTUAL} or
+     *        {@link #ADDRESS_SPACE_PHYSICAL}
+     * @return formatted rows, or an empty string without a machine or on error
+     */
+    @JSExport
+    public static String getMemoryRows(int baseAddress, int rowCount,
+            int addressSpace) {
+        try {
+            if (loader == null) {
+                return "";
+            }
+            lastError = "";
+            return WebMemory.rows(loader, baseAddress, rowCount, addressSpace);
+        } catch (RuntimeException e) {
+            return fail(e, "");
+        }
     }
 
     /**

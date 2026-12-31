@@ -1,22 +1,26 @@
 # Sys-O-Mat browser UI
 
-Issue #101 is implemented in stages. The first slice adds a production
+Issue #101 is implemented in stages. The staged slices add a production
 `sysomat-web` module with a TeaVM JavaScript adapter and a static
-HTML/CSS/JavaScript frontend. It does not depend on the Swing UI, on the
+HTML/CSS/JavaScript frontend. They do not depend on the Swing UI, on the
 `sysomat-teavm-bench` prototype, or on external JavaScript libraries.
 
 ## Scope and Swing parity
 
-The Swing UI remains the reference for every web change. The first slice
-covers the editor/check/build workflow, basic execution controls, tempo and
-state display, registers/flags, and console output. It deliberately keeps
-the Swing control order and the logarithmic tempo range of 1–10,000
-instructions per second (default 100).
+The Swing UI remains the reference for every web change. The current
+slices cover the editor/check/build workflow, basic execution controls,
+tempo and state display, registers/flags, console output, and a read-only
+hexdump memory view. They deliberately keep the Swing control order and
+the logarithmic tempo range of 1–10,000 instructions per second (default
+100). The memory view supports virtual/physical navigation, EIP following,
+translated physical addresses, 16 bytes and ASCII per row, and dashed
+unmapped or invalid MMIO bytes.
 
 The following are explicit later-phase exceptions, not silent omissions:
 
-- full Swing feature parity, including Microstep, the event log, memory,
-  disassembly, stack, devices, statistics, and synchronization views;
+- full Swing feature parity, including Microstep, the event log, page
+  tables/memory laboratory, disassembly, stack, devices, statistics, and
+  synchronization views;
 - debugging and breakpoint editing;
 - keyboard input and console encoding controls;
 - session download/upload and browser project persistence;
@@ -57,6 +61,7 @@ All methods are static exports of `pub.source.sysomat.web.WebFacade`:
 | `getRegister(int)` | Register value by exported index, including CPL |
 | `getMachineView()` | Coarse-grained register/state/time snapshot |
 | `getConsoleText()` | Simulated console output |
+| `getMemoryRows(int, int, int)` | Read-only hexdump rows for virtual or physical addresses |
 | `saveSnapshot()` / `restoreSnapshot(byte[])` | Machine snapshot API |
 | `getLastError()` | Error text, empty after success |
 
@@ -66,6 +71,13 @@ time. Logical time is transported as text rather than a JavaScript bigint.
 The frontend formats hexadecimal values as uppercase `0x%08X`; general
 arithmetic registers use signed decimal display, while pointers, flags,
 control registers, and CPL use unsigned decimal display, matching Swing.
+
+`getMemoryRows(baseAddress, rowCount, addressSpace)` returns up to 4096
+newline-separated rows. Address space `0` selects virtual addresses and `1`
+selects physical addresses. Each row has the same layout as the Swing
+hexdump: selected address, translated physical address, sixteen hexadecimal
+bytes, and ASCII. The web view requests 512 rows only while its tab is
+active; observation does not update paging A/D bits or execute guest I/O.
 
 ## Build and run
 
@@ -113,4 +125,4 @@ unchanged.
 Snapshot save/restore is already available at the adapter boundary for the
 next phase. Browser session download/upload will use Blob URLs and a file
 input; source files and language/settings can use `localStorage` or
-IndexedDB. No persistence UI is enabled in this first slice.
+IndexedDB. No persistence UI is enabled in the current slices.

@@ -233,6 +233,51 @@ button:disabled {
   font-size: 0.85rem;
 }
 
+.memory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+  color: var(--muted);
+}
+
+.memory-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.memory-toolbar input[type="text"] {
+  width: 7.5rem;
+  padding: 0.25rem 0.4rem;
+  color: var(--foreground);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.memory-follow {
+  margin-right: 0.35rem;
+}
+
+.memory-rows {
+  min-height: 22rem;
+  max-height: 32rem;
+  margin: 0;
+  padding: 0.65rem;
+  overflow: auto;
+  color: var(--crt-foreground);
+  background: var(--crt-background);
+  border: 1px solid #26372f;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  white-space: pre;
+}
+
 .cpu-meta,
 .flags,
 .console-heading {

@@ -1,5 +1,5 @@
 /*
- * Sys-O-Mat browser UI controller (issue #101, first slice).
+ * Sys-O-Mat browser UI controller (issue #101, staged slices).
  * Vanilla JavaScript owns the DOM; WebFacade owns the simulated machine.
  */
 'use strict';
@@ -13,6 +13,8 @@ const TEMPO_STEPS = 1000;
 const MIN_TEMPO = 1;
 const MAX_TEMPO = 10000;
 const TEMPO_LOG_RANGE = Math.log(MAX_TEMPO / MIN_TEMPO);
+const MEMORY_ROWS = 512;
+const DEFAULT_MEMORY_ADDRESS = 0x00400000;
 const DEFAULT_SOURCE = `section .text
 start:
     mov eax, 2
@@ -46,6 +48,12 @@ const state = {
   lastImage: null,
   sourceLanguage: 'assembler',
   operationError: '',
+  activeTab: 'editor',
+  memoryAddress: DEFAULT_MEMORY_ADDRESS,
+  memorySpace: 'virtual',
+  memoryFollow: false,
+  memoryErrorKey: null,
+  memoryErrorDetail: '',
   notices: {
     backend: {key: 'app.backend.loading', args: [], error: false},
     editor: null,
@@ -156,6 +164,8 @@ function applyStaticTranslations() {
   });
   $('language').value = state.lang;
   $('sourceLanguage').value = state.sourceLanguage;
+  $('memorySpace').value = state.memorySpace;
+  $('memoryFollow').checked = state.memoryFollow;
 }
 
 function sliderValue(instructionsPerSecond) {
@@ -218,6 +228,10 @@ function renderControls() {
   $('reset').disabled = !hasApi;
   $('check').disabled = !hasApi;
   $('tempo').disabled = !hasApi;
+  $('memoryGo').disabled = !hasApi;
+  $('memoryAddress').disabled = !hasApi;
+  $('memorySpace').disabled = !hasApi;
+  $('memoryFollow').disabled = !hasApi;
   renderDynamicText();
 }
 
@@ -259,8 +273,89 @@ function renderRegisters(parts) {
   setFlag('flag-pg', (cr0 & 0x80000000) !== 0);
 }
 
-function refreshView() {
+function formatAddress(value) {
+  return formatHex(value);
+}
+
+function parseAddress(text) {
+  let value = String(text).trim();
+  if (/^0x/i.test(value)) {
+    value = value.slice(2);
+  }
+  if (!/^[0-9a-fA-F]{1,8}$/.test(value)) {
+    return null;
+  }
+  return parseInt(value, 16) >>> 0;
+}
+
+function renderMemoryError() {
+  const element = $('memoryError');
+  const key = state.memoryErrorKey;
+  element.hidden = !key;
+  element.textContent = key
+    ? `${t(key)}${state.memoryErrorDetail ? `: ${state.memoryErrorDetail}` : ''}`
+    : '';
+}
+
+function setMemoryError(key, detail = '') {
+  state.memoryErrorKey = key;
+  state.memoryErrorDetail = detail;
+  renderMemoryError();
+}
+
+function renderMemory(parts) {
+  if (state.api && parts && state.memoryFollow && parts.length > 6) {
+    state.memoryAddress = parseInt(parts[6], 16) >>> 0;
+    state.memorySpace = 'virtual';
+    $('memorySpace').value = 'virtual';
+    $('memoryAddress').value = formatAddress(state.memoryAddress);
+  }
+  if (!state.api || !parts) {
+    $('memoryRows').textContent = '';
+    setMemoryError(null);
+    return;
+  }
+  if (state.activeTab !== 'memory') {
+    return;
+  }
+  try {
+    const rows = state.api.getMemoryRows(state.memoryAddress, MEMORY_ROWS,
+      state.memorySpace === 'physical' ? 1 : 0);
+    const error = state.api.getLastError();
+    if (error) {
+      $('memoryRows').textContent = '';
+      setMemoryError('memory.readError', error);
+    } else {
+      $('memoryRows').textContent = rows;
+      setMemoryError(null);
+    }
+  } catch (error) {
+    $('memoryRows').textContent = '';
+    setMemoryError('memory.readError', errorDetail(error));
+  }
+}
+
+function navigateMemory() {
   if (!state.api) {
+    return;
+  }
+  const value = parseAddress($('memoryAddress').value);
+  if (value === null) {
+    setMemoryError('memory.invalidAddress');
+    return;
+  }
+  state.memoryAddress = value;
+  state.memorySpace = $('memorySpace').value;
+  state.memoryFollow = false;
+  $('memoryFollow').checked = false;
+  setMemoryError(null);
+  refreshView();
+}
+
+function refreshView() {
+  let parts = null;
+  if (!state.api) {
+    renderMemory(null);
     renderControls();
     renderNotices();
     return;
@@ -268,7 +363,7 @@ function refreshView() {
   try {
     const view = state.api.getMachineView();
     if (view) {
-      const parts = view.split(',');
+      parts = view.split(',');
       state.cpuState = Number(parts[14]);
       renderRegisters(parts);
       $('logicalTime').textContent = parts[15] || '0';
@@ -278,6 +373,7 @@ function refreshView() {
     state.api = null;
     showNotice('backend', 'app.backend.failed', [], true, error.message || String(error));
   }
+  renderMemory(parts);
   renderControls();
   renderNotices();
 }
@@ -343,6 +439,12 @@ function buildSource(load) {
       state.loaded = true;
       state.dirty = false;
       state.operationError = '';
+      state.memoryAddress = DEFAULT_MEMORY_ADDRESS;
+      state.memorySpace = 'virtual';
+      state.memoryFollow = false;
+      $('memorySpace').value = 'virtual';
+      $('memoryFollow').checked = false;
+      $('memoryAddress').value = formatAddress(state.memoryAddress);
       showNotice('editor', 'editor.loaded', [image.length], false);
       showNotice('footer', 'status.loaded', [image.length], false);
     } else {
@@ -487,6 +589,7 @@ function onReset() {
 }
 
 function switchTab(tabName) {
+  state.activeTab = tabName;
   document.querySelectorAll('[data-tab]').forEach((tab) => {
     const selected = tab.dataset.tab === tabName;
     tab.classList.toggle('active', selected);
@@ -497,6 +600,7 @@ function switchTab(tabName) {
     panel.classList.toggle('active', selected);
     panel.hidden = !selected;
   });
+  refreshView();
 }
 
 async function changeLanguage() {
@@ -539,6 +643,32 @@ function bindEvents() {
     state.tempo = instructionsPerSecond(Number($('tempo').value));
     renderDynamicText();
   });
+  $('memoryGo').addEventListener('click', navigateMemory);
+  $('memoryAddress').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      navigateMemory();
+    }
+  });
+  $('memoryAddress').addEventListener('input', () => setMemoryError(null));
+  $('memorySpace').addEventListener('change', () => {
+    state.memorySpace = $('memorySpace').value;
+    if (state.memorySpace === 'physical') {
+      state.memoryFollow = false;
+      $('memoryFollow').checked = false;
+    }
+    setMemoryError(null);
+    refreshView();
+  });
+  $('memoryFollow').addEventListener('change', () => {
+    state.memoryFollow = $('memoryFollow').checked;
+    if (state.memoryFollow) {
+      state.memorySpace = 'virtual';
+      $('memorySpace').value = 'virtual';
+    }
+    setMemoryError(null);
+    refreshView();
+  });
   document.querySelectorAll('[data-tab]').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
   });
@@ -577,6 +707,9 @@ function initialize() {
   bindEvents();
   $('source').value = DEFAULT_SOURCE;
   $('tempo').value = sliderValue(state.tempo);
+  $('memoryAddress').value = formatAddress(state.memoryAddress);
+  $('memorySpace').value = state.memorySpace;
+  $('memoryFollow').checked = state.memoryFollow;
   state.lang = initialLanguage();
   renderControls();
   loadMessages(state.lang)
