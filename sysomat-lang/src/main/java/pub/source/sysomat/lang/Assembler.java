@@ -1382,6 +1382,7 @@ public final class Assembler {
                 }
                 int opcode = shiftOpcode(mnemonic);
                 if (target.kind == OP_REG) {
+                    checkWideRegisters(target, null, line, mnemonic);
                     return encode(opcode, target.regCode, 0, 0, 0, 0, 0,
                             false, false, fromCl, 0, imm);
                 }
@@ -1400,7 +1401,7 @@ public final class Assembler {
                 requireOperandCount(line, 2);
                 Operand dest = parseOperand(rawOperands.get(0), line.number);
                 Operand operand = parseOperand(rawOperands.get(1), line.number);
-                if (dest.kind != OP_REG || isByteRegister(dest.regCode)) {
+                if (dest.kind != OP_REG || dest.regCode > 5) {
                     throw invalidOperands(line, "lea destination is a full register");
                 }
                 if (operand.kind != OP_MEM) {
@@ -1415,6 +1416,7 @@ public final class Assembler {
                 Operand a = parseOperand(rawOperands.get(0), line.number);
                 Operand b = parseOperand(rawOperands.get(1), line.number);
                 if (a.kind == OP_REG && b.kind == OP_REG) {
+                    checkWideRegisters(a, b, line, "xchg");
                     return encode(OpCodes.XCHG, a.regCode, 0, b.regCode, 0, 0, 0,
                             false, false, false, 0, 0);
                 }
@@ -1424,6 +1426,7 @@ public final class Assembler {
                     throw invalidOperands(line,
                             "xchg takes register and memory operands");
                 }
+                checkWideRegisters(reg, null, line, "xchg");
                 checkAddressRegisters(mem, line);
                 return encode(OpCodes.XCHG, reg.regCode, memoryMode(mem), mem.baseCode,
                         mem.indexCode, scaleCode(mem.scale), 0,
@@ -1438,6 +1441,7 @@ public final class Assembler {
                             "imul takes a register and a register or memory");
                 }
                 if (src.kind == OP_REG) {
+                    checkWideRegisters(dest, src, line, "imul");
                     return encode(OpCodes.IMUL, dest.regCode, 0, src.regCode, 0, 0, 0,
                             false, false, false, 0, 0);
                 }
@@ -1511,7 +1515,13 @@ public final class Assembler {
             throw invalidOperands(line, "8-bit register is not a mov destination");
         }
         if (dest.kind == OP_REG) {
+            if (dest.regCode == 6 || dest.regCode == 7) {
+                throw invalidOperands(line, "invalid mov destination register");
+            }
             if (src.kind == OP_REG) {
+                if (isByteRegister(src.regCode) || src.regCode == 6 || src.regCode == 7) {
+                    throw invalidOperands(line, "invalid mov source register");
+                }
                 return encode(OpCodes.MOV_R_RM, dest.regCode, 0, src.regCode, 0, 0, 0,
                         false, false, false, 0, 0);
             }
@@ -1528,6 +1538,11 @@ public final class Assembler {
         if (dest.kind == OP_MEM) {
             checkAddressRegisters(dest, line);
             if (src.kind == OP_REG) {
+                // Byte registers are valid as 8-bit store sources
+                // (AGENTS.md section 4.2); codes 6-7 are not implemented.
+                if (src.regCode == 6 || src.regCode == 7) {
+                    throw invalidOperands(line, "invalid mov source register");
+                }
                 return encode(OpCodes.MOV_RM_R, src.regCode, memoryMode(dest),
                         dest.baseCode, dest.indexCode, scaleCode(dest.scale), 0,
                         false, false, false, evalDisp(dest, layout), 0);
@@ -1631,6 +1646,7 @@ public final class Assembler {
             return encode(opcode, 0, 0, 0, 0, 0, 0, true, false, false, 0, relative);
         }
         if (operand.kind == OP_REG) {
+            checkWideRegisters(operand, null, line, mnemonic);
             return encode(opcode, operand.regCode, 0, 0, 0, 0, 0,
                     false, false, false, 0, 0);
         }
