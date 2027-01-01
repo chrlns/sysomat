@@ -48,12 +48,10 @@ public class AppModel {
     public static final String PROP_SESSION = "session";
 
     /**
-     * The small program a fresh machine starts with, so the machine
-     * views of task T7.2 have content to show. Six instructions in
-     * {@code .text} and one dword in {@code .data}; the entry point is
-     * the first instruction. The final jump repeats the whole program so
-     * task T7.3 has visible register and event changes during Run.
-     * Shared with the tests via {@link TestMachines}.
+     * A small sample program with visible register changes during Run,
+     * used by tests via {@link TestMachines}. The default machine loaded
+     * at startup uses {@link ProgramEditorModel#ASSEMBLER_TEMPLATE} instead
+     * so that editor and machine stay consistent.
      */
     static final String SAMPLE_SOURCE = "section .text\n"
             + "start:\n"
@@ -140,19 +138,22 @@ public class AppModel {
 
     /**
      * Creates the machine of a fresh session: an empty loader with the
-     * sample program ({@link #SAMPLE_SOURCE}) loaded, so the machine
-     * views have something to display. A sample that fails to assemble
-     * or load must never crash the application (AGENTS.md section 3.3);
-     * the views then simply show an empty address space.
+     * assembler hello-world template
+     * ({@link ProgramEditorModel#ASSEMBLER_TEMPLATE}) loaded, matching the
+     * initial editor document so that editor and machine stay consistent.
+     * A template that fails to assemble or load must never crash the
+     * application (AGENTS.md section 3.3); the views then simply show an
+     * empty address space.
      *
-     * @return a new machine with the sample program loaded
+     * @return a new machine with the hello-world program loaded
      */
     private static Loader createDefaultLoader() {
         Loader loader = new Loader();
         try {
-            loader.load(new Assembler().assemble(SAMPLE_SOURCE));
+            loader.load(new Assembler().assemble(
+                    ProgramEditorModel.ASSEMBLER_TEMPLATE));
         } catch (AssemblerException | RuntimeException e) {
-            System.err.println("Sys-O-Mat: the sample program could not "
+            System.err.println("Sys-O-Mat: the default program could not "
                     + "be loaded: " + e);
         }
         return loader;
