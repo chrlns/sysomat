@@ -159,8 +159,15 @@ class KeyboardDeviceTest {
             events.add(event);
             keyboard.enqueue(event);
         }
-        assertThrows(IllegalStateException.class,
-                () -> keyboard.enqueue(new KeyboardEvent(1, 'B', 300)));
+        // Drop-oldest policy: the oldest event is dropped, overflow count increases.
+        keyboard.enqueue(new KeyboardEvent(1, 'B', 300));
+        assertEquals(1, keyboard.getOverflowCount(),
+                "one event dropped when FIFO was full");
+        assertEquals(KeyboardDevice.MAX_PENDING_EVENTS, keyboard.getPendingCount(),
+                "FIFO size stays bounded");
+        assertEquals(1, keyboard.getNextEvent().getLogicalTime(),
+                "oldest event (timestamp 0) was dropped, head is now timestamp 1");
+
         List<KeyboardEvent> oversized = new ArrayList<>(events);
         oversized.add(new KeyboardEvent(1, 'B', 300));
         assertThrows(IllegalArgumentException.class,

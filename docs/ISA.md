@@ -419,9 +419,11 @@ ordinary stores; `out` stays privileged.
 | Timestamp high | 0x69 | 0xF0003014 | read-only high 32 bits of the logical input timestamp |
 | Acknowledge | 0x6A | 0xF0003018 | write removes the current event; read returns zero |
 
-External input enters a bounded FIFO with an explicit logical timestamp,
-never a wall-clock reading. Events remain visible until acknowledged;
-reads are non-destructive. When interrupts are enabled, each event causes
+External input enters a bounded FIFO (256 entries) with an explicit logical
+timestamp, never a wall-clock reading. Events remain visible until
+acknowledged; reads are non-destructive. When the FIFO is full, the oldest
+event is dropped and an overflow counter increases (matching the console
+device overflow policy). When interrupts are enabled, each event causes
 one vector-33 request, and acknowledgement rearms the next event. The
 keyboard page is user-accessible for polling and acknowledgement. Polling
 needs no handler; guests must install an IDT handler for vector 33 before

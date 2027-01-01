@@ -26,6 +26,11 @@ import java.util.List;
  * low and high words of the logical timestamp, and a write to register 6
  * acknowledges the current event. All registers except control and
  * acknowledge are read-only.</p>
+ *
+ * <p>The FIFO is bounded ({@link #MAX_PENDING_EVENTS} entries). When full,
+ * the oldest event is dropped and {@link #getOverflowCount()} increases,
+ * matching the {@link ConsoleDevice} overflow policy and preventing an
+ * exception from escaping into the protocol caller.</p>
  */
 public class KeyboardDevice implements Device {
 
@@ -62,6 +67,7 @@ public class KeyboardDevice implements Device {
     private final ArrayDeque<KeyboardEvent> pending = new ArrayDeque<>();
     private boolean interruptEnabled;
     private boolean interruptOutstanding;
+    private long overflowCount;
 
     /**
      * Creates an empty keyboard with interrupts disabled.
@@ -147,10 +153,11 @@ public class KeyboardDevice implements Device {
     }
 
     /**
-     * Appends one external input event to the FIFO.
+     * Appends one external input event to the FIFO. When the bounded queue
+     * is full, the oldest event is dropped and {@link #getOverflowCount()}
+     * increases, matching the {@link ConsoleDevice} overflow policy.
      *
      * @param event the event, not {@code null}
-     * @throws IllegalStateException if the bounded queue is full
      */
     public void enqueue(KeyboardEvent event) {
         if (event == null) {
@@ -158,7 +165,8 @@ public class KeyboardDevice implements Device {
                     "keyboard event must not be null");
         }
         if (pending.size() >= MAX_PENDING_EVENTS) {
-            throw new IllegalStateException("keyboard input queue is full");
+            pending.poll();
+            overflowCount++;
         }
         pending.add(event);
     }
@@ -200,6 +208,16 @@ public class KeyboardDevice implements Device {
      */
     public int getPendingCount() {
         return pending.size();
+    }
+
+    /**
+     * Returns the number of events dropped because the bounded FIFO was
+     * full. The drop-oldest policy matches {@link ConsoleDevice}.
+     *
+     * @return the cumulative overflow count
+     */
+    public long getOverflowCount() {
+        return overflowCount;
     }
 
     /**
@@ -263,5 +281,6 @@ public class KeyboardDevice implements Device {
         pending.clear();
         interruptEnabled = false;
         interruptOutstanding = false;
+        overflowCount = 0;
     }
 }
