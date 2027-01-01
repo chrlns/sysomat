@@ -74,6 +74,13 @@ public final class WebFacade {
     /** Address-space selector for physical memory observations. */
     public static final int ADDRESS_SPACE_PHYSICAL = WebMemory.PHYSICAL;
 
+    /**
+     * Maximum instructions per {@link #run(int)} call. TeaVM JavaScript is
+     * single-threaded; an unbounded loop would block the browser main thread.
+     * The Swing controller pacing uses bounded batches of similar magnitude.
+     */
+    private static final int MAX_RUN_INSTRUCTIONS = 100_000;
+
     private static Loader loader;
     private static String lastError = "";
 
@@ -183,6 +190,8 @@ public final class WebFacade {
     /**
      * Executes up to {@code maxInstructions} instructions or idle cycles.
      * Stopped, crashed, and breakpoint states stop the batch early.
+     * The value is clamped to {@link #MAX_RUN_INSTRUCTIONS} to keep the
+     * single-threaded TeaVM JavaScript main thread responsive.
      *
      * @param maxInstructions maximum number of machine steps
      * @return the number of steps or idle cycles executed
@@ -195,8 +204,9 @@ public final class WebFacade {
                 throw new IllegalArgumentException(
                         "maxInstructions must not be negative");
             }
+            int bounded = Math.min(maxInstructions, MAX_RUN_INSTRUCTIONS);
             T386SxCpu cpu = requireCpu();
-            while (executed < maxInstructions) {
+            while (executed < bounded) {
                 CpuState state = cpu.getState();
                 if (state == CpuState.STOPPED || state == CpuState.CRASHED) {
                     break;
