@@ -55,6 +55,30 @@ def split_table_row(line: str) -> list[str]:
     return cells
 
 
+def _safe_href(url: str) -> str:
+    """Validate a link target and escape quotes for attribute context.
+
+    The URL has already been through html.escape(quote=False), so <, >, &
+    are safe. Only quotes need additional escaping for the href attribute.
+    """
+    # Block URLs containing quotes or event-handler patterns outright;
+    # they have no legitimate place in a link target.
+    if '"' in url or "'" in url or re.search(r"on\w+\s*=", url, re.IGNORECASE):
+        return "#"
+    # Allow anchors, absolute paths, and relative paths (including bare filenames).
+    if url.startswith(("#", "/", "./", "../")):
+        return url
+    # Allow https URLs.
+    if re.match(r"^https://[A-Za-z0-9.-]+", url):
+        return url
+    # Allow simple relative paths without a scheme (e.g. "page.html", "dir/file.html").
+    # Block anything containing a scheme like "javascript:", "data:", etc.
+    if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", url):
+        return url
+    # Block javascript:, data:, vbscript: and any other scheme.
+    return "#"
+
+
 def inline(text: str) -> str:
     """Render the small inline Markdown subset used by the manuals."""
     escaped = html.escape(text, quote=False)
@@ -64,7 +88,7 @@ def inline(text: str) -> str:
     )
     escaped = re.sub(
         r"\[([^\]]+)\]\(([^)]+)\)",
-        lambda match: '<a href="' + match.group(2) + '">' + match.group(1) + "</a>",
+        lambda match: '<a href="' + _safe_href(match.group(2)) + '">' + match.group(1) + "</a>",
         escaped,
     )
     escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
@@ -124,7 +148,7 @@ def render(source: Path, language: str) -> str:
                 + html.escape("\n".join(code)) + "\n</code></pre>"
             )
             continue
-        if re.fullmatch(r'<a id="[^"]+"></a>', line.strip()):
+        if re.fullmatch(r'<a id="[A-Za-z0-9_-]+"></a>', line.strip()):
             body.append(line.strip())
             index += 1
             continue
@@ -191,7 +215,7 @@ def render(source: Path, language: str) -> str:
                 or next_line.lstrip().startswith("|")
                 or re.match(r"^#{1,6}\s+", next_line)
                 or re.match(r"^!\[", next_line)
-                or re.fullmatch(r'<a id="[^"]+"></a>', next_line.strip())
+                or re.fullmatch(r'<a id="[A-Za-z0-9_-]+"></a>', next_line.strip())
             ):
                 break
             paragraph.append(next_line)
