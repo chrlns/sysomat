@@ -30,13 +30,14 @@ public final class CpuView {
     /**
      * Registers displayed as unsigned decimal: they hold addresses or
      * bit patterns (stack and frame pointers, instruction pointer,
-     * flags and control registers), not signed numbers. The general
+     * flags, control registers, and CPL), not signed numbers. The general
      * arithmetic registers stay signed.
      */
     private static final Set<RegisterId> UNSIGNED_DECIMAL =
             EnumSet.of(RegisterId.EBP, RegisterId.ESP, RegisterId.EIP,
                     RegisterId.EFLAGS, RegisterId.CR0, RegisterId.CR2,
-                    RegisterId.CR3, RegisterId.IDTR, RegisterId.KSP);
+                    RegisterId.CR3, RegisterId.IDTR, RegisterId.KSP,
+                    RegisterId.CPL);
 
     private final Loader loader;
 

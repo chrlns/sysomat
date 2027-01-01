@@ -115,6 +115,15 @@ class CpuViewTest {
             assertEquals("4294967295", cpu.getDecimal(id),
                     id + " is an address/bit pattern and prints unsigned");
         }
+
+        // CPL is constrained to 0 or 3, so it cannot be set to -1.
+        // Verify it prints as unsigned for its valid values.
+        loader.getRegisters().set(RegisterId.CPL, 3);
+        assertEquals("3", cpu.getDecimal(RegisterId.CPL),
+                "CPL 3 prints as unsigned decimal");
+        loader.getRegisters().set(RegisterId.CPL, 0);
+        assertEquals("0", cpu.getDecimal(RegisterId.CPL),
+                "CPL 0 prints as unsigned decimal");
     }
 
     @Test
