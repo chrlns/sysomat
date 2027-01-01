@@ -11,6 +11,7 @@
 package pub.source.sysomat.stats;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,12 @@ import java.util.Map;
  */
 public class ProcessTimingTracker {
 
-    private final Map<Integer, ProcessTiming> timings = new HashMap<>();
+    // Cross-thread visibility: the simulation thread mutates this map while
+    // the UI thread reads it via getAll()/get(). Use a synchronized map
+    // (java.util.concurrent is forbidden in core for TeaVM compatibility),
+    // mirroring the pattern in PageFaultHandler (issue #103).
+    private final Map<Integer, ProcessTiming> timings =
+            Collections.synchronizedMap(new HashMap<>());
 
     /**
      * Creates an empty tracker without any process records.
@@ -139,7 +145,10 @@ public class ProcessTimingTracker {
      * @return the records of all known processes, sorted by PID ascending
      */
     public List<ProcessTiming> getAll() {
-        List<ProcessTiming> all = new ArrayList<>(timings.values());
+        List<ProcessTiming> all;
+        synchronized (timings) {
+            all = new ArrayList<>(timings.values());
+        }
         all.sort((a, b) -> Integer.compare(a.getPid(), b.getPid()));
         return all;
     }
