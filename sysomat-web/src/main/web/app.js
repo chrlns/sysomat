@@ -79,6 +79,45 @@ function initialLanguage() {
     ? 'de' : 'en';
 }
 
+function decodePropertyEscapes(value) {
+  // Single-pass decoder matching java.util.Properties semantics.
+  // Handles \\uXXXX, \\n, \\t, \\r, \\f, \\=, \\:, \\  (space), and \\\\ in one pass.
+  let result = '';
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch !== '\\') {
+      result += ch;
+      continue;
+    }
+    if (i + 1 >= value.length) {
+      // Trailing backslash: Properties drops it.
+      break;
+    }
+    const next = value[i + 1];
+    i++; // consume the escape character
+    switch (next) {
+      case 'n': result += '\n'; break;
+      case 't': result += '\t'; break;
+      case 'r': result += '\r'; break;
+      case 'f': result += '\f'; break;
+      case 'u': {
+        const hex = value.slice(i + 1, i + 5);
+        if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+          result += String.fromCharCode(parseInt(hex, 16));
+          i += 4;
+        } else {
+          result += 'u';
+        }
+        break;
+      }
+      default:
+        // \\, \\=, \\:, \\  (space), and any other escaped char decode to itself.
+        result += next;
+    }
+  }
+  return result;
+}
+
 function parseProperties(text) {
   const result = {};
   for (const rawLine of text.split(/\r?\n/)) {
@@ -91,13 +130,8 @@ function parseProperties(text) {
       continue;
     }
     const key = line.slice(0, separator).trim();
-    let value = line.slice(separator + 1).trim();
-    value = value.replace(/\\u([0-9a-fA-F]{4})/g, (match, hex) =>
-      String.fromCharCode(parseInt(hex, 16)));
-    value = value.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
-    value = value.replace(/\\=/g, '=').replace(/\\:/g, ':');
-    value = value.replace(/\\\\/g, '\\');
-    result[key] = value;
+    const value = line.slice(separator + 1).trim();
+    result[key] = decodePropertyEscapes(value);
   }
   return result;
 }
