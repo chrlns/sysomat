@@ -242,7 +242,7 @@ final class SchedulerModuleInstaller {
     }
 
     /** Returns bookkeeping only while it belongs to the current machine image. */
-    private static LoadedKernelModule installedModule(Loader loader) {
+    private static synchronized LoadedKernelModule installedModule(Loader loader) {
         LoadedKernelModule installed = INSTALLED.get(loader);
         Long generation = GENERATIONS.get(loader);
         if (installed == null || generation == null
@@ -255,13 +255,13 @@ final class SchedulerModuleInstaller {
     }
 
     /** Records a handle together with its machine generation. */
-    private static void rememberModule(Loader loader, LoadedKernelModule module) {
+    private static synchronized void rememberModule(Loader loader, LoadedKernelModule module) {
         INSTALLED.put(loader, module);
         GENERATIONS.put(loader, loader.getMachineGeneration());
     }
 
     /** Drops all bookkeeping for one loader. */
-    private static void forgetModule(Loader loader) {
+    private static synchronized void forgetModule(Loader loader) {
         INSTALLED.remove(loader);
         GENERATIONS.remove(loader);
     }
