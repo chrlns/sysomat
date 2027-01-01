@@ -314,6 +314,7 @@ public class Kernel implements UpcallGateway {
         process.setExitCode(exitCode);
         process.setFaultVector(faultVector);
         timing.finished(process.getPid(), cpu.getLogicalTime());
+        bootInfo.setCr3(process.getPid(), 0);
         if (table.getRunning() == process) {
             table.setRunning(null);
         }

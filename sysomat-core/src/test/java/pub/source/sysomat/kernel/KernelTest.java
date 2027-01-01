@@ -94,6 +94,19 @@ class KernelTest {
     }
 
     @Test
+    void terminateClearsCr3Entry() {
+        Process a = kernel.addProcess(context(0x3000, 0x4000, 0x1000, 0x8000));
+        Process b = kernel.addProcess(context(0x5000, 0x6000, 0x1000, 0x8000));
+        assertEquals(0x3000, kernel.getBootInfo().getCr3(1));
+        assertEquals(0x5000, kernel.getBootInfo().getCr3(2));
+        kernel.terminate(a, 0, 0);
+        assertEquals(0, kernel.getBootInfo().getCr3(1),
+                "cr3 cleared after terminate");
+        assertEquals(0x5000, kernel.getBootInfo().getCr3(2),
+                "other process cr3 unchanged");
+    }
+
+    @Test
     void processTableEnforcesTheLimit() {
         assertThrows(IllegalStateException.class,
                 () -> {
