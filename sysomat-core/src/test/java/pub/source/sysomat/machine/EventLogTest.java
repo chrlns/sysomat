@@ -71,4 +71,18 @@ class EventLogTest {
         assertEquals(EventLog.Entry.Kind.EXTERNAL, entry.getKind());
         assertEquals("external: pause", entry.getText());
     }
+
+    @Test
+    @DisplayName("recordExternal works before attach with logical time 0")
+    void recordExternalBeforeAttach() {
+        EventLog log = new EventLog();
+        // No attach() call - cpu is null
+        log.recordExternal("early event");
+
+        EventLog.Entry entry = log.getEntries().get(0);
+        assertEquals(EventLog.Entry.Kind.EXTERNAL, entry.getKind());
+        assertEquals("external: early event", entry.getText());
+        assertEquals(0, entry.getLogicalTime(),
+                "unattached log uses logical time 0");
+    }
 }

@@ -166,11 +166,15 @@ public class EventLog implements CpuListener {
 
     /**
      * Records an external intervention with the current logical time.
+     * When the log is not yet attached to a CPU, the entry uses logical
+     * time 0 so that early interventions (before the first run) do not
+     * cause a {@link NullPointerException}.
      *
      * @param description what happened outside the instruction stream
      */
     public void recordExternal(String description) {
-        entries.add(new Entry(cpu.getLogicalTime(), Entry.Kind.EXTERNAL,
+        long time = cpu == null ? 0 : cpu.getLogicalTime();
+        entries.add(new Entry(time, Entry.Kind.EXTERNAL,
                 "external: " + description));
     }
 
