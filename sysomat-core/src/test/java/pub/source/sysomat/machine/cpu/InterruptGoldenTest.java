@@ -671,6 +671,18 @@ class InterruptGoldenTest extends GoldenTestBase {
         assertEquals(CpuState.CRASHED, cpu.getState());
     }
 
+    @Test
+    void lidtWithImmFlagCrashesMachine() {
+        memory.writeWord(DATA, IDT);
+        cpu.getRegisters().setEip(CODE);
+        load(CODE, InstrBuilder.of(OpCodes.LIDT).mode(1).disp(DATA).immFlag().build());
+        cpu.step();
+        assertEquals(CpuState.CRASHED, cpu.getState(),
+                "lidt with IMM flag should raise #UD which crashes without handler");
+        assertEquals(CODE, cpu.getRegisters().getEip(),
+                "eip must still point at the faulting instruction");
+    }
+
     // --- iret edge cases ---
 
     @Test

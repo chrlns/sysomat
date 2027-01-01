@@ -1151,6 +1151,9 @@ public class T386SxCpu implements Cpu {
      */
     private int executeLidt(DecodedInstruction ins) {
         requireKernelMode("lidt");
+        if (ins.isImmFlag()) {
+            throw new InvalidOpcodeFault("lidt: immediate operand invalid");
+        }
         if (ins.getMode() == DecodedInstruction.MODE_REG) {
             throw new InvalidOpcodeFault("lidt requires a memory operand");
         }
