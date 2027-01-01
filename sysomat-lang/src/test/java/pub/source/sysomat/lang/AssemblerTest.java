@@ -300,6 +300,16 @@ class AssemblerTest {
     }
 
     @Test
+    void bareEquIsRejectedWithNameRequiredMessage() {
+        AssemblerException error = assertThrows(AssemblerException.class,
+                () -> assembler.assemble("equ 3\n"));
+        assertEquals(AssemblerException.Reason.INVALID_DIRECTIVE, error.getReason());
+        assertEquals(1, error.getLine());
+        assertTrue(error.getMessage().contains("name"),
+                "error message should mention that a name is required");
+    }
+
+    @Test
     void omitsEmptyDataSegment() throws AssemblerException {
         // A program with no .data content must not get a phantom .data
         // segment at VA 0. An unwritten segment has no base of its own;

@@ -194,7 +194,7 @@ public final class Assembler {
             if (first.text.equalsIgnoreCase("equ")) {
                 throw new AssemblerException(i + 1,
                         AssemblerException.Reason.INVALID_DIRECTIVE,
-                        "equ requires a label: 'name: equ expression'");
+                        "equ requires a name before it: 'name equ expression'");
             }
             if (pos + 1 < tokens.size() && tokens.get(pos + 1).kind == KIND_IDENT
                     && tokens.get(pos + 1).text.equalsIgnoreCase("equ")) {
