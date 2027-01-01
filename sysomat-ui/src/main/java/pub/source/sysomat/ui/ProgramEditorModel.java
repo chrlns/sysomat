@@ -27,7 +27,7 @@ public final class ProgramEditorModel {
     }
 
     /** Assembler hello-world template; the message is exactly 6 bytes. */
-    private static final String ASSEMBLER_TEMPLATE =
+    static final String ASSEMBLER_TEMPLATE =
             "section .text\n"
             + "start:\n"
             + "    mov eax, 2\n"
