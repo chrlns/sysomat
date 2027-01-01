@@ -64,6 +64,18 @@ class SyscCodegenTest {
         return first.getExitCode();
     }
 
+    @Test
+    void executesProgramWithBracesInAsmComments() throws Exception {
+        assertEquals(42, runForExitCode(String.join("\n",
+                "int main() {",
+                "  asm {",
+                "    nop ; }",
+                "    nop ; {",
+                "  }",
+                "  return 42;",
+                "}")));
+    }
+
     // --- golden listing ---
 
     @Test

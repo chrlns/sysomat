@@ -327,6 +327,61 @@ class SyscParserTest {
         assertEquals(List.of("    nop", "    hlt"), asm.getLines());
     }
 
+    @Test
+    void ignoresBracesInAsmComments() throws SyscException {
+        SyscFunction function = onlyFunction(
+                "int f() {\r\n"
+                + "  asm {\r\n"
+                + "    nop ; }\r\n"
+                + "    nop ; {\r\n"
+                + "  }\r\n"
+                + "  return 0;\r\n"
+                + "}");
+        List<SyscStatement> statements = function.getBody().getStatements();
+        SyscStatement.AsmBlock asm = assertInstanceOf(SyscStatement.AsmBlock.class,
+                statements.get(0));
+        assertEquals(List.of("    nop ; }", "    nop ; {"), asm.getLines());
+        assertEquals(2, statements.size());
+        assertInstanceOf(Return.class, statements.get(1));
+        assertEquals(6, statements.get(1).getLine());
+    }
+
+    @Test
+    void ignoresBracesInQuotedAsmText() throws SyscException {
+        SyscFunction function = onlyFunction(
+                "int f() {\n"
+                + "  asm {\n"
+                + "    db \"};{\"\n"
+                + "    db '}'\n"
+                + "    db '{'\n"
+                + "  }\n"
+                + "  return 0;\n"
+                + "}");
+        List<SyscStatement> statements = function.getBody().getStatements();
+        SyscStatement.AsmBlock asm = assertInstanceOf(SyscStatement.AsmBlock.class,
+                statements.get(0));
+        assertEquals(List.of("    db \"};{\"", "    db '}'", "    db '{'"), asm.getLines());
+        assertEquals(2, statements.size());
+        assertInstanceOf(Return.class, statements.get(1));
+    }
+
+    @Test
+    void keepsNestedAsmBracesInLastStatement() throws SyscException {
+        SyscFunction function = onlyFunction(
+                "void f() { asm { { nop } } }");
+        List<SyscStatement> statements = function.getBody().getStatements();
+        SyscStatement.AsmBlock asm = assertInstanceOf(SyscStatement.AsmBlock.class,
+                statements.get(0));
+        assertEquals(List.of(" { nop } "), asm.getLines());
+        assertEquals(1, statements.size());
+    }
+
+    @Test
+    void ignoresCommentBraceInUnterminatedAsmBlock() {
+        assertError("int f() { asm { nop ; } return 0; }", 1, 15,
+                "unterminated asm block");
+    }
+
     // --- expressions ---
 
     @Test

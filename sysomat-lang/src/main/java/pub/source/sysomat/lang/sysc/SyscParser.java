@@ -617,16 +617,35 @@ public final class SyscParser {
 
     /**
      * Finds the offset of the {@code }} that closes an asm block whose
-     * opening brace is at {@code openOffset}, counting brace depth.
+     * opening brace is at {@code openOffset}, counting brace depth only
+     * outside assembler line comments and quoted text.
      *
      * @return the offset of the closing brace, or {@code -1} when the
      *         block is unterminated
      */
     private int findAsmEnd(int openOffset) {
         int depth = 0;
+        boolean inComment = false;
+        char quote = 0;
         for (int i = openOffset; i < source.length(); i++) {
             char c = source.charAt(i);
-            if (c == '{') {
+            if (inComment) {
+                if (c == '\n') {
+                    inComment = false;
+                }
+                continue;
+            }
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == ';') {
+                inComment = true;
+            } else if (c == '\'' || c == '"') {
+                quote = c;
+            } else if (c == '{') {
                 depth++;
             } else if (c == '}') {
                 depth--;
