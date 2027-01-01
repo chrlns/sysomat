@@ -87,6 +87,24 @@ class WebFacadeTest {
     }
 
     @Test
+    void runClampsMaxInstructionsToBoundedBatch() {
+        byte[] image = WebFacade.assemble(String.join("\n",
+                "section .text",
+                "start:",
+                "loop:",
+                "    nop",
+                "    jmp loop"));
+        assertTrue(WebFacade.loadProgram(image));
+
+        // Integer.MAX_VALUE would block the JS main thread without a clamp.
+        int executed = WebFacade.run(Integer.MAX_VALUE);
+
+        assertEquals("", WebFacade.getLastError());
+        assertTrue(executed <= 100_000,
+                "run must clamp to MAX_RUN_INSTRUCTIONS, was " + executed);
+    }
+
+    @Test
     void exposesReadOnlyMemoryRows() {
         byte[] image = WebFacade.assemble(
                 "section .text\nstart:\n    db 1, 2, 3, 4\n");
