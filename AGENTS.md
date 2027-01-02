@@ -234,7 +234,7 @@ Logical time counts executed instructions and idle cycles, never wall-clock time
 4. Identifiers, comments, JavaDoc, README, `AGENTS.md`, GitHub issue titles and bodies, and other developer documentation are in English. UI texts and the user manual remain bilingual German/English.
 5. JUnit 5. Every core component has unit tests; machine flows additionally have golden tests with expected event sequences. UI logic resides in testable view models.
 6. Only necessary dependencies. No UI libraries in the core; FlatLaf in the UI module is allowed.
-7. Domain errors as typed exceptions; no empty `catch` blocks.
+7. Domain errors as typed exceptions; no empty `catch` blocks without an explanatory comment.
 8. Every completion report contains step-by-step instructions with which the requester can verify the changes themselves (commands, tests, manual GUI path).
 9. On ambiguity or contradiction: do not decide on your own. Ask the requester or open a GitHub issue, choose a small conservative interim solution, and do not perform architecture experiments.
 10. Code quality: Source code must always be readable, consistently structured, and meaningfully documented. Comments and JavaDoc explain intent, invariants, and non-obvious behavior rather than repeating the implementation; public APIs require JavaDoc.

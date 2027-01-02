@@ -1128,7 +1128,8 @@ public class Kernel implements UpcallGateway {
             try {
                 cpu.unregisterInterruptHandler(vector);
             } catch (IllegalArgumentException notRegistered) {
-                // The recorder never reached this vector.
+                // Expected: the upcall fault recorder was never registered
+                // for this vector (masking stopped early). Nothing to undo.
             }
             if (mask.hadJavaHandler[i]) {
                 cpu.registerInterruptHandler(vector, 0, faultHandler);
@@ -1143,7 +1144,10 @@ public class Kernel implements UpcallGateway {
                     // they had when the vector was masked.
                     memory.writeWord(flagsPhys, mask.savedFlagsWords[i]);
                 } catch (PageFaultException | MemoryRangeException e) {
-                    // The IDT vanished; the machine is already broken.
+                    // Expected during teardown: the IDT or its pages have
+                    // become inaccessible (guest corruption or #DF cascade).
+                    // The machine is already in a degraded state; there is
+                    // no safe recovery, so we leave the vector masked.
                 }
             }
         }
