@@ -318,4 +318,38 @@ class KernelTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new Process(1, null));
     }
+
+    @Test
+    void sameRingFrameSwitchedToRing3TargetNormalizesCsAndSavedEsp() {
+        // Issue #197: A same-ring trap frame (ringSwitch=false, cs=KERNEL_CS)
+        // dispatched to a ring-3 target must be normalized so that
+        // restoreFromFrame resumes with CPL 3 and the user esp.
+        Process ring0Source = kernel.addProcess(context(0x3000, 0x4000, 0x1000, 0x8000));
+        Process ring3Target = kernel.addProcess(context(0x5000, 0x6000, 0x2000, 0x9000));
+        kernel.switchTo(ring0Source);
+
+        // Simulate a same-ring delivery: ringSwitch=false, cs=KERNEL_CS
+        int frameBase = 0x3F00;
+        memory.writeWord(frameBase, 0x1020);        // eip
+        memory.writeWord(frameBase + 4, Registers.KERNEL_CS); // cs = ring 0
+        memory.writeWord(frameBase + 8, 0x200);     // eflags
+        // same-ring frame has NO savedEsp/savedSs fields
+        TrapFrame frame = new TrapFrame(memory, frameBase, 0x81, false, -1);
+
+        registers.setEip(0x1020);
+        registers.setEsp(0x3EEC);
+        registers.setEflags(0x2);
+        registers.setCpl(0); // ring 0 source
+
+        kernel.switchTo(ring3Target, frame);
+
+        // The frame must be normalized for the ring-3 target:
+        // cs should be USER_CS and the frame should provide the user esp
+        assertEquals(Registers.USER_CS, frame.getCs(),
+                "cs must be normalized to USER_CS for ring-3 target");
+        assertEquals(0x9000, frame.getTargetEsp(),
+                "target esp must be stored in the frame");
+        assertEquals(0x2000, frame.getEip(),
+                "eip must be the target's eip");
+    }
 }
