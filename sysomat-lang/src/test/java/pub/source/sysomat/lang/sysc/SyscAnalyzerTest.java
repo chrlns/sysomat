@@ -154,6 +154,34 @@ class SyscAnalyzerTest {
     // --- type errors ---
 
     @Test
+    void rejectsVoidPointerGlobal() {
+        assertError("void* p;", 1, 1, "cannot be void or pointer to void");
+    }
+
+    @Test
+    void rejectsVoidPointerLocal() {
+        assertError("int f() { void* p; return 0; }", 1, 11,
+                "cannot be void or pointer to void");
+    }
+
+    @Test
+    void rejectsVoidPointerParameter() {
+        assertError("int f(void* p) { return 0; }", 1, 1,
+                "cannot be void or pointer to void");
+    }
+
+    @Test
+    void rejectsVoidPointerPointer() {
+        assertError("void** p;", 1, 1, "cannot be void or pointer to void");
+    }
+
+    @Test
+    void acceptsVoidFunctionReturn() throws SyscException {
+        check("void f() { }");
+        check("void g() { }\nint main() { g(); return 0; }");
+    }
+
+    @Test
     void rejectsAssignmentTypeMismatch() {
         assertError("int f() { char c = 0; c = \"s\"; return 0; }", 1, 27,
                 "cannot assign char* to char");
