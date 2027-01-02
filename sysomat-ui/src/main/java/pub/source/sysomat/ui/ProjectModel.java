@@ -178,6 +178,12 @@ final class ProjectModel {
     Document addDocument(String name, Kind kind,
             ProgramEditorModel.Language language, String source) {
         validateDocumentArguments(name, kind, language, source);
+        for (Document other : documents) {
+            if (other.name.equals(name)) {
+                throw new IllegalArgumentException("duplicate document name: "
+                        + name);
+            }
+        }
         ProgramEditorModel model = new ProgramEditorModel(language, source);
         model.requestBuild();
         model.markDirty();
@@ -201,6 +207,12 @@ final class ProjectModel {
     Document addReadOnlyDocument(String name, Kind kind,
             ProgramEditorModel.Language language, String source) {
         validateDocumentArguments(name, kind, language, source);
+        for (Document other : documents) {
+            if (other.name.equals(name)) {
+                throw new IllegalArgumentException("duplicate document name: "
+                        + name);
+            }
+        }
         Document document = new Document(nextDocumentId++, name, kind,
                 new ProgramEditorModel(language, source), false);
         documents.add(document);
