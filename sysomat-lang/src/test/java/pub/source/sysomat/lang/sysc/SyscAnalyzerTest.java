@@ -101,6 +101,39 @@ class SyscAnalyzerTest {
     // --- visibility errors ---
 
     @Test
+    void rejectsRegisterNamedGlobal() {
+        assertError("int eax;", 1, 1, "collides with a CPU register name");
+        assertError("int ebx;", 1, 1, "collides with a CPU register name");
+        assertError("int ecx;", 1, 1, "collides with a CPU register name");
+        assertError("int edx;", 1, 1, "collides with a CPU register name");
+        assertError("int ebp;", 1, 1, "collides with a CPU register name");
+        assertError("int esp;", 1, 1, "collides with a CPU register name");
+        assertError("int al;", 1, 1, "collides with a CPU register name");
+        assertError("int cr0;", 1, 1, "collides with a CPU register name");
+        assertError("int cr2;", 1, 1, "collides with a CPU register name");
+        assertError("int cr3;", 1, 1, "collides with a CPU register name");
+        assertError("int ksp;", 1, 1, "collides with a CPU register name");
+    }
+
+    @Test
+    void rejectsRegisterNamedFunction() {
+        assertError("int eax() { return 0; }", 1, 1,
+                "collides with a CPU register name");
+    }
+
+    @Test
+    void rejectsRegisterNamedLocal() {
+        assertError("int f() { int eax; return 0; }", 1, 11,
+                "collides with a CPU register name");
+    }
+
+    @Test
+    void rejectsRegisterNamedParameter() {
+        assertError("int f(int eax) { return eax; }", 1, 1,
+                "collides with a CPU register name");
+    }
+
+    @Test
     void rejectsUndeclaredVariable() {
         assertError("int f() { return y; }", 1, 18, "undeclared variable 'y'");
     }

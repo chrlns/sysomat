@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -52,6 +53,17 @@ import java.util.Set;
  * operations, while scalar and pointer fields are accessible.</p>
  */
 public final class SyscAnalyzer {
+
+    /**
+     * Register names reserved by the assembler (issue #209). A SysC
+     * identifier with one of these names would be parsed as a register
+     * by the assembler, making the global unreachable. Mirrors
+     * Assembler.REGISTERS.
+     */
+    private static final Set<String> RESERVED_REGISTER_NAMES = Set.of(
+            "eax", "ebx", "ecx", "edx", "ebp", "esp",
+            "al", "bl", "cl", "dl",
+            "cr0", "cr2", "cr3", "ksp");
 
     private final Map<String, SyscType> globals = new HashMap<>();
     private final Map<String, SyscFunction> functions = new HashMap<>();
@@ -90,6 +102,8 @@ public final class SyscAnalyzer {
 
     private void collect(SyscUnit unit) throws SyscException {
         for (SyscGlobal global : unit.getGlobals()) {
+            checkNotReservedRegisterName(global.getName(),
+                    global.getLine(), global.getColumn());
             SyscType previous = globals.putIfAbsent(global.getName(), global.getType());
             if (previous != null) {
                 throw error("global '" + global.getName() + "' is already declared",
@@ -97,6 +111,8 @@ public final class SyscAnalyzer {
             }
         }
         for (SyscFunction function : unit.getFunctions()) {
+            checkNotReservedRegisterName(function.getName(),
+                    function.getLine(), function.getColumn());
             if (globals.containsKey(function.getName())) {
                 throw error("'" + function.getName()
                         + "' is already declared as a global variable",
@@ -107,6 +123,19 @@ public final class SyscAnalyzer {
                 throw error("function '" + function.getName() + "' is already declared",
                         function.getLine(), function.getColumn());
             }
+        }
+    }
+
+    /**
+     * Rejects identifiers that collide with assembler register names
+     * (issue #209). The assembler resolves registers before symbols,
+     * so a global named like a register would be unreachable.
+     */
+    private static void checkNotReservedRegisterName(String name, int line, int column)
+            throws SyscException {
+        if (RESERVED_REGISTER_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
+            throw error("identifier '" + name
+                    + "' collides with a CPU register name", line, column);
         }
     }
 
@@ -971,6 +1000,7 @@ public final class SyscAnalyzer {
 
     private void declare(String name, SyscType type, int line, int column)
             throws SyscException {
+        checkNotReservedRegisterName(name, line, column);
         Map<String, SyscType> current = scopes.get(scopes.size() - 1);
         if (current.containsKey(name)) {
             throw error("variable '" + name + "' is already declared in this scope",
