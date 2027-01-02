@@ -12,6 +12,7 @@ A simulated computer (processor with MMU, memory, and devices) is the common fou
 
 1. License: European Union Public Licence (EUPL) v1.2. Every Java source file starts with the license header.
 2. User interface: Swing. Visible texts are exclusively bilingual German/English through resource bundles (`src/main/resources/i18n`).
+   Exception: The event log protocol (EXTERNAL entries such as "run", "pause", "TLB flush", "breakpoint %08X") is intentionally untranslated technical text. These are deterministic protocol strings, not UI labels.
 3. No user accounts, no server component, no telemetry. Entirely client-side.
 4. No proprietary dependencies and no runtime that ties the project to a vendor (CheerpJ is explicitly not intended).
 5. The product name is consistently **Sys-O-Mat**.
