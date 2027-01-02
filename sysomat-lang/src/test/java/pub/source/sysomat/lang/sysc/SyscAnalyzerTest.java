@@ -252,6 +252,41 @@ class SyscAnalyzerTest {
                 "index 9 is out of bounds for int[3]");
     }
 
+    @Test
+    void rejectsNegativeConstantIndex() {
+        assertError("int f() { int a[3]; return a[-1]; }", 1, 30,
+                "index -1 is out of bounds for int[3]");
+    }
+
+    @Test
+    void rejectsNegativeConstantIndexOnAssignment() {
+        assertError("int f() { int a[3]; a[-1] = 1; return 0; }", 1, 23,
+                "index -1 is out of bounds for int[3]");
+    }
+
+    @Test
+    void rejectsConstantBinaryExpressionIndexOutOfBounds() {
+        assertError("int f() { int a[3]; return a[0-1]; }", 1, 30,
+                "index -1 is out of bounds for int[3]");
+    }
+
+    @Test
+    void rejectsConstantBinaryExpressionIndexOutOfBoundsOnAssignment() {
+        assertError("int f() { int a[3]; a[0-1] = 1; return 0; }", 1, 23,
+                "index -1 is out of bounds for int[3]");
+    }
+
+    @Test
+    void acceptsNegativeZeroIndex() throws SyscException {
+        check("int f() { int a[3]; return a[-0]; }");
+    }
+
+    @Test
+    void acceptsConstantBinaryExpressionIndexInBounds() throws SyscException {
+        check("int f() { int a[3]; return a[1+1]; }");
+        check("int f() { int a[3]; a[2*1] = 1; return 0; }");
+    }
+
     // --- return rules ---
 
     @Test
