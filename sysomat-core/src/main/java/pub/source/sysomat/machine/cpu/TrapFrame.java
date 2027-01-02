@@ -227,6 +227,38 @@ public class TrapFrame {
         return eipOffset() + 12;
     }
 
+    /**
+     * Stores the target user stack pointer for a same-ring frame that
+     * is being redirected to a ring-3 process by the kernel's context
+     * switch (issue #197). The value is written directly after the
+     * eflags field, where a ring-switch frame would store savedEsp.
+     * {@link #getTargetEsp()} reads it back during restore.
+     *
+     * @param esp the target process's user stack pointer
+     * @throws IllegalStateException on a ring switch frame, where
+     *            {@link #setSavedEsp(int)} applies instead
+     */
+    public void setTargetEsp(int esp) {
+        requireSameRing();
+        bus.writeWord(eipOffset() + 12, esp);
+    }
+
+    /**
+     * Returns the target user stack pointer for a frame whose code
+     * selector has been normalized to USER_CS by the kernel's context
+     * switch. On a ring-switch frame this is {@link #getSavedEsp()};
+     * on a same-ring frame it is the value written by
+     * {@link #setTargetEsp(int)}.
+     *
+     * @return the user stack pointer to resume with
+     */
+    public int getTargetEsp() {
+        if (ringSwitch) {
+            return getSavedEsp();
+        }
+        return bus.readWord(eipOffset() + 12);
+    }
+
     private int eipOffset() {
         return base + (hasErrorCode() ? 4 : 0);
     }

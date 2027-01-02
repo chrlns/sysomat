@@ -276,11 +276,21 @@ public class Kernel implements UpcallGateway {
         table.setRunning(target);
         if (frame != null) {
             // Redirect the delivery so the implicit iret resumes the
-            // target process with its own stack and flags.
+            // target process with its own stack and flags. All
+            // processes are ring-3 (ProcessContext has no CPL field),
+            // so the frame must always be normalized to USER_CS and
+            // carry the target's user esp — even for a same-ring
+            // delivery where the frame has no savedEsp field (issue
+            // #197). TrapFrame.setTargetEsp/getTargetEsp handle both
+            // frame layouts.
             frame.setEip(target.getContext().getEip());
             frame.setEflags(resumedEflags);
+            frame.setCs(Registers.USER_CS);
             if (frame.isRingSwitch()) {
                 frame.setSavedEsp(target.getContext().getEsp());
+                frame.setSavedSs(Registers.USER_SS);
+            } else {
+                frame.setTargetEsp(target.getContext().getEsp());
             }
         }
     }

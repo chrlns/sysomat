@@ -1376,7 +1376,14 @@ public class T386SxCpu implements Cpu {
                     + " selector 0x" + Integer.toHexString(frame.getCs())
                     + " into the trap frame", e);
         }
-        if (ringSwitch) {
+        if (newCpl == 3) {
+            // Ring-3 target: the kernel's context switch normalized the
+            // frame's cs to USER_CS and stored the user esp via
+            // setSavedEsp (ring-switch) or setTargetEsp (same-ring).
+            // Always use getTargetEsp() which handles both layouts
+            // (issue #197).
+            writeRegister(RegisterId.ESP, frame.getTargetEsp());
+        } else if (ringSwitch) {
             writeRegister(RegisterId.ESP, frame.getSavedEsp());
         } else {
             writeRegister(RegisterId.ESP, frame.getEspAfterSameRingFrame());
