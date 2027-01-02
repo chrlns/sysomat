@@ -622,6 +622,85 @@ function onReset() {
   }
 }
 
+function saveSession() {
+  pause();
+  if (!ensureReady()) {
+    return;
+  }
+  try {
+    const api = getApi();
+    const snapshot = api.saveSnapshot();
+    const error = api.getLastError();
+    if (error || !snapshot || snapshot.length === 0) {
+      state.operationError = error || t('session.saveFailed');
+      showNotice('footer', 'status.error', [], true, state.operationError);
+      refreshView();
+      return;
+    }
+    // Convert the byte array to a Blob and trigger a download.
+    const blob = new Blob([new Uint8Array(snapshot)], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `sysomat-session-${Date.now()}.bin`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showNotice('footer', 'session.saved', [snapshot.length], false);
+    refreshView();
+  } catch (error) {
+    state.operationError = errorDetail(error);
+    showNotice('footer', 'status.error', [], true, state.operationError);
+    refreshView();
+  }
+}
+
+function loadSession() {
+  pause();
+  if (!ensureReady()) {
+    return;
+  }
+  $('sessionFileInput').click();
+}
+
+function handleSessionFileSelect(event) {
+  const file = event.target.files[0];
+  event.target.value = ''; // Reset so the same file can be selected again
+  if (!file) {
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const api = getApi();
+      const bytes = new Uint8Array(e.target.result);
+      const restored = api.restoreSnapshot(bytes);
+      const error = api.getLastError();
+      if (!restored || error) {
+        state.operationError = error || t('session.loadFailed');
+        showNotice('footer', 'status.error', [], true, state.operationError);
+        refreshView();
+        return;
+      }
+      state.loaded = true;
+      state.dirty = false;
+      showNotice('footer', 'session.loaded', [], false);
+      refreshView();
+    } catch (error) {
+      state.operationError = errorDetail(error);
+      showNotice('footer', 'status.error', [], true, state.operationError);
+      refreshView();
+    }
+  };
+  reader.onerror = function() {
+    state.operationError = t('session.loadFailed');
+    showNotice('footer', 'status.error', [], true, state.operationError);
+    refreshView();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
 function switchTab(tabName) {
   state.activeTab = tabName;
   document.querySelectorAll('[data-tab]').forEach((tab) => {
@@ -659,6 +738,9 @@ function bindEvents() {
   $('run').addEventListener('click', onRun);
   $('pause').addEventListener('click', onPause);
   $('reset').addEventListener('click', onReset);
+  $('saveSession').addEventListener('click', saveSession);
+  $('loadSession').addEventListener('click', loadSession);
+  $('sessionFileInput').addEventListener('change', handleSessionFileSelect);
   $('check').addEventListener('click', () => buildSource(false));
   $('language').addEventListener('change', changeLanguage);
   $('sourceLanguage').addEventListener('change', () => {
