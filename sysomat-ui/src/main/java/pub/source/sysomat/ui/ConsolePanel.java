@@ -221,8 +221,10 @@ final class ConsolePanel extends JPanel {
     /** Re-reads all visible texts without accessing the machine. */
     void applyTexts() {
         Messages messages = app.getMessages();
-        outputArea.getAccessibleContext().setAccessibleName(
-                messages.get("access.console"));
+        if (outputArea.getAccessibleContext() != null) {
+            outputArea.getAccessibleContext().setAccessibleName(
+                    messages.get("access.console"));
+        }
         updating = true;
         try {
             headingLabel.setText(messages.get("console.heading"));

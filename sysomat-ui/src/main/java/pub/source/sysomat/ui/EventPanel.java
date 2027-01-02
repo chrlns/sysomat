@@ -172,8 +172,10 @@ public final class EventPanel extends JPanel {
     /** Re-reads all visible filter and status texts. */
     public void applyTexts() {
         Messages messages = model.getMessages();
-        eventList.getAccessibleContext().setAccessibleName(
-                messages.get("access.eventList"));
+        if (eventList.getAccessibleContext() != null) {
+            eventList.getAccessibleContext().setAccessibleName(
+                    messages.get("access.eventList"));
+        }
         int selected = kindFilter.getSelectedIndex();
         if (selected < 0) {
             // Issue #96: default to STATE_CHANGE instead of "All" for a

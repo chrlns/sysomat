@@ -864,14 +864,22 @@ public final class MachineViews extends JPanel {
     /** Re-reads every visible string from the current messages. */
     public void applyTexts() {
         Messages messages = model.getMessages();
-        registerTable.getAccessibleContext().setAccessibleName(
-                messages.get("access.registerView"));
-        disasmList.getAccessibleContext().setAccessibleName(
-                messages.get("access.disassembly"));
-        hexList.getAccessibleContext().setAccessibleName(
-                messages.get("access.memoryHexdump"));
-        stackList.getAccessibleContext().setAccessibleName(
-                messages.get("access.stackView"));
+        if (registerTable.getAccessibleContext() != null) {
+            registerTable.getAccessibleContext().setAccessibleName(
+                    messages.get("access.registerView"));
+        }
+        if (disasmList.getAccessibleContext() != null) {
+            disasmList.getAccessibleContext().setAccessibleName(
+                    messages.get("access.disassembly"));
+        }
+        if (hexList.getAccessibleContext() != null) {
+            hexList.getAccessibleContext().setAccessibleName(
+                    messages.get("access.memoryHexdump"));
+        }
+        if (stackList.getAccessibleContext() != null) {
+            stackList.getAccessibleContext().setAccessibleName(
+                    messages.get("access.stackView"));
+        }
         disasm.setMessages(messages);
         stack.setMessages(messages);
         updateSystemDocuments(model.getLoader());
