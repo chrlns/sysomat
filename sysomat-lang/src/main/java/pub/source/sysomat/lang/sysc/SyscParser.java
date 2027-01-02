@@ -312,27 +312,29 @@ public final class SyscParser {
         if (t.getKind() != SyscToken.Kind.IDENT) {
             return null;
         }
+        int baseEnd;
+        SyscType base;
         if (TYPE_KEYWORDS.contains(t.getText())) {
-            SyscType base = baseType(t.getText());
-            SyscToken after = tokenAt(pos + 1);
-            if (after.getKind() == SyscToken.Kind.STAR) {
-                return SyscType.pointerTo(base);
+            base = baseType(t.getText());
+            baseEnd = pos + 1;
+        } else if (t.getText().equals("struct")
+                && tokenAt(pos + 1).getKind() == SyscToken.Kind.IDENT) {
+            SyscStruct definition = structDefinitions.get(tokenAt(pos + 1).getText());
+            if (definition == null) {
+                return null;
             }
-            return base;
-        }
-        if (!t.getText().equals("struct")
-                || tokenAt(pos + 1).getKind() != SyscToken.Kind.IDENT) {
+            base = SyscType.ofStruct(definition);
+            baseEnd = pos + 2;
+        } else {
             return null;
         }
-        SyscStruct definition = structDefinitions.get(tokenAt(pos + 1).getText());
-        if (definition == null) {
-            return null;
+        SyscType type = base;
+        int i = baseEnd;
+        while (tokenAt(i).getKind() == SyscToken.Kind.STAR) {
+            type = SyscType.pointerTo(type);
+            i++;
         }
-        SyscType base = SyscType.ofStruct(definition);
-        if (tokenAt(pos + 2).getKind() == SyscToken.Kind.STAR) {
-            return SyscType.pointerTo(base);
-        }
-        return base;
+        return type;
     }
 
     private SyscType parseType() throws SyscException {
@@ -346,8 +348,8 @@ public final class SyscParser {
             // The struct tag is part of the type, not the variable name.
             next();
         }
-        if (peek().getKind() == SyscToken.Kind.STAR) {
-            // peekType already folded the '*' into the type.
+        while (peek().getKind() == SyscToken.Kind.STAR) {
+            // peekType already folded the '*' characters into the type.
             next();
         }
         return type;
@@ -447,12 +449,12 @@ public final class SyscParser {
             }
             i = pos + 2;
         } else if (t.getText().equals("int") || t.getText().equals("char")
-                || t.getText().equals("u32")) {
+                || t.getText().equals("u32") || t.getText().equals("void")) {
             i = pos + 1;
         } else {
             return false;
         }
-        if (tokenAt(i).getKind() == SyscToken.Kind.STAR) {
+        while (tokenAt(i).getKind() == SyscToken.Kind.STAR) {
             i++;
         }
         return tokenAt(i).getKind() == SyscToken.Kind.IDENT;

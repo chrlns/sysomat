@@ -114,10 +114,27 @@ public final class SyscAnalyzer {
     // Global declarations
     // ------------------------------------------------------------------
 
+    /**
+     * Returns whether the type is void or a pointer (recursively) to
+     * void. AGENTS.md section 5 allows void only as a function return
+     * type; void* variables would cause pointer arithmetic with
+     * element size 0 (issue #207).
+     */
+    private static boolean isVoidOrVoidPointer(SyscType type) {
+        if (type.getKind() == SyscType.Kind.VOID) {
+            return true;
+        }
+        if (type.getKind() == SyscType.Kind.POINTER) {
+            return isVoidOrVoidPointer(type.getElementType());
+        }
+        return false;
+    }
+
     private void analyzeGlobal(SyscGlobal global) throws SyscException {
         SyscType type = global.getType();
-        if (type.getKind() == SyscType.Kind.VOID) {
-            throw error("variable cannot be void", global.getLine(), global.getColumn());
+        if (isVoidOrVoidPointer(type)) {
+            throw error("variable cannot be void or pointer to void",
+                    global.getLine(), global.getColumn());
         }
         checkArrayStorage(type, global.getLine(), global.getColumn());
         SyscExpression initializer = global.getInitializer();
@@ -189,8 +206,9 @@ public final class SyscAnalyzer {
         pushScope();
         Set<String> parameterNames = new HashSet<>();
         for (SyscFunction.Parameter parameter : function.getParameters()) {
-            if (parameter.getType().getKind() == SyscType.Kind.VOID) {
-                throw error("parameter '" + parameter.getName() + "' cannot be void",
+            if (isVoidOrVoidPointer(parameter.getType())) {
+                throw error("parameter '" + parameter.getName()
+                        + "' cannot be void or pointer to void",
                         function.getLine(), function.getColumn());
             }
             if (parameter.getType().getKind() == SyscType.Kind.STRUCT) {
@@ -320,8 +338,8 @@ public final class SyscAnalyzer {
     private void analyzeLocalDeclaration(LocalDeclaration declaration)
             throws SyscException {
         SyscType type = declaration.getType();
-        if (type.getKind() == SyscType.Kind.VOID) {
-            throw error("variable cannot be void",
+        if (isVoidOrVoidPointer(type)) {
+            throw error("variable cannot be void or pointer to void",
                     declaration.getLine(), declaration.getColumn());
         }
         checkArrayStorage(type, declaration.getLine(), declaration.getColumn());
