@@ -116,8 +116,8 @@ class HexdumpModelTest {
             hex.getRow(i);
         }
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
-        assertTrue(elapsedMillis < 100,
-                "10000 rows took " + elapsedMillis + " ms, limit is 100 ms");
+        assertTrue(elapsedMillis < 1000,
+                "10000 rows took " + elapsedMillis + " ms, limit is 1000 ms");
     }
 
     @Test

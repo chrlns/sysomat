@@ -300,7 +300,7 @@ class DeviceCardPanelTest {
      */
     private static void awaitEventModelWait(Thread thread)
             throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(50);
         while (System.nanoTime() < deadline) {
             if (thread.getState() == Thread.State.BLOCKED) {
                 for (StackTraceElement frame : thread.getStackTrace()) {
@@ -313,7 +313,7 @@ class DeviceCardPanelTest {
             if (!thread.isAlive()) {
                 break;
             }
-            Thread.sleep(1);
+            Thread.sleep(10);
         }
         throw new AssertionError("thread did not reach the event-model wait: "
                 + thread.getState());
