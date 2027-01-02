@@ -14,7 +14,9 @@ package pub.source.sysomat.machine.cpu;
  * Decodes the 16-byte Teneon T386-SX instruction encoding into a
  * {@link DecodedInstruction}. Decoding is lenient: unknown opcodes,
  * register codes, modes and control-bit combinations are carried over and
- * reported as #UD by the interpreter. See {@code docs/ISA.md} section 1.
+ * reported as #UD by the interpreter, except for control bit 7 which is
+ * reserved and ignored per docs/ISA.md section 1.1. See {@code docs/ISA.md}
+ * section 1.
  */
 public final class Decoder {
 
