@@ -155,6 +155,10 @@ final class PageFaultPanel extends JPanel {
      */
     void applyTexts() {
         Messages messages = app.getMessages();
+        if (chart.getAccessibleContext() != null) {
+            chart.getAccessibleContext().setAccessibleName(
+                    messages.get("access.pageFaults"));
+        }
         processCaption.setText(messages.get("pagefault.process"));
         windowCaption.setText(messages.get("pagefault.window"));
         strategyCaption.setText(messages.get("pagefault.strategy"));
