@@ -290,8 +290,7 @@ public class AppModel {
             return false;
         }
         ModuleSession.Entry entry = activeModules.get(document.getKind());
-        return entry != null && (entry.getDocumentId() == document.getId()
-                || entry.getDocumentName().equals(document.getName()));
+        return entry != null && entry.getDocumentId() == document.getId();
     }
 
     /** @return the starting-directory memory shared by open dialogs */
@@ -385,6 +384,14 @@ public class AppModel {
      * never uses this fallback.
      */
     private ProjectModel.Document findDocument(ModuleSession.Entry entry) {
+        // First try by document ID (unambiguous)
+        if (entry.getDocumentId() > 0) {
+            ProjectModel.Document byId = findDocumentById(entry.getDocumentId());
+            if (byId != null) {
+                return byId;
+            }
+        }
+        // Fallback: by name and source (for legacy entries without document ID)
         ProjectModel.Document selected = projectModel.getSelected();
         if (matches(selected, entry, true)) {
             return selected;
