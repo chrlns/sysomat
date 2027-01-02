@@ -34,6 +34,12 @@
         <button id="reset" type="button" data-i18n="control.reset" data-i18n-title="control.reset.tip"></button>
       </div>
       <div class="vertical-separator" aria-hidden="true"></div>
+      <div class="control-group session-controls">
+        <button id="saveSession" type="button" data-i18n="session.save" data-i18n-title="session.save.tip"></button>
+        <button id="loadSession" type="button" data-i18n="session.load" data-i18n-title="session.load.tip"></button>
+        <input id="sessionFileInput" type="file" accept=".sysomat,.bin,application/octet-stream" hidden>
+      </div>
+      <div class="vertical-separator" aria-hidden="true"></div>
       <div class="control-group tempo-controls">
         <label for="tempo" data-i18n="control.tempo"></label>
         <input id="tempo" type="range" min="0" max="1000" step="1" value="500"
