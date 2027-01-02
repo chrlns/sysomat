@@ -94,6 +94,14 @@ confirmation before implementation:
   implementation, including its original instruction encoding,
   segmentation, GDT, TSS, gate format, `esi`/`edi`, and complete registers
   and flags.
+- **Teneon T386-PX (pipelined):** a pipelined variant as a further `Cpu`
+  implementation behind the existing `machine.cpu.Cpu` interface, starting
+  with a simple in-order pipeline (IF/ID/EX/MEM/WB) and hazard
+  visualisation (stalls, load-use, branch delay, forwarding) in both UIs.
+  The motivation is didactic: pipelining makes the precise-exception and
+  interrupt-acceptance guarantees that the kernel's trap-frame model relies
+  on visible and explainable. Out-of-order execution, caches, and branch
+  prediction (à la OoOpsie) are deliberately out of scope for a first step.
 - **OS lifecycle cleanup:** extend the Java `PageFaultHandler` with
   `onProcessExit(cr3)` to deregister terminated address spaces and release
   their frames instead of keeping them occupied until eviction.
