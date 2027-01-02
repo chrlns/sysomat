@@ -222,6 +222,8 @@ public final class ProgramEditorPanel extends JPanel {
 
     /** Re-reads all visible strings without replacing the source document. */
     public void applyTexts() {
+        editor.getAccessibleContext().setAccessibleName(
+                messages().get("access.editor"));
         checkButton.setText(messages().get("editor.check"));
         installButton.setText(messages().get("editor.module.install"));
         resetButton.setText(messages().get("editor.module.reset"));

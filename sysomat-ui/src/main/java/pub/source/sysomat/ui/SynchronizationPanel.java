@@ -110,6 +110,10 @@ final class SynchronizationPanel extends JPanel {
     }
 
     void applyTexts() {
+        processTable.getAccessibleContext().setAccessibleName(
+                app.getMessages().get("access.synchronization"));
+        wordTable.getAccessibleContext().setAccessibleName(
+                app.getMessages().get("access.synchronization"));
         processModel.setMessages(app.getMessages());
         wordModel.setMessages(app.getMessages());
         processTable.getTableHeader().repaint();
