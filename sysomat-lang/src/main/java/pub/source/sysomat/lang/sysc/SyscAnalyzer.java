@@ -699,13 +699,11 @@ public final class SyscAnalyzer {
         SyscType elementType;
         if (baseType.isArray()) {
             elementType = baseType.arrayElement();
-            if (indexExpression instanceof NumberLiteral) {
-                long position = ((NumberLiteral) indexExpression).getValue();
-                if (position >= baseType.getArraySize()) {
-                    throw error("index " + position + " is out of bounds for "
-                            + baseType.describe(), indexExpression.getLine(),
-                            indexExpression.getColumn());
-                }
+            Long position = tryConstantValue(indexExpression);
+            if (position != null && (position < 0 || position >= baseType.getArraySize())) {
+                throw error("index " + position + " is out of bounds for "
+                        + baseType.describe(), indexExpression.getLine(),
+                        indexExpression.getColumn());
             }
         } else if (baseType.getKind() == SyscType.Kind.POINTER) {
             elementType = baseType.getElementType();
@@ -896,6 +894,67 @@ public final class SyscAnalyzer {
             return -((NumberLiteral) ((Unary) value).getOperand()).getValue();
         }
         return 0;
+    }
+
+    /**
+     * Evaluates a constant integer expression, including unary minus,
+     * bitwise complement, logical not and constant binary arithmetic.
+     * Returns {@code null} if the expression is not a compile-time
+     * constant. Used for array index bounds checking (issue #206).
+     */
+    private static Long tryConstantValue(SyscExpression expression) {
+        if (expression instanceof NumberLiteral) {
+            return ((NumberLiteral) expression).getValue();
+        }
+        if (expression instanceof CharLiteral) {
+            return (long) ((CharLiteral) expression).getValue();
+        }
+        if (expression instanceof Unary) {
+            Unary unary = (Unary) expression;
+            Long operand = tryConstantValue(unary.getOperand());
+            if (operand == null) {
+                return null;
+            }
+            switch (unary.getOp()) {
+                case NEG:
+                    return -operand;
+                case COMPLEMENT:
+                    return ~operand;
+                case NOT:
+                    return operand == 0 ? 1L : 0L;
+                default:
+                    return null;
+            }
+        }
+        if (expression instanceof Binary) {
+            Binary binary = (Binary) expression;
+            Long left = tryConstantValue(binary.getLeft());
+            Long right = tryConstantValue(binary.getRight());
+            if (left == null || right == null) {
+                return null;
+            }
+            switch (binary.getOp()) {
+                case ADD:
+                    return left + right;
+                case SUB:
+                    return left - right;
+                case MUL:
+                    return left * right;
+                case DIV:
+                    return right != 0 ? left / right : null;
+                case MOD:
+                    return right != 0 ? left % right : null;
+                case BIT_AND:
+                    return left & right;
+                case BIT_OR:
+                    return left | right;
+                case BIT_XOR:
+                    return left ^ right;
+                default:
+                    return null;
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------
