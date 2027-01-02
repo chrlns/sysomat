@@ -313,6 +313,7 @@ public final class MachineController implements AutoCloseable {
             }
             tempoRemainder = 0;
             running = true;
+            loader.getCpu().resume();
             log.recordExternal("run");
             drainLocked();
         });
@@ -324,6 +325,7 @@ public final class MachineController implements AutoCloseable {
             if (running) {
                 running = false;
                 stopReason = StopReason.PAUSED;
+                loader.getCpu().pause();
                 log.recordExternal("pause");
                 drainLocked();
             }

@@ -24,6 +24,9 @@ public enum CpuState {
     /** The CPU stopped, for example in {@code hlt} with interrupts disabled. */
     STOPPED,
 
+    /** The CPU is paused by the user; execution is suspended but can resume. */
+    PAUSED,
+
     /**
      * The machine reached an undefined state after a failed exception
      * delivery; only a reset brings it back.
