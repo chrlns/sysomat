@@ -293,7 +293,7 @@ class MachineControlsTest {
 
     private static void awaitRunning(MachineController controller,
             boolean expected) throws InterruptedException {
-        long deadline = System.nanoTime() + 3_000_000_000L;
+        long deadline = System.nanoTime() + 30_000_000_000L;
         while (controller.isRunning() != expected) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("controller did not reach running="

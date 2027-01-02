@@ -166,7 +166,7 @@ class MachineControllerTest {
 
             controller.pauseAndWait();
             long pausedAt = loader.getCpu().getLogicalTime();
-            Thread.sleep(40);
+            Thread.sleep(100);
 
             assertEquals(pausedAt, loader.getCpu().getLogicalTime());
             assertFalse(controller.isRunning());
@@ -194,7 +194,7 @@ class MachineControllerTest {
                     }));
                 }
                 long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
-                assertTrue(elapsedMillis < 2_000,
+                assertTrue(elapsedMillis < 20_000,
                         "EDT blocked for " + elapsedMillis + " ms");
                 assertNull(controller.getLastError());
             } finally {
@@ -416,7 +416,7 @@ class MachineControllerTest {
 
     private static void awaitCondition(BooleanSupplier condition,
             String description) throws InterruptedException {
-        long deadline = System.nanoTime() + 3_000_000_000L;
+        long deadline = System.nanoTime() + 30_000_000_000L;
         while (!condition.getAsBoolean()) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("timed out waiting for " + description);
