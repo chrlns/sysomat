@@ -96,7 +96,9 @@ public final class LineNumberGutter extends JComponent {
                 int y = r.y + ascent;
                 g.drawString(text, x, y);
             } catch (BadLocationException e) {
-                // Should not happen for valid line offsets.
+                // Should not happen: the line offsets come from the
+                // document's own line map, which is valid by construction.
+                // Skip this line if the invariant is ever violated.
             }
         }
     }
