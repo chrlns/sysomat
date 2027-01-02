@@ -415,6 +415,12 @@ public final class MachineController implements AutoCloseable {
         if (!drained.isEmpty()) {
             events.append(drained);
         }
+        // If the run loop terminated itself (breakpoint, stopped, crashed,
+        // error), notify the UI so the refresh timer can stop.
+        if (!running && stopReason != StopReason.NONE
+                && stopReason != StopReason.PAUSED) {
+            SwingUtilities.invokeLater(stateChangeListener);
+        }
     }
 
     private void updateTerminalReasonLocked() {
