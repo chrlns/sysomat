@@ -128,8 +128,22 @@ public class T386SxCpu implements Cpu {
     }
 
     @Override
+    public void pause() {
+        if (state == CpuState.RUNNING || state == CpuState.WAITING) {
+            setState(CpuState.PAUSED);
+        }
+    }
+
+    @Override
+    public void resume() {
+        if (state == CpuState.PAUSED) {
+            setState(CpuState.RUNNING);
+        }
+    }
+
+    @Override
     public void step() {
-        if (state == CpuState.CRASHED) {
+        if (state == CpuState.CRASHED || state == CpuState.PAUSED) {
             return;
         }
         if (state == CpuState.WAITING) {
@@ -212,7 +226,8 @@ public class T386SxCpu implements Cpu {
         }
         int executed = 0;
         while (executed < maxInstructions) {
-            if (state == CpuState.CRASHED || state == CpuState.STOPPED) {
+            if (state == CpuState.CRASHED || state == CpuState.STOPPED
+                    || state == CpuState.PAUSED) {
                 break;
             }
             if (state == CpuState.WAITING && pendingInterrupts.isEmpty()) {

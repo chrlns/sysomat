@@ -53,7 +53,9 @@ final class CpuHardwarePanel extends HardwarePanel {
         drawText(g, messages().get("overview.hardware.cpu.title",
                         CpuModel.CPU_MODEL),
                 x + 30, y + 23, titleFont, foreground());
-        drawRightAligned(g, cpuState(snapshot().getCpuState()),
+        CpuState displayState = snapshot().getLogicalTime() == 0
+                ? CpuState.STOPPED : snapshot().getCpuState();
+        drawRightAligned(g, cpuState(displayState),
                 x + chipWidth - 14, y + 23, smallFont, accent());
         drawText(g, messages().get("overview.cpu.time",
                         snapshot().getLogicalTime()),

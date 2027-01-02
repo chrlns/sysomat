@@ -35,6 +35,26 @@ public interface Cpu {
     CpuState getState();
 
     /**
+     * Pauses the CPU execution. The CPU enters {@link CpuState#PAUSED}
+     * and stops executing instructions until {@link #resume()} is called.
+     * This is a user-controlled pause, not a machine state like
+     * {@link CpuState#STOPPED} or {@link CpuState#WAITING}.
+     *
+     * <p>If the CPU is already paused, this method has no effect.
+     * If the CPU is in a terminal state ({@link CpuState#STOPPED},
+     * {@link CpuState#CRASHED}), this method has no effect.</p>
+     */
+    void pause();
+
+    /**
+     * Resumes a paused CPU. The CPU returns to {@link CpuState#RUNNING}
+     * and continues executing instructions.
+     *
+     * <p>If the CPU is not paused, this method has no effect.</p>
+     */
+    void resume();
+
+    /**
      * Executes exactly one instruction at {@code eip}, or one pending
      * interrupt delivery when the CPU runs with interrupts enabled
      * (AGENTS.md section 4.3). After {@code sti}, the following instruction
