@@ -699,9 +699,9 @@ public final class SyscAnalyzer {
         SyscType elementType;
         if (baseType.isArray()) {
             elementType = baseType.arrayElement();
-            if (indexExpression instanceof NumberLiteral) {
-                long position = ((NumberLiteral) indexExpression).getValue();
-                if (position >= baseType.getArraySize()) {
+            if (isConstantExpression(indexExpression)) {
+                long position = constantValue(indexExpression);
+                if (position < 0 || position >= baseType.getArraySize()) {
                     throw error("index " + position + " is out of bounds for "
                             + baseType.describe(), indexExpression.getLine(),
                             indexExpression.getColumn());
