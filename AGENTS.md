@@ -187,7 +187,7 @@ Every register is accessible through a port (`in`/`out`, ring 0 only) **and** MM
 | Keyboard | Logical timestamp high (read-only) | 0x69 | `0xF0003014` |
 | Keyboard | Acknowledge (write removes current event) | 0x6A | `0xF0003018` |
 
-Swap commands act synchronously with the write access. Keyboard events enter through the deterministic external protocol with logical timestamps and wait in a bounded FIFO until acknowledged. Optional interrupt 33 is requested once per event; reading registers does not acknowledge input. Polling needs no handler, but guests must install an IDT handler for vector 33 before enabling keyboard interrupts.
+Swap commands act synchronously with the write access. Keyboard events enter through the deterministic external protocol with logical timestamps and wait in a bounded FIFO (256 entries) until acknowledged. When the FIFO is full, the oldest event is dropped and an overflow counter increases (matching the console device overflow policy). Optional interrupt 33 is requested once per event; reading registers does not acknowledge input. Polling needs no handler, but guests must install an IDT handler for vector 33 before enabling keyboard interrupts.
 
 ### 4.6 Processes and syscalls
 
