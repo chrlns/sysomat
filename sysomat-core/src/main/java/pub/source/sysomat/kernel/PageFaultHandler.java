@@ -539,8 +539,14 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
             return;
         }
         if (info.pinned || info.frame >= 0) {
-            unserved(UnservedPageFaultException.Cause.STATE_INCONSISTENT,
-                    faultAddress, errorCode);
+            // A present leaf means this is a protection violation (e.g.
+            // ring-3 write to a read-only loaded page), not a state
+            // inconsistency. Read the leaf first to classify correctly
+            // (issue #196).
+            UnservedPageFaultException.Cause cause = leafPresent(key)
+                    ? UnservedPageFaultException.Cause.PROTECTION_VIOLATION
+                    : UnservedPageFaultException.Cause.STATE_INCONSISTENT;
+            unserved(cause, faultAddress, errorCode);
             return;
         }
         serve(key, info, faultAddress, errorCode);
@@ -867,6 +873,26 @@ public class PageFaultHandler implements InterruptHandler, Tlb.TlbListener {
 
     private int directoryAddress(int cr3, int virtualPage) {
         return normalizeCr3(cr3) + ((virtualPage >>> 10) & 0x3FF) * 4;
+    }
+
+    /**
+     * Reads the page-table leaf for a virtual page and returns whether
+     * the present bit is set. Returns {@code false} on any read error
+     * (treated as not present by the caller's classification).
+     */
+    private boolean leafPresent(PageKey key) {
+        try {
+            int directory = ram.readWord(directoryAddress(key.cr3, key.virtualPage));
+            if ((directory & Mmu.ENTRY_PRESENT) == 0) {
+                return false;
+            }
+            int table = directory & Mmu.FRAME_MASK;
+            int leafAddress = table + (key.virtualPage & 0x3FF) * 4;
+            int leaf = ram.readWord(leafAddress);
+            return (leaf & Mmu.ENTRY_PRESENT) != 0;
+        } catch (MemoryRangeException e) {
+            return false;
+        }
     }
 
     /**

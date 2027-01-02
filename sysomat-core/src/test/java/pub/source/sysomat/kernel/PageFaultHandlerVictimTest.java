@@ -271,4 +271,45 @@ class PageFaultHandlerVictimTest {
         assertEquals(-2, handler.getFrameOf(DATA0_P),
                 "the pages are unregistered again");
     }
+
+    @Test
+    void presentLeafOnLoadedPageReportsProtectionViolation() {
+        // Load a page into the pool, then make its leaf present.
+        // A fault on the loaded page with a present leaf is a
+        // protection violation, not a state inconsistency (issue #196).
+        fault(DATA0_V);
+        assertEquals(0x7000, handler.getFrameOf(DATA0_P));
+        // Mark the leaf present (simulating a loaded page)
+        int leafIndex = DATA0_P & 0x3FF;
+        int presentLeaf = (0x7000) | Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW | Mmu.ENTRY_US;
+        memory.writeWord(PT + leafIndex * 4, presentLeaf);
+
+        try {
+            fault(DATA0_V);
+        } catch (UnservedPageFaultException e) {
+            assertEquals(UnservedPageFaultException.Cause.PROTECTION_VIOLATION,
+                    e.getReason());
+            return;
+        }
+        throw new AssertionError("expected UnservedPageFaultException");
+    }
+
+    @Test
+    void pinnedPageWithoutPresentLeafReportsStateInconsistent() {
+        // A pinned page whose leaf is not present is a genuine
+        // state inconsistency.
+        int pinnedVirtual = 0x00500000;
+        int pinnedPage = pinnedVirtual >>> 12;
+        handler.pinPage(pinnedPage, 0x9000, Mmu.ENTRY_PRESENT | Mmu.ENTRY_RW);
+        // Do NOT map a leaf for this page - it stays not present
+
+        try {
+            fault(pinnedVirtual);
+        } catch (UnservedPageFaultException e) {
+            assertEquals(UnservedPageFaultException.Cause.STATE_INCONSISTENT,
+                    e.getReason());
+            return;
+        }
+        throw new AssertionError("expected UnservedPageFaultException");
+    }
 }
