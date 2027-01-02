@@ -44,7 +44,7 @@ All multi-byte fields are little endian.
 | 4 | `IMM`: the source operand is the imm32 field; the destination is chosen by `DIR` and mode as usual |
 | 5 | `DIR`: arithmetic/logic direction: 0 = `rm OP= reg`, 1 = `reg OP= rm` |
 | 6 | count source for shifts: 0 = imm8 (low byte of imm32), 1 = `cl` |
-| 7 | reserved, must be zero |
+| 7 | reserved, ignored |
 
 ### 1.2 Addressing modes (byte 1, bits 4-7)
 
